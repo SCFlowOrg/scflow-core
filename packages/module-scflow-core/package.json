@@ -1,7 +1,7 @@
 {
   "name": "@scfloworg/module-scflow-core",
   "description": "Business package of the supply chain flow model: MCL schemas and pure domain logic.",
-  "version": "2.0.0-next.4",
+  "version": "2.0.0-next.5",
   "type": "module",
   "files": [
     "dist",
