@@ -107,6 +107,13 @@ erDiagram
         string timezone
     }
 
+    DOCUMENT_NOTE {
+        string id PK
+        localized_string title
+        localized_markdown content
+        integer position
+    }
+
     ANNOTABLE ||--o{ NOTE : "owns (notes)"
     ACTOR_TYPE ||--o{ ACTOR : "type"
     ITEM_TYPE ||--o{ ITEM : "type"
@@ -133,7 +140,7 @@ erDiagram
     ROUTE |o--o{ FLOW : "route (flows)"
 ```
 
-Every entity of the diagram extends `ANNOTABLE`, so it owns its notes and carries its tags.
+Every entity of the diagram except `DOCUMENT_NOTE` extends `ANNOTABLE`, so it owns its notes and carries its tags.
 
 ## flow_domain
 
@@ -180,7 +187,7 @@ name: tag
 extends: string
 ```
 
-A free-form label that every entity carries in its `tags`, declared once on [annotable](#annotable). A tag has no constraint: any string is valid, and the model does not restrict the values. The entries of a `tags` array are distinct: a `create` or an `update` that holds the same tag twice is refused with `constraint_violation`. Tags are compared as written, so `North` and `north` are two tags.
+A free-form label that every entity of the flow model carries in its `tags`, declared once on [annotable](#annotable). A tag has no constraint: any string is valid, and the model does not restrict the values. The entries of a `tags` array are distinct: a `create` or an `update` that holds the same tag twice is refused with `constraint_violation`. Tags are compared as written, so `North` and `north` are two tags.
 
 ## latitude
 
@@ -268,8 +275,9 @@ Each schema names the business action that takes the place of a generated CRUD o
 | `route` | `scflow/create_route` | `scflow/update_route` | `scflow/delete_route` |
 | `route_stop` | `scflow/add_route_stop` | `scflow/update_route_stop` | `scflow/remove_route_stop` |
 | `scope` | `scflow/create_scope` | generated | `scflow/delete_scope` |
+| `document_note` | `scflow/add_document_note` | `scflow/update_document_note` | `scflow/remove_document_note` |
 
-The `item` of a `flow` is `updated_by` `scflow/set_flow_item`, because the item of a flow is set once and never changes. The `route` of a `flow` is `updated_by` `scflow/set_flow_route`, which checks that the route serves the flow (see [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions)). The actions of `route_stop` number the stops of a route from 1, with no gap. Deleting an actor deletes its stops and may leave a gap, which the next action on the stops of the route closes; a gap changes no order.
+The `item` of a `flow` is `updated_by` `scflow/set_flow_item`, because the item of a flow is set once and never changes. The `route` of a `flow` is `updated_by` `scflow/set_flow_route`, which checks that the route serves the flow (see [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions)). The actions of `route_stop` number the stops of a route from 1, with no gap. Deleting an actor deletes its stops and may leave a gap, which the next action on the stops of the route closes; a gap changes no order. The actions of `document_note` number the document notes from 1, with no gap.
 
 ## Deletion
 
@@ -298,7 +306,8 @@ An instance has a generated id that no interface shows; a person, a script or an
 - **A conversion has no name.** Its actor, `from_item` and `to_item` identify it, through the `unique` group `conversion_unique`, and what else there is to say goes in its description.
 - **A transformation has a name that its author writes**, with no default: two transformations of one type would otherwise share a name, and a localized text would flow into a name that is not localized.
 - **`item_at_actor`, `route_stop`, `transformation_line` and `note`** have no name. They are reached through their owner and the properties of their `unique` group, or by id. A note has no `unique` group: its annotated entity and its content are what tell two notes apart.
-- **A schema without a name is identified by its `unique` group**: `flow_unique`, `conversion_unique`, `held_item_unique`, `transformation_line_unique` and `route_stop_sequence_unique`. A tool that reads or writes the whole dataset, such as a spreadsheet, finds an instance of these schemas by the values of that group.
+- **A document note has a `title`, not a `name`.** Two document notes may share a title, and a document note is reached by its id.
+- **A schema without a name is identified by its `unique` group**: `flow_unique`, `conversion_unique`, `held_item_unique`, `transformation_line_unique`, `route_stop_sequence_unique` and `document_note_position_unique`. A tool that reads or writes the whole dataset, such as a spreadsheet, finds an instance of these schemas by the values of that group.
 - **`shared_by_name`** is used by no schema of this module: it is reserved to the meta-model.
 
 ## annotable
@@ -316,7 +325,7 @@ properties:
     is_unique:
 ```
 
-Every schema of this section extends `annotable`. `notes` is generated from the `annotated` relation of `note`, so any instance lists its [notes](flow-model.md#note). `tags` is declared here once, so any instance carries its [tags](#tag): an array, empty by default, whose entries are distinct. A schema keeps its own ownership: `actor` is a root and `transformation` is owned by its actor. Deleting an instance deletes its notes.
+Every schema of this section but [`document_note`](#document_note) extends `annotable`. `notes` is generated from the `annotated` relation of `note`, so any instance lists its [notes](flow-model.md#note). `tags` is declared here once, so any instance carries its [tags](#tag): an array, empty by default, whose entries are distinct. A schema keeps its own ownership: `actor` is a root and `transformation` is owned by its actor. Deleting an instance deletes its notes.
 
 ## note
 
@@ -899,3 +908,28 @@ properties:
 ```
 
 Per [Location](flow-model.md#location). Every property but `name` is optional: an unset number is 0 and an unset text is empty, so both coordinates at 0 mean no coordinates. A location has no owner, so a type library holds locations beside its types. `actors` is generated from `actor`'s `location` relation. `timezone` holds an IANA name; the model does not check it.
+
+## document_note
+
+*Schema.*
+
+```yaml
+name: document_note
+description: A titled text about the document as a whole, written in one or more languages
+is_root:
+unique:
+  - name: document_note_position_unique
+    message: two document notes cannot share a position
+    properties: [position]
+properties:
+  - name: title
+    type: localized_string
+    min_length: 1
+  - name: content
+    type: localized_markdown
+    min_length: 1
+  - name: position
+    type: integer
+```
+
+Per [Document Note](document-notes.md#document-note). Shared with an id key. A document note is a root: the dataset owns it. It does not extend `annotable`. `position` orders the document notes, from 1; two of them never share it (`document_note_position_unique`).

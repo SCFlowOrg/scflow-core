@@ -17,7 +17,7 @@ The code of the module is its bundle, `dist/module.js`, built by `buildModule` o
 
 A script of the package compiles the `scalar_types` and the `schemas` of the manifest to `src/schemas.generated.ts` before each build and each test run; the generated file is not versioned. The package exports the result as `SCHEMAS`. The tests of the schemas and of the actions run on a dataset of an environment that installs the module, as every caller does.
 
-The manifest holds the scalar types `flow_domain`, `flow_direction`, `transformation_role`, `tag`, `latitude`, `longitude`, `country_code`, `un_locode` and `lead_time`, then the schemas in the order of section 3: `annotable`, `note`, `actor_type`, `item_type`, `flow_type`, `actor`, `flow`, `item`, `item_at_actor`, `transformation_type`, `transformation`, `transformation_line`, `conversion`, `route_type`, `route`, `route_stop`, `scope`, `location`.
+The manifest holds the scalar types `flow_domain`, `flow_direction`, `transformation_role`, `tag`, `latitude`, `longitude`, `country_code`, `un_locode` and `lead_time`, then the schemas in the order of section 3: `annotable`, `note`, `actor_type`, `item_type`, `flow_type`, `actor`, `flow`, `item`, `item_at_actor`, `transformation_type`, `transformation`, `transformation_line`, `conversion`, `route_type`, `route`, `route_stop`, `scope`, `location`, `document_note`.
 
 ## SCFLOW Model Contribution
 

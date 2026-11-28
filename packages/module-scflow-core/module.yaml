@@ -563,6 +563,27 @@ schemas:
       - name: timezone
         type: string
 
+  - name: document_note
+    description: A titled text about the document as a whole, written in one or more languages
+    crud:
+      create: scflow/add_document_note
+      update: scflow/update_document_note
+      delete: scflow/remove_document_note
+    is_root: true
+    unique:
+      - name: document_note_position_unique
+        message: two document notes cannot share a position
+        properties: [position]
+    properties:
+      - name: title
+        type: localized_string
+        min_length: 1
+      - name: content
+        type: localized_markdown
+        min_length: 1
+      - name: position
+        type: integer
+
 actions:
   - id: scflow/create_actor
     title: Create an actor
@@ -1492,6 +1513,78 @@ actions:
       required:
         - entity
       additionalProperties: false
+  - id: scflow/add_document_note
+    title: Add a document note
+    description: >-
+      Adds a titled Markdown note about the document as a whole, such as its context or its
+      assumptions, and returns it. It annotates no entity: use scflow/add_note for a note on an
+      entity. The note goes to the given position (1 for the first note), or after the last note
+      when position is omitted; the notes from that position on move one place down. A plain string
+      is stored in the source language of the dataset; give a map of language to string for other
+      languages.
+    kind: action
+    writes:
+      - document_note
+    parameters:
+      type: object
+      properties:
+        title: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Title of the note.}
+        content: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown text of the note.}
+        position: {type: integer, minimum: 1, description: 'Position of the note, from 1; after the last note when omitted.'}
+      required:
+        - title
+        - content
+      additionalProperties: false
+  - id: scflow/update_document_note
+    title: Update a document note
+    description: >-
+      Changes the title or the content of a document note, or moves it to another position, and
+      returns it. Each given language replaces the text of the same language, the other languages
+      are kept. When it moves, the other notes keep their order.
+    kind: action
+    writes:
+      - document_note
+    parameters:
+      type: object
+      properties:
+        id: {type: string, ref: document_note, description: 'Id of the document note to update.'}
+        title: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: New title; each given language replaces the same language.}
+        content: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: New Markdown text; each given language replaces the same language.}
+        position: {type: integer, minimum: 1, description: 'New position of the note, from 1, at most the number of notes.'}
+      required:
+        - id
+      minProperties: 2
+      additionalProperties: false
+  - id: scflow/remove_document_note
+    title: Remove a document note
+    description: >-
+      Deletes a document note and returns its id; the following notes move one place up. The
+      cascade parameter is accepted for consistency with the other delete actions and changes
+      nothing.
+    kind: action
+    destructive: true
+    writes:
+      - document_note
+    parameters:
+      type: object
+      properties:
+        id: {type: string, ref: document_note, description: 'Id of the document note to delete.'}
+        cascade: {type: boolean, default: false, description: 'Has no effect: nothing depends on a document note.'}
+      required:
+        - id
+      additionalProperties: false
+  - id: scflow/find_document_notes
+    title: Find the document notes
+    description: >-
+      Lists every note about the document as a whole, sorted by position: [{ id, title, content,
+      position }]. Read them for the context of the document, such as its purpose or its
+      assumptions. It changes nothing.
+    kind: read
+    writes: []
+    parameters:
+      type: object
+      properties: {}
+      additionalProperties: false
   - id: scflow/add_tags
     title: Add tags
     description: >-
@@ -1658,6 +1751,10 @@ docs:
       - scflow/update_note
       - scflow/remove_note
       - scflow/find_notes
+      - scflow/add_document_note
+      - scflow/update_document_note
+      - scflow/remove_document_note
+      - scflow/find_document_notes
       - scflow/add_tags
       - scflow/remove_tags
       - scflow/inspect_delete_impact

@@ -30,6 +30,7 @@ describe("note actions", () => {
     expect(ACTIONS.filter((action) => action.kind === "read").map((action) => action.id)).toEqual([
       "scflow/inspect_route",
       "scflow/find_notes",
+      "scflow/find_document_notes",
       "scflow/inspect_delete_impact",
     ]);
   });
