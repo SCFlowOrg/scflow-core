@@ -48,7 +48,7 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [country_code](schemas.md#country_code): The scalar type of an ISO 3166-1 alpha-2 country code
 - [un_locode](schemas.md#un_locode): The scalar type of a UN/LOCODE, five characters
 - [lead_time](schemas.md#lead_time): The scalar type of a lead time, an ISO 8601 duration or empty when unknown
-- [annotable](schemas.md#annotable): The base schema of every SCFLOW entity, which owns the notes of its instances
+- [annotable](schemas.md#annotable): The base schema of every entity of the flow model, which owns the notes of its instances
 - [note](schemas.md#note): A free-form annotation of one entity, written in one or more languages
 - [actor_type](schemas.md#actor_type): A type of actor, with the flow domains it belongs to and an optional default scope
 - [item_type](schemas.md#item_type): A type of item, with the one flow domain it belongs to
@@ -66,6 +66,11 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [route_stop](schemas.md#route_stop): One ordered stop of a route, at an actor, with the lead time from the previous stop
 - [scope](schemas.md#scope): A flat grouping of actors, a swim lane of the graph
 - [location](schemas.md#location): A geographic place or site where actors operate
+- [document_note](schemas.md#document_note): A titled text about the document as a whole
+
+## [Document notes](document-notes.md)
+
+- [Document Note](document-notes.md#document-note): A titled text about the document as a whole, in one ordered list
 
 ## [Implementation](implementation.md)
 

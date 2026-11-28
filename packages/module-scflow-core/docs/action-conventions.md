@@ -5,7 +5,7 @@ actions, with their parameters and example calls, is generated: see
 [[scflow/actions]]; the concepts they work on are in [[scflow/concepts]].
 
 - **Identifiers**: `scflow/<action_name>` (lowercase with underscores).
-- **References by name**: A parameter that designates an entity takes the keyword `ref`, which the registry resolves before the body runs with `resolveReference` of the core ([References by name](../../core/docs/references.md)): an id, which is tried first, or the name of the entity as short as it stays unambiguous, `Line 1`, or `Lyon / Line 1` when two plants have a `Line 1`. The entities that are referred to by name, the type of their name and their scope are in [Names](spec/schemas.md#names); the other entities (flow, conversion, `item_at_actor`, `route_stop`, `note`) are given by id. A reference that matches no entity, or several, is refused with `invalid_parameters`, and the error of an ambiguity lists the full qualified names of the candidates. The description of every reference parameter tells an assistant to give a name as short as it stays unambiguous, never an id it was not given, and that a localized name may be given in any language, but is written in the source language of the project. A result that returns an actor or a transformation gives its `reference`, qualified when the short name is shared, so that a caller can reuse it. The schemas referred to by name are listed in the generated topic `scflow/names`.
+- **References by name**: A parameter that designates an entity takes the keyword `ref`, which the registry resolves before the body runs with `resolveReference` of the core ([References by name](../../core/docs/references.md)): an id, which is tried first, or the name of the entity as short as it stays unambiguous, `Line 1`, or `Lyon / Line 1` when two plants have a `Line 1`. The entities that are referred to by name, the type of their name and their scope are in [Names](spec/schemas.md#names); the other entities (flow, conversion, `item_at_actor`, `route_stop`, `note`, `document_note`) are given by id. A reference that matches no entity, or several, is refused with `invalid_parameters`, and the error of an ambiguity lists the full qualified names of the candidates. The description of every reference parameter tells an assistant to give a name as short as it stays unambiguous, never an id it was not given, and that a localized name may be given in any language, but is written in the source language of the project. A result that returns an actor or a transformation gives its `reference`, qualified when the short name is shared, so that a caller can reuse it. The schemas referred to by name are listed in the generated topic `scflow/names`.
 - **Atomic Transactions**: An action either succeeds completely or rolls back without leaving partial mutations in the model dataset. The action opens no transaction itself: the host runs it inside one.
 - **Multilingual Support**: Localized text fields (the `name` of a type or of a scope, the `description`, the `schedule` of a route) accept either a plain string or a localized map `Record<string, string>`; the `name` of an actor, an item, a route, a transformation or a location is a plain string. An action receives no active language, so a plain string `s` is stored in the source language of the dataset, the first of its `languages`: `{ fr: s }` for `["fr", "en"]`, and `{ en: s }` when the dataset states none.
 - **Parameter validation**: The registry checks `parameters` against their JSON Schema before the body runs and refuses a breach with `invalid_parameters`, so a body validates nothing by hand.
@@ -19,6 +19,23 @@ The [network rules](spec/implementation.md#network-rules) are declared on the sc
 
 ### Deletion and cascade
 
-Every delete action, `scflow/remove_note` and `scflow/release_held_item` included, takes `id` and `cascade` (boolean, default `false`). `scflow/delete_flow`, `scflow/delete_flow_type` and `scflow/remove_note` accept `cascade` for consistency and it changes nothing: deleting a flow type keeps its flows and clears their type. With `cascade: true`, `scflow/release_held_item` deletes the transformation lines that use the record. Without `cascade`, the action throws an error that counts the dependents and deletes nothing. With it, the action deletes the dependents first, in dependency order (transformation lines, conversions, held items, transformations, flows, actors from the deepest child to the root, items), then the target, so the engine never meets a restricted reference.
+Every delete action, `scflow/remove_note`, `scflow/remove_document_note` and `scflow/release_held_item` included, takes `id` and `cascade` (boolean, default `false`). `scflow/delete_flow`, `scflow/delete_flow_type`, `scflow/remove_note` and `scflow/remove_document_note` accept `cascade` for consistency and it changes nothing: deleting a flow type keeps its flows and clears their type. With `cascade: true`, `scflow/release_held_item` deletes the transformation lines that use the record. Without `cascade`, the action throws an error that counts the dependents and deletes nothing. With it, the action deletes the dependents first, in dependency order (transformation lines, conversions, held items, transformations, flows, actors from the deepest child to the root, items), then the target, so the engine never meets a restricted reference.
 
 The notes of an entity are owned by it: deleting an entity deletes its notes, whatever `cascade` says, and a delete action never lists them as dependents. A deletion therefore removes the notes of the target and of every dependent it deletes.
+
+### Document notes
+
+The actions of the [document notes](spec/document-notes.md#document-note):
+
+| Action | Parameters | Result |
+| --- | --- | --- |
+| `scflow/add_document_note` | `title`, `content`, `position?` | the document note |
+| `scflow/update_document_note` | `id`, and at least one of `title`, `content`, `position` | the document note |
+| `scflow/remove_document_note` | `id`, `cascade?` | `{ id }` |
+| `scflow/find_document_notes` | none | every document note, `[{ id, title, content, position }]`, sorted by `position` |
+
+- `title` and `content` follow Multilingual Support above; an update replaces the given languages and keeps the others.
+- `position` runs from 1. `scflow/add_document_note` puts the note last when it is omitted; when it is given, the notes from that position on move one place down. It is at most the number of notes plus 1.
+- `scflow/update_document_note` with a `position`, at most the number of notes, moves the note; the others keep their order.
+- `scflow/remove_document_note` moves the following notes one place up.
+- `scflow/find_document_notes` is a read action.
