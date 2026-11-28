@@ -817,6 +817,72 @@ Examples:
 scflow/find_notes {"entity":"<annotable>"}
 ```
 
+### `scflow/add_document_note`
+
+Add a document note. Adds a titled Markdown note about the document as a whole, such as its context or its assumptions, and returns it. It annotates no entity: use scflow/add_note for a note on an entity. The note goes to the given position (1 for the first note), or after the last note when position is omitted; the notes from that position on move one place down. A plain string is stored in the source language of the dataset; give a map of language to string for other languages.
+
+Flags: writes `document_note`.
+
+Parameters:
+- `title` (text or map language → text, required): Title of the note.
+- `content` (text or map language → text, required): Markdown text of the note.
+- `position` (integer): Position of the note, from 1; after the last note when omitted.
+
+Examples:
+
+```
+scflow/add_document_note {"title":"text","content":"text"}
+scflow/add_document_note {"title":"text","content":"text","position":1}
+```
+
+### `scflow/update_document_note`
+
+Update a document note. Changes the title or the content of a document note, or moves it to another position, and returns it. Each given language replaces the text of the same language, the other languages are kept. When it moves, the other notes keep their order.
+
+Flags: writes `document_note`.
+
+Parameters:
+- `id` (id of document_note, required): Id of the document note to update.
+- `title` (text or map language → text): New title; each given language replaces the same language.
+- `content` (text or map language → text): New Markdown text; each given language replaces the same language.
+- `position` (integer): New position of the note, from 1, at most the number of notes.
+
+Examples:
+
+```
+scflow/update_document_note {"id":"<document_note>"}
+scflow/update_document_note {"id":"<document_note>","title":"text","content":"text","position":1}
+```
+
+### `scflow/remove_document_note`
+
+Remove a document note. Deletes a document note and returns its id; the following notes move one place up. The cascade parameter is accepted for consistency with the other delete actions and changes nothing.
+
+Flags: destructive; writes `document_note`.
+
+Parameters:
+- `id` (id of document_note, required): Id of the document note to delete.
+- `cascade` (boolean): Has no effect: nothing depends on a document note.
+
+Examples:
+
+```
+scflow/remove_document_note {"id":"<document_note>"}
+scflow/remove_document_note {"id":"<document_note>","cascade":true}
+```
+
+### `scflow/find_document_notes`
+
+Find the document notes. Lists every note about the document as a whole, sorted by position: [{ id, title, content, position }]. Read them for the context of the document, such as its purpose or its assumptions. It changes nothing.
+
+Flags: read-only.
+
+Examples:
+
+```
+scflow/find_document_notes {}
+```
+
 ### `scflow/add_tags`
 
 Add tags. Appends tags to an entity of the model (actor, flow, item, scope, type, transformation, conversion...) without removing its existing tags, and returns { id, tags }. Tags that the entity already carries are skipped. The entity is given by its id.

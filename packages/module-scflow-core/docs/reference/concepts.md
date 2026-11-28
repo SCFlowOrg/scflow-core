@@ -189,3 +189,11 @@ Extends `annotable`.
 - `country_code`: country_code
 - `un_locode`: un_locode
 - `timezone`: string
+
+### document_note
+
+A titled text about the document as a whole, written in one or more languages.
+
+- `title`: localized_string
+- `content`: localized_markdown
+- `position`: integer

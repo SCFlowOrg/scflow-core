@@ -38,6 +38,7 @@ describe("SCFLOW schemas", () => {
       "route_stop",
       "scope",
       "location",
+      "document_note",
     ]);
   });
 

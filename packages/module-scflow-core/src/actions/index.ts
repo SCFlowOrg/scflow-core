@@ -6,6 +6,7 @@ import { INSPECT_ACTIONS } from "./inspect.js";
 import { ITEM_ACTIONS } from "./items.js";
 import { ROUTE_ACTIONS } from "./routes.js";
 import { NOTE_ACTIONS } from "./notes.js";
+import { DOCUMENT_NOTE_ACTIONS } from "./document-notes.js";
 import { TAG_ACTIONS } from "./tags.js";
 import { TRANSFORMATION_ACTIONS } from "./transformations.js";
 
@@ -27,6 +28,7 @@ export const ACTIONS: readonly ScflowAction[] = [
   ...TRANSFORMATION_ACTIONS,
   ...CONVERSION_ACTIONS,
   ...NOTE_ACTIONS,
+  ...DOCUMENT_NOTE_ACTIONS,
   ...TAG_ACTIONS,
   ...INSPECT_ACTIONS,
 ];
@@ -108,6 +110,12 @@ export type {
   RemoveNoteParams,
   UpdateNoteParams,
 } from "./notes.js";
+export type {
+  AddDocumentNoteParams,
+  DocumentNoteSummary,
+  RemoveDocumentNoteParams,
+  UpdateDocumentNoteParams,
+} from "./document-notes.js";
 export type { AddTagsParams, RemoveTagsParams, TaggedSummary } from "./tags.js";
 export type {
   ConnectTransformationLineParams,

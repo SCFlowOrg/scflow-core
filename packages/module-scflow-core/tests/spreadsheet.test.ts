@@ -8,7 +8,7 @@ import { setupActions } from "./actions-helpers.js";
  * nothing is written that the actions of the module would refuse.
  */
 
-const SCHEMAS = ["scope", "actor_type", "item_type", "flow_type", "location", "actor", "item", "route_type", "route", "route_stop", "flow", "item_at_actor", "transformation_type", "transformation", "transformation_line", "conversion", "note"];
+const SCHEMAS = ["scope", "actor_type", "item_type", "flow_type", "location", "actor", "item", "route_type", "route", "route_stop", "flow", "item_at_actor", "transformation_type", "transformation", "transformation_line", "conversion", "note", "document_note"];
 
 /** A network with every kind of entity, in two languages, with two plants that each have a `Line 1`. */
 async function network() {
@@ -44,6 +44,8 @@ async function network() {
   const lyon = (await ctx.query("actor")).find((a) => a.name === "Lyon")!;
   await run("scflow/add_note", { annotated: lyon.id, content: { fr: "Vérifier", en: "Check" } });
   await run("scflow/add_note", { annotated: flow.id, content: "Weekly" });
+  await run("scflow/add_document_note", { title: { fr: "Contexte", en: "Context" }, content: "Two plants" });
+  await run("scflow/add_document_note", { title: "Assumptions", content: "Weekly demand" });
   return ctx;
 }
 
