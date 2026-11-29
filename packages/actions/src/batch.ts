@@ -25,10 +25,25 @@ export interface Batch {
   readonly result?: string;
 }
 
-/** What a batch gives: its result, and the entry of each of its calls, in order. */
+/** The options of a run of a batch. */
+export interface BatchOptions {
+  /**
+   * The starting names, such as the `names` of the outcome of an earlier batch.
+   * They resolve like the names set by an earlier `as`, and the `as` of a step
+   * may shadow one. The map is not changed.
+   */
+  readonly names?: ReadonlyMap<string, unknown>;
+}
+
+/**
+ * What a batch gives: its result, the entry of each of its calls, in order, and
+ * the names known at its end.
+ */
 export interface BatchOutcome {
   readonly result: unknown;
   readonly entries: readonly RunEntry[];
+  /** The starting names and those set by `as`, to give to a later batch. */
+  readonly names: ReadonlyMap<string, unknown>;
 }
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -125,13 +140,16 @@ function resolve(value: unknown, names: ReadonlyMap<string, unknown>): unknown {
  * Runs a batch of calls in order through a registry, each a run of
  * `registry.run` with the host, so the run log gets one entry per call.
  * Before each call, the placeholders of its `with` are resolved against the
- * results named by the `as` of earlier calls.
+ * starting names of `options.names` and the results named by the `as` of
+ * earlier calls. The caller decides how far names reach: the outcome gives the
+ * names known at the end, to pass to a later batch.
  *
  * The batch is checked whole before any call: a step that is not a `call`
  * with only `with` and `as`, or a batch with `parameters`, is refused with
- * `invalid_script_step`. A placeholder naming an `as` name not set yet is
- * refused with `unknown_reference`. A refused call stops the batch and its
- * exception is thrown as is.
+ * `invalid_script_step`. A placeholder naming neither a starting name nor an
+ * `as` name already set is refused with `unknown_reference`. A refused call
+ * stops the batch and its exception is thrown as is, so a batch that throws
+ * gives no names.
  *
  * It opens no transaction: the host runs the whole batch in one, and rolls it
  * back when the batch throws, so a batch can be undone as one.
@@ -140,6 +158,7 @@ export async function runBatch<C = RunTrace>(
   registry: ActionRegistry<C>,
   batch: Batch,
   host: RunHost<C> = {},
+  options: BatchOptions = {},
 ): Promise<BatchOutcome> {
   const { commands, result } = checkBatch(batch);
   const entries: RunEntry[] = [];
@@ -150,12 +169,12 @@ export async function runBatch<C = RunTrace>(
       host.onEntry?.(entry);
     },
   };
-  const names = new Map<string, unknown>();
+  const names = new Map(options.names);
   let last: unknown;
   for (const step of commands) {
     const params = step.with === undefined ? undefined : resolve(step.with, names);
     last = (await registry.run(step.call, params, recording)).result;
     if (step.as !== undefined) names.set(step.as, last);
   }
-  return { result: result === undefined ? last : resolve(result, names), entries };
+  return { result: result === undefined ? last : resolve(result, names), entries, names };
 }

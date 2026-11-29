@@ -36,12 +36,17 @@ registry.register({
 const log = createRunLog();
 const { result } = await registry.run("demo/create_actor", { display_name: "Plant" }, { onEntry: log.record });
 
-await runBatch(registry, {
+const { names } = await runBatch(registry, {
   commands: [
     { call: "demo/create_actor", with: { display_name: "Plant" }, as: "plant" },
     { call: "demo/create_actor", with: { display_name: "Line", parent: "${plant.id}" } },
   ],
 }, { onEntry: log.record });
+
+// A later batch may start from the names of an earlier one.
+await runBatch(registry, {
+  commands: [{ call: "demo/create_actor", with: { display_name: "Dock", parent: "${plant.id}" } }],
+}, { onEntry: log.record }, { names });
 
 const tools = toAiTools(registry.list()); // MCP tool definitions, hidden actions left out
 ```
@@ -51,7 +56,7 @@ const tools = toAiTools(registry.list()); // MCP tool definitions, hidden action
 | `Action`, `ActionDefinition` | The declaration of an action, as a manifest holds it, and its body `run(params, context)` |
 | `validateParameters` | The check of parameters against their JSON Schema, with defaults and `ref` resolution |
 | `createActionRegistry` | `register`, `get`, `list` and `run`: one call, checked and recorded |
-| `runBatch` | A batch of `call` steps with `${name.path}` references |
+| `runBatch` | A batch of `call` steps with `${name.path}` references; its `names` can start a later batch |
 | `toAiTools`, `toolName`, `actionIdOfTool` | The export to AI tools, in the schema AI providers accept; `languages` names the languages of the project in localized parameters |
 | `RunEntry`, `createRunLog`, `canonicalJson` | The run log of the specification, in canonical JSON |
 | `ActionError` | The error of the package; callers branch on `.code` |

@@ -213,10 +213,12 @@ The contract is stated by the doc comments of `PersistenceInterface` in `@scflow
 | --- | --- | --- |
 | `ref` in `parameters` | Accepted as a keyword; applies the rule of resolution: an id wins over a name that equals it, and no instance or several are refused with `invalid_parameters` | A resolver that, for a schema and a value, gives the key of the instance, or throws `unresolved_reference` or `ambiguous_reference`; `createRefResolver` resolves a schema with `name_scope` by `resolveReferenceIn`, and any other schema by id |
 | Body context | Records each command of a body, with its result, and each nested call, as the steps of the run entry | The context a body receives, which emits the commands |
-| Batch | Runs a batch whose steps are `call` steps with `with` and `as`, resolving `${name.path}` from the results named so far | `when`, `each` and `fail`, run by the script runner of the engine, like a command step of a procedure |
+| Batch | Runs a batch whose steps are `call` steps with `with` and `as`, resolving `${name.path}` from the starting names and the results named so far | `when`, `each` and `fail`, run by the script runner of the engine, like a command step of a procedure |
 | Transaction | Nothing: a batch is a sequence of calls | The one transaction of an action or of a batch, and its rollback when a call is refused |
 
-A step of a batch given to the package that is not a `call` with `with` and `as` is refused with `invalid_script_step`; the engine runs such a batch through its script runner instead. In a batch run by the package, a placeholder `${name.path}` whose first segment is not an `as` name already set is refused with `unknown_reference`; a placeholder that is not a path, such as `${now()}`, is passed on unchanged to the called action.
+A step of a batch given to the package that is not a `call` with `with` and `as` is refused with `invalid_script_step`; the engine runs such a batch through its script runner instead. In a batch run by the package, a placeholder `${name.path}` whose first segment is neither a starting name nor an `as` name already set is refused with `unknown_reference`; a placeholder that is not a path, such as `${now()}`, is passed on unchanged to the called action.
+
+**Names across batches.** The caller of a batch may give it starting names, each with its value. They resolve like the names set by an earlier `as`, and the `as` of a step may shadow one. The batch does not change what the caller gave. Its outcome gives the names known at its end, starting names included, so the caller can give them to a later batch; how far names reach is the caller's choice. A batch that throws gives no outcome, so no names.
 
 **Export.** The export of an action to an AI tool maps its `id` to the tool name, with the slash replaced by a hyphen (`scflow/create_actor` gives `scflow-create_actor`), because AI clients accept only letters, digits, `_` and `-` in a tool name, and a hyphen never appears in an identifier, so the mapping goes back. `title`, `description` and `parameters` are kept as they are, `kind: read` gives `readOnlyHint` and `destructive` gives `destructiveHint`. An action whose `exposure` is `hidden` is not exported.
 
@@ -231,4 +233,4 @@ A step of a batch given to the package that is not a `call` with `with` and `as`
 | `duplicate_name` | an action is registered with the id of another one |
 | `constraint_violation` | an action is registered with an id that is not a namespace, a slash and a name, both identifiers, or with `parameters` that are not a valid JSON Schema object |
 | `invalid_script_step` | a step of a batch is not a `call` with only `with` and `as`, or a batch has `parameters` |
-| `unknown_reference` | a placeholder of a batch names an `as` name that is not set yet |
+| `unknown_reference` | a placeholder of a batch names neither a starting name nor an `as` name already set |
