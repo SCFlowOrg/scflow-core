@@ -154,15 +154,35 @@ The package runs a batch whose steps are calls, each with `with` and `as` only.
   entry, or entry `0` by default. A placeholder that is the whole string gives
   the value of any type, one inside text gives its text, and a value that
   resolves to nothing leaves its property out.
-- A placeholder whose first segment is not an `as` name set yet is refused with
-  `unknown_reference`. A placeholder that is not a path, such as `${now()}`, is
-  passed on to the called action.
+- A placeholder whose first segment is neither a starting name nor an `as` name
+  set yet is refused with `unknown_reference`. A placeholder that is not a
+  path, such as `${now()}`, is passed on to the called action.
 - The result of the batch is its `result` placeholder, or the result of its last
   call. `entries` holds the entry of each call, which `host.onEntry` also
   receives.
 - A refused call stops the batch and its exception is thrown. **The host runs
   the batch in one transaction**, rolled back when it throws, so a batch is
   undone as one.
+
+### Names across batches
+
+The fourth argument of `runBatch` gives starting names, and the outcome gives the
+names known at the end of the batch. A caller passes them to the next batch, for
+as far as it wants names to reach:
+
+```ts
+let names: ReadonlyMap<string, unknown> = new Map();
+for (const batch of batches) {
+  ({ names } = await runBatch(registry, batch, host, { names }));
+}
+```
+
+- A starting name resolves like one set by an earlier `as`.
+- The `as` of a step may shadow a starting name. The map given is not changed.
+- `names` of the outcome holds the starting names and those set by `as`.
+- A batch that throws gives no outcome, so the caller keeps the names it had. A
+  host that rolls a batch back after `runBatch` returned drops the names of its
+  outcome too, since they may name what no longer exists.
 
 ## Export to AI tools
 

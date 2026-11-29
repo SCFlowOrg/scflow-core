@@ -110,3 +110,80 @@ describe("tools and the languages of the project", () => {
     expect((action.parameters.properties.label as { description: string }).description).toBe("The label.");
   });
 });
+
+describe("batch starting names", () => {
+  const setup = () => {
+    const registry = createActionRegistry();
+    registry.register({ id: "demo/echo", run: (params) => params });
+    return registry;
+  };
+
+  it("resolves a starting name, as a whole string and inside text", async () => {
+    const { result } = await runBatch(
+      setup(),
+      {
+        commands: [
+          { call: "demo/echo", with: { whole: "${plant}", text: "Line of ${plant.id}" } },
+        ],
+      },
+      {},
+      { names: new Map([["plant", { id: "a1" }]]) },
+    );
+    expect(result).toEqual({ whole: { id: "a1" }, text: "Line of a1" });
+  });
+
+  it("lets the as of a step shadow a starting name, and leaves the caller's map unchanged", async () => {
+    const start = new Map<string, unknown>([
+      ["plant", { id: "old" }],
+      ["site", "s1"],
+    ]);
+    const { result, names } = await runBatch(
+      setup(),
+      {
+        commands: [
+          { call: "demo/echo", with: { id: "new" }, as: "plant" },
+          { call: "demo/echo", with: { id: "l1" }, as: "line" },
+        ],
+        result: "${plant.id}",
+      },
+      {},
+      { names: start },
+    );
+    expect(result).toBe("new");
+    expect([...names]).toEqual([
+      ["plant", { id: "new" }],
+      ["site", "s1"],
+      ["line", { id: "l1" }],
+    ]);
+    expect([...start]).toEqual([
+      ["plant", { id: "old" }],
+      ["site", "s1"],
+    ]);
+  });
+
+  it("carries the names of a batch to the next one", async () => {
+    const registry = setup();
+    const first = await runBatch(registry, {
+      commands: [{ call: "demo/echo", with: { id: "a1" }, as: "plant" }],
+    });
+    const second = await runBatch(
+      registry,
+      { commands: [{ call: "demo/echo", with: { parent: "${plant.id}" } }] },
+      {},
+      { names: first.names },
+    );
+    expect(second.result).toEqual({ parent: "a1" });
+    expect(second.names).not.toBe(first.names);
+  });
+
+  it("still refuses a name that is neither a starting name nor set yet", async () => {
+    const error = await runBatch(
+      setup(),
+      { commands: [{ call: "demo/echo", with: { id: "${line.id}" } }] },
+      {},
+      { names: new Map([["plant", { id: "a1" }]]) },
+    ).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ActionError);
+    expect((error as ActionError).code).toBe("unknown_reference");
+  });
+});

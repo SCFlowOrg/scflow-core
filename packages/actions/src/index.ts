@@ -24,7 +24,7 @@ export { compileParameters, parametersSchema, validateParameters } from "./param
 export { createActionRegistry, createRunLog, entryOfRefusal } from "./registry.js";
 export type { ActionRegistry, RunLog } from "./registry.js";
 export { runBatch } from "./batch.js";
-export type { Batch, BatchCall, BatchOutcome } from "./batch.js";
+export type { Batch, BatchCall, BatchOptions, BatchOutcome } from "./batch.js";
 export { actionIdOfTool, languagesNote, parametersWithLanguages, toAiTool, toAiTools, toolName } from "./tools.js";
 export type { AiTool, ToolOptions } from "./tools.js";
 export { describeCall } from "./describe.js";
