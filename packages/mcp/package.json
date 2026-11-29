@@ -1,6 +1,6 @@
 {
   "name": "@scfloworg/mcp",
-  "version": "0.2.0-next.3",
+  "version": "0.2.0-next.4",
   "type": "module",
   "license": "MIT",
   "publishConfig": {
@@ -30,13 +30,13 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@scfloworg/actions": "^0.2.0-next.3",
+    "@scfloworg/actions": "^0.2.0-next.4",
     "@scfloworg/core": "^0.2.0-next.3",
-    "@scfloworg/environment": "^0.2.0-next.3",
-    "@scfloworg/workspace": "^0.2.0-next.3"
+    "@scfloworg/environment": "^0.2.0-next.4",
+    "@scfloworg/workspace": "^0.2.0-next.4"
   },
   "devDependencies": {
-    "@scfloworg/cli": "^0.2.0-next.3",
+    "@scfloworg/cli": "^0.2.0-next.4",
     "@types/node": "^22.10.0",
     "typescript": "^5.6.3",
     "vitest": "^4.1.10"
