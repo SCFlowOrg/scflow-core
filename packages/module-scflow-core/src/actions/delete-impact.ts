@@ -15,6 +15,10 @@ export interface Snapshot {
   /** The `transformation_line` instances. */
   lines: Instance[];
   conversions: Instance[];
+  /** The `source` instances. */
+  sources: Instance[];
+  /** The `demand` instances. */
+  demands: Instance[];
   /** The `route_stop` instances. */
   stops: Instance[];
   notes: Instance[];
@@ -29,6 +33,10 @@ export interface DeletionSet {
   transformations: Set<string>;
   lines: Set<string>;
   conversions: Set<string>;
+  /** The sources of a deleted held item. */
+  sources: Set<string>;
+  /** The demands of a deleted held item. */
+  demands: Set<string>;
   /** The stops of routes at a deleted actor. */
   stops: Set<string>;
 }
@@ -47,6 +55,8 @@ export async function loadSnapshot(context: ActionAccess): Promise<Snapshot> {
     transformations: await withReferences(context, "scflow.transformation", await all("scflow.transformation")),
     lines: await all("scflow.transformation_line"),
     conversions: await all("scflow.conversion"),
+    sources: await all("scflow.source"),
+    demands: await all("scflow.demand"),
     stops: await all("scflow.route_stop"),
     notes: await all("scflow.note"),
   };
@@ -62,6 +72,8 @@ export function newDeletionSet(): DeletionSet {
     transformations: new Set(),
     lines: new Set(),
     conversions: new Set(),
+    sources: new Set(),
+    demands: new Set(),
     stops: new Set(),
   };
 }
@@ -90,7 +102,7 @@ export function addActorTrees(snapshot: Snapshot, set: DeletionSet, actorIds: It
  * Adds to the set everything that depends on what it already holds: the flows of its actors and
  * the flows that carry its items, what its actors and items are held as, the transformations of its
  * actors, the lines of its transformations and held items, the conversions of its actors and items,
- * and the stops of routes at its actors.
+ * the sources and demands of its held items, and the stops of routes at its actors.
  *
  * One pass is enough: each kind depends only on the kinds computed before it.
  */
@@ -128,6 +140,16 @@ export function closeDeletionSet(snapshot: Snapshot, set: DeletionSet): void {
       set.conversions.add(conversion.id);
     }
   }
+  for (const source of snapshot.sources) {
+    if (set.held.has(source.held_item as string)) {
+      set.sources.add(source.id);
+    }
+  }
+  for (const demand of snapshot.demands) {
+    if (set.held.has(demand.held_item as string)) {
+      set.demands.add(demand.id);
+    }
+  }
   for (const stop of snapshot.stops) {
     if (set.actors.has(stop.actor as string)) {
       set.stops.add(stop.id);
@@ -145,6 +167,8 @@ export function allIds(set: DeletionSet): Set<string> {
     ...set.transformations,
     ...set.lines,
     ...set.conversions,
+    ...set.sources,
+    ...set.demands,
     ...set.stops,
   ]);
 }

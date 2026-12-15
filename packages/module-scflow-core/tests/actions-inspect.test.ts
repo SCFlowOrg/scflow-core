@@ -71,11 +71,28 @@ describe("scflow/inspect_delete_impact", () => {
       transformations: 2,
       transformationLines: 1,
       conversions: 0,
+      sources: 0,
+      demands: 0,
       routeStops: 0,
       notes: 4,
       total: 13,
     });
     expect(impact.hasSideEffects).toBe(true);
+  });
+
+  it("counts the sources and the demands of the held items that a cascade deletes", async () => {
+    const { run, heldDock } = await withNetwork();
+    await run("scflow/add_source", { actor: "Dock", item: "Bolt" });
+    await run("scflow/add_source", { actor: "Dock", item: "Bolt" });
+    await run("scflow/add_demand", { actor: "Bay", item: "Bolt" });
+    await run("scflow/add_demand", { actor: "Outside", item: "Bolt" });
+
+    const held = await run("scflow/inspect_delete_impact", { targets: [{ schema: "item_at_actor", ref: heldDock }] });
+    const actor = await run("scflow/inspect_delete_impact", { targets: [{ schema: "actor", ref: "Bay" }] });
+
+    expect(held.counts).toMatchObject({ sources: 2, demands: 0 });
+    expect(held.cascaded).toMatchObject({ sources: 2, demands: 0 });
+    expect(actor.counts).toMatchObject({ sources: 0, demands: 1 });
   });
 
   it("counts an entity once when a parent actor and its descendants are all targets", async () => {
@@ -100,6 +117,8 @@ describe("scflow/inspect_delete_impact", () => {
       transformations: 2,
       transformationLines: 1,
       conversions: 0,
+      sources: 0,
+      demands: 0,
       routeStops: 0,
       notes: 4,
       total: 11,

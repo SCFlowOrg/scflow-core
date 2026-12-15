@@ -228,17 +228,18 @@ export const holdItemAction: ScflowActionDefinition<HoldItemParams, HeldItemSumm
 /** Removes an item from an actor; see `scflow/release_held_item` in the topic `scflow/actions`. */
 export const releaseHeldItemAction: ScflowActionDefinition<ReleaseHeldItemParams, { id: string }> = {
   id: "scflow/release_held_item",
-  writes: ["item_at_actor", "transformation_line"],
+  writes: ["item_at_actor", "source", "demand", "transformation_line"],
   destructive: true,
   title: "Release a held item",
   description:
     "Removes an item from the actor that holds it, and returns the id of the removed record. It is refused while a " +
-    "transformation line uses the record, unless cascade is true, which deletes those lines first. Give the id of the record returned by hold_item.",
+    "transformation line, a source or a demand uses the record, unless cascade is true, which deletes those lines, sources and demands first. " +
+    "Give the id of the record returned by hold_item.",
   parameters: {
     type: "object",
     properties: {
       id: refParam("item_at_actor", "Id of the item-at-actor record to remove."),
-      cascade: cascadeParam("When true, also deletes the transformation lines that use the record."),
+      cascade: cascadeParam("When true, also deletes the transformation lines, the sources and the demands of the record."),
     },
     required: ["id"],
     additionalProperties: false,
@@ -252,7 +253,7 @@ export const releaseHeldItemAction: ScflowActionDefinition<ReleaseHeldItemParams
 /** Deletes an item; see `scflow/delete_item` in the topic `scflow/actions`. */
 export const deleteItemAction: ScflowActionDefinition<DeleteItemParams, { id: string }> = {
   id: "scflow/delete_item",
-  writes: ["item", "flow", "item_at_actor", "transformation_line", "conversion"],
+  writes: ["item", "flow", "item_at_actor", "source", "demand", "transformation_line", "conversion"],
   destructive: true,
   title: "Delete an item",
   description:
@@ -277,7 +278,7 @@ export const deleteItemAction: ScflowActionDefinition<DeleteItemParams, { id: st
 /** Deletes an item type; see `scflow/delete_item_type` in the topic `scflow/actions`. */
 export const deleteItemTypeAction: ScflowActionDefinition<DeleteItemTypeParams, { id: string }> = {
   id: "scflow/delete_item_type",
-  writes: ["item", "item_type", "flow", "item_at_actor", "transformation_line", "conversion"],
+  writes: ["item", "item_type", "flow", "item_at_actor", "source", "demand", "transformation_line", "conversion"],
   destructive: true,
   title: "Delete an item type",
   description:

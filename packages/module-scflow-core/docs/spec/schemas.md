@@ -281,15 +281,15 @@ Each schema names the business action that takes the place of a generated CRUD o
 | `transformation` | `scflow/create_transformation` | generated | `scflow/delete_transformation` |
 | `transformation_line` | `scflow/connect_transformation_line` | generated | generated |
 | `conversion` | `scflow/create_conversion` | `scflow/update_conversion` | `scflow/delete_conversion` |
-| `source` | `scflow/add_source` | generated | `scflow/remove_source` |
-| `demand` | `scflow/add_demand` | generated | `scflow/remove_demand` |
+| `source` | generated | generated | `scflow/remove_source` |
+| `demand` | generated | generated | `scflow/remove_demand` |
 | `route_type` | `scflow/create_route_type` | generated | `scflow/delete_route_type` |
 | `route` | `scflow/create_route` | `scflow/update_route` | `scflow/delete_route` |
 | `route_stop` | `scflow/add_route_stop` | `scflow/update_route_stop` | `scflow/remove_route_stop` |
 | `scope` | `scflow/create_scope` | generated | `scflow/delete_scope` |
 | `document_note` | `scflow/add_document_note` | `scflow/update_document_note` | `scflow/remove_document_note` |
 
-The `item` of a `flow` is `updated_by` `scflow/set_flow_item`, because the item of a flow is set once and never changes. The `route` of a `flow` is `updated_by` `scflow/set_flow_route`, which checks that the route serves the flow (see [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions)). The actions of `route_stop` number the stops of a route from 1, with no gap. Deleting an actor deletes its stops and may leave a gap, which the next action on the stops of the route closes; a gap changes no order. The actions of `document_note` number the document notes from 1, with no gap.
+The generated create of a `source` or a `demand` takes the id of the `held_item`. `scflow/add_source` and `scflow/add_demand` take an actor and an item by name instead, hold the item when the actor does not hold it yet, and add the source or the demand, so a caller declares a boundary in one call. The `item` of a `flow` is `updated_by` `scflow/set_flow_item`, because the item of a flow is set once and never changes. The `route` of a `flow` is `updated_by` `scflow/set_flow_route`, which checks that the route serves the flow (see [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions)). The actions of `route_stop` number the stops of a route from 1, with no gap. Deleting an actor deletes its stops and may leave a gap, which the next action on the stops of the route closes; a gap changes no order. The actions of `document_note` number the document notes from 1, with no gap.
 
 ## Deletion
 

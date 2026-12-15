@@ -1,5 +1,6 @@
 import type { ActionAccess, ScflowActionDefinition } from "./params.js";
 import { ACTOR_ACTIONS } from "./actors.js";
+import { BOUNDARY_ACTIONS } from "./boundaries.js";
 import { CONVERSION_ACTIONS } from "./conversions.js";
 import { FLOW_ACTIONS } from "./flows.js";
 import { INSPECT_ACTIONS } from "./inspect.js";
@@ -27,6 +28,7 @@ export const ACTIONS: readonly ScflowAction[] = [
   ...ITEM_ACTIONS,
   ...TRANSFORMATION_ACTIONS,
   ...CONVERSION_ACTIONS,
+  ...BOUNDARY_ACTIONS,
   ...NOTE_ACTIONS,
   ...DOCUMENT_NOTE_ACTIONS,
   ...TAG_ACTIONS,
@@ -56,6 +58,13 @@ export type {
   ScopeSummary,
   UpdateActorParams,
 } from "./actors.js";
+export type {
+  AddDemandParams,
+  AddSourceParams,
+  BoundarySummary,
+  RemoveDemandParams,
+  RemoveSourceParams,
+} from "./boundaries.js";
 export type {
   ConversionSummary,
   CreateConversionParams,

@@ -33,6 +33,8 @@ describe("SCFLOW schemas", () => {
       "transformation",
       "transformation_line",
       "conversion",
+      "source",
+      "demand",
       "route_type",
       "route",
       "route_stop",

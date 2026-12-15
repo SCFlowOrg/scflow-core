@@ -51,7 +51,7 @@ scflow/update_actor {"id":"<actor>","name":"text","description":"text","type":"<
 
 Delete an actor. Deletes an actor. It is refused while child actors, flows, held items, transformations, conversions or stops of routes reference the actor, unless cascade is true, which deletes the child actors recursively, the flows incident to the actor and its descendants, the items they hold, their transformations and conversions, the stops of routes at them, and the notes of every deleted entity.
 
-Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `transformation`, `transformation_line`, `conversion`, `route_stop`.
+Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`.
 
 Parameters:
 - `id` (reference (name or id) of actor, required): Id or name of the actor to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
@@ -68,7 +68,7 @@ scflow/delete_actor {"id":"<actor>","cascade":true}
 
 Delete an actor type. Deletes an actor type. It is refused while actors have this type, unless cascade is true, which deletes those actors first, each with the cascade of scflow/delete_actor.
 
-Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `transformation`, `transformation_line`, `conversion`, `route_stop`, `actor_type`.
+Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`, `actor_type`.
 
 Parameters:
 - `id` (reference (name or id) of actor_type, required): Id or name of the actor type to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
@@ -85,7 +85,7 @@ scflow/delete_actor_type {"id":"<actor_type>","cascade":true}
 
 Delete a scope. Deletes a scope. It is refused while actors are assigned to it, unless cascade is true, which deletes those actors first, each with the cascade of scflow/delete_actor. The default scope of an actor type that names the scope is cleared.
 
-Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `transformation`, `transformation_line`, `conversion`, `route_stop`, `scope`, `actor_type`.
+Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`, `scope`, `actor_type`.
 
 Parameters:
 - `id` (reference (name or id) of scope, required): Id or name of the scope to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
@@ -538,13 +538,13 @@ scflow/hold_item {"actor":"<actor>","item":"<item>","tags":["text"]}
 
 ### `scflow/release_held_item`
 
-Release a held item. Removes an item from the actor that holds it, and returns the id of the removed record. It is refused while a transformation line uses the record, unless cascade is true, which deletes those lines first. Give the id of the record returned by hold_item.
+Release a held item. Removes an item from the actor that holds it, and returns the id of the removed record. It is refused while a transformation line, a source or a demand uses the record, unless cascade is true, which deletes those lines, sources and demands first. Give the id of the record returned by hold_item.
 
-Flags: destructive; writes `item_at_actor`, `transformation_line`.
+Flags: destructive; writes `item_at_actor`, `source`, `demand`, `transformation_line`.
 
 Parameters:
 - `id` (id of item_at_actor, required): Id of the item-at-actor record to remove.
-- `cascade` (boolean): When true, also deletes the transformation lines that use the record.
+- `cascade` (boolean): When true, also deletes the transformation lines, the sources and the demands of the record.
 
 Examples:
 
@@ -557,7 +557,7 @@ scflow/release_held_item {"id":"<item_at_actor>","cascade":true}
 
 Delete an item. Deletes an item. It is refused while actors hold it, flows carry it or conversions reference it, unless cascade is true, which deletes the held records, the flows that carry it and the conversions first, with the transformation lines that use the held records and the notes of every deleted entity.
 
-Flags: destructive; writes `item`, `flow`, `item_at_actor`, `transformation_line`, `conversion`.
+Flags: destructive; writes `item`, `flow`, `item_at_actor`, `source`, `demand`, `transformation_line`, `conversion`.
 
 Parameters:
 - `id` (reference (name or id) of item, required): Id or name of the item to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
@@ -574,7 +574,7 @@ scflow/delete_item {"id":"<item>","cascade":true}
 
 Delete an item type. Deletes an item type. It is refused while items have this type, unless cascade is true, which deletes those items first, each with the cascade of scflow/delete_item.
 
-Flags: destructive; writes `item`, `item_type`, `flow`, `item_at_actor`, `transformation_line`, `conversion`.
+Flags: destructive; writes `item`, `item_type`, `flow`, `item_at_actor`, `source`, `demand`, `transformation_line`, `conversion`.
 
 Parameters:
 - `id` (reference (name or id) of item_type, required): Id or name of the item type to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
@@ -753,6 +753,78 @@ scflow/delete_conversion {"id":"<conversion>"}
 scflow/delete_conversion {"id":"<conversion>","cascade":true}
 ```
 
+### `scflow/add_source`
+
+Add a source to a held item. Declares that an item enters the network at an actor from outside it, with no flow, transformation or conversion behind it, such as what a supplier delivers or the empty packaging a customer ends up with. It returns the source. The actor holds the item afterwards: the action holds it first when it does not, and the domain of the item must be among the domains of the actor. A held item may carry several sources, each added by its own call.
+
+Flags: writes `item_at_actor`, `source`.
+
+Parameters:
+- `actor` (reference (name or id) of actor, required): Id or name of the actor where the item enters the network. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `item` (reference (name or id) of item, required): Id or name of the item that enters. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `description` (text or map language → text): Markdown description of the source.
+- `tags` (list of string): Tags of the source.
+
+Examples:
+
+```
+scflow/add_source {"actor":"<actor>","item":"<item>"}
+scflow/add_source {"actor":"<actor>","item":"<item>","description":"text","tags":["text"]}
+```
+
+### `scflow/remove_source`
+
+Remove a source. Removes a source with its notes, and returns its id. The held item is kept. The cascade parameter is accepted for consistency with the other delete actions and changes nothing.
+
+Flags: destructive; writes `source`.
+
+Parameters:
+- `id` (id of source, required): Id of the source to remove.
+- `cascade` (boolean): Has no effect: the notes of a source are always deleted with it.
+
+Examples:
+
+```
+scflow/remove_source {"id":"<source>"}
+scflow/remove_source {"id":"<source>","cascade":true}
+```
+
+### `scflow/add_demand`
+
+Add a demand to a held item. Declares that an item leaves the network at an actor, to outside it, with no flow, transformation or conversion after it, such as what a customer consumes. It returns the demand. The actor holds the item afterwards: the action holds it first when it does not, and the domain of the item must be among the domains of the actor. A held item may carry several demands, each added by its own call.
+
+Flags: writes `item_at_actor`, `demand`.
+
+Parameters:
+- `actor` (reference (name or id) of actor, required): Id or name of the actor where the item leaves the network. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `item` (reference (name or id) of item, required): Id or name of the item that leaves. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `description` (text or map language → text): Markdown description of the demand.
+- `tags` (list of string): Tags of the demand.
+
+Examples:
+
+```
+scflow/add_demand {"actor":"<actor>","item":"<item>"}
+scflow/add_demand {"actor":"<actor>","item":"<item>","description":"text","tags":["text"]}
+```
+
+### `scflow/remove_demand`
+
+Remove a demand. Removes a demand with its notes, and returns its id. The held item is kept. The cascade parameter is accepted for consistency with the other delete actions and changes nothing.
+
+Flags: destructive; writes `demand`.
+
+Parameters:
+- `id` (id of demand, required): Id of the demand to remove.
+- `cascade` (boolean): Has no effect: the notes of a demand are always deleted with it.
+
+Examples:
+
+```
+scflow/remove_demand {"id":"<demand>"}
+scflow/remove_demand {"id":"<demand>","cascade":true}
+```
+
 ### `scflow/add_note`
 
 Add a note. Adds a Markdown note to an entity of the model (actor, flow, item, scope, type, transformation...) and returns it. The entity is given by its id. A plain string is stored as English text; give a map of language to string for other languages.
@@ -917,7 +989,7 @@ scflow/remove_tags {"entity":"<annotable>","tags":["text"]}
 
 ### `scflow/inspect_delete_impact`
 
-Inspect the impact of a delete. Lists what deleting the given entities with cascade true would remove besides the entities themselves: actors, flows, items, held items, transformations, transformation lines, conversions, stops of routes and notes, with counts. An entity reached from several targets is counted once. It changes nothing.
+Inspect the impact of a delete. Lists what deleting the given entities with cascade true would remove besides the entities themselves: actors, flows, items, held items, transformations, transformation lines, conversions, sources, demands, stops of routes and notes, with counts. An entity reached from several targets is counted once. It changes nothing.
 
 Flags: read-only.
 
