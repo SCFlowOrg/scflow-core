@@ -1760,6 +1760,25 @@ actions:
       required:
         - targets
       additionalProperties: false
+  - id: scflow/inspect_balance
+    title: Inspect the balance of the held items
+    description: >-
+      Lists the held items that have no entry, no exit, or neither, each with what it lacks and a
+      hint that names how to close it. A held item has an entry when a flow carries its item to the
+      actor (a bidirectional flow counts both ways), a transformation line produces it, a conversion
+      at the actor results in it, or a source is declared on it; it has an exit in the mirror cases,
+      with a demand in place of a source. It is a diagnostic: a network that is not balanced is
+      valid, and nothing is refused or written. Call it after a batch of changes, fix what it
+      reports and quote it in the summary. Give a scope or an actor to judge only its held items;
+      the flows of the whole network are still read.
+    kind: read
+    writes: []
+    parameters:
+      type: object
+      properties:
+        scope: {type: string, ref: scope, description: 'Id or name of a scope: only the held items of its actors are judged. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
+        actor: {type: string, ref: actor, description: 'Id or name of an actor: only its held items are judged. Not with scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
+      additionalProperties: false
 
 # The skills of the module: methods in Markdown that an AI assistant loads on
 # demand. The body of each is its file, given to defineModule by src/module.ts;
@@ -1779,6 +1798,9 @@ skills:
       - scflow/create_flow
       - scflow/set_flow_item
       - scflow/create_conversion
+      - scflow/add_source
+      - scflow/add_demand
+      - scflow/inspect_balance
       - scflow/create_transformation_type
       - scflow/create_transformation
       - scflow/connect_transformation_line
@@ -1885,6 +1907,7 @@ docs:
       - scflow/add_tags
       - scflow/remove_tags
       - scflow/inspect_delete_impact
+      - scflow/inspect_balance
     file: docs/reference/actions.md
   - id: scflow/action-conventions
     title: Conventions of the actions

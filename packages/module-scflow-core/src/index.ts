@@ -6,8 +6,27 @@ export { createFlow, getCommonFlowDomains, setFlowItem } from "./flows.js";
 export type { CreateFlowInput, FlowEndsInput, SetFlowItemInput } from "./flows.js";
 export { addDurations, DURATION_PATTERN, leadTimeOnRoute } from "./routes.js";
 export type { RoutePath, StopInput } from "./routes.js";
+export { balanceOf, hintFor } from "./balance.js";
+export type {
+  BalanceBoundary,
+  BalanceConversion,
+  BalanceFlow,
+  BalanceHeldItem,
+  BalanceLine,
+  BalanceNetwork,
+  Lack,
+  OpenHeldItem,
+} from "./balance.js";
 export { ACTIONS } from "./actions/index.js";
 export type {
+  AddDemandParams,
+  AddSourceParams,
+  BoundarySummary,
+  RemoveDemandParams,
+  RemoveSourceParams,
+  InspectBalanceParams,
+  InspectBalanceResult,
+  OpenHeldItemSummary,
   AddRouteStopParams,
   CreateRouteFromFlowsParams,
   CreateRouteParams,

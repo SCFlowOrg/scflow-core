@@ -64,6 +64,14 @@ Map the diagram to the simplest supported model:
   must have the same domain. Use transformations and transformation lines for
   explicitly shown processes with multiple inputs or outputs; do not infer
   quantities, rates or process lines that the image does not establish.
+- Where an item enters the network at an actor with nothing behind it, or leaves
+  it with nothing after it, declare the boundary: a **source** on what a supplier
+  delivers, a **demand** on what a customer consumes. One actor may hold both for
+  different items, such as a customer that is the demand of a product and the
+  source of its empty packaging. When the image shows what a customer consumes
+  turning into what it ends with, a transformation says it better. Every held
+  item needs an entry and an exit, whether a flow, a transformation line, a
+  conversion, a source or a demand.
 
 Extraction hints:
 
@@ -102,6 +110,8 @@ Typical business actions include:
 - `scflow/create_flow_type`, then `scflow/create_flow` with its optional `type`
   and `item` parameters;
 - `scflow/create_conversion`;
+- `scflow/add_source` and `scflow/add_demand`, which hold the item at the actor
+  when it is not held yet;
 - `scflow/create_route_type`, then `scflow/create_route_from_flows` for flows
   that share their source and destination, or `scflow/create_route`,
   `scflow/add_route_stop` and `scflow/set_flow_route` for a round trip;
@@ -137,6 +147,9 @@ image or a feature that no offered action supports.
 ## 5. Read back and report
 
 After approved actions complete, read the affected schemas again to confirm the
-resulting relationships. Report what was created and reused, which
+resulting relationships, then call `scflow/inspect_balance`. It lists the held
+items without an entry or an exit and says how to close each: fix what it reports
+with a flow, a source or a demand, in a new approved batch, and quote what remains
+open. Report what was created and reused, which
 details remain ambiguous or unsupported, and any action failure. Do not claim
 that a diagram was reproduced exactly or that changes succeeded without readback.

@@ -51,6 +51,8 @@ its skill, and that the skill is offered by `use_skill` only with those actions.
   actor `from` to a stop of the actor `to`, with the sum of the lead times of its legs, or
   `undefined` when the route has none (`docs/spec/implementation.md`, Lead Time Of A Flow).
   `addDurations(durations)` sums ISO 8601 durations component by component.
+- `balanceOf(network, options?)`: pure; the held items that have no entry or no exit, from plain records
+  (`docs/spec/implementation.md`, Balance Of Held Items); `hintFor(missing)` says in words how to close one.
 - `ACTIONS`: the model actions of the package, each with its declaration and its body
   `run(params, context)`, for UIs, AI assistants and macros. An environment runs them through
   the module. The package exports
@@ -59,7 +61,7 @@ its skill, and that the skill is offered by `use_skill` only with those actions.
   `add_route_stop`, `update_route_stop`, `remove_route_stop`, `set_flow_route`, `create_route_from_flows`, `create_item_type`, `create_item`, `update_item`, `hold_item`,
   `release_held_item`, `create_transformation_type`,
   `create_transformation`, `connect_transformation_line`, `define_process`, `create_conversion`, `update_conversion`, `add_source`, `add_demand`, `add_tags`, `remove_tags`, `add_note`, `update_note`, `remove_note`,
-  `find_notes`, `inspect_route` and `inspect_delete_impact` (these three are `kind: "read"` actions), and the cascading deletes `delete_actor_type`,
+  `find_notes`, `inspect_route`, `inspect_delete_impact` and `inspect_balance` (these four are `kind: "read"` actions), and the cascading deletes `delete_actor_type`,
   `delete_scope`, `delete_route`, `delete_route_type`, `delete_flow_type`, `delete_item`, `delete_item_type`, `delete_transformation`, `delete_transformation_type`, `delete_conversion`, `remove_source` and `remove_demand`; the
   catalogue and the parameters are generated topics, `scflow/actions`, `scflow/concepts` and `scflow/names`
   (`docs/reference/`, written by `scripts/build-docs.mjs` from `module.yaml` and committed), and the conventions

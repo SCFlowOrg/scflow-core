@@ -1001,3 +1001,20 @@ Examples:
 ```
 scflow/inspect_delete_impact {"targets":[{}]}
 ```
+
+### `scflow/inspect_balance`
+
+Inspect the balance of the held items. Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint that names how to close it. A held item has an entry when a flow carries its item to the actor (a bidirectional flow counts both ways), a transformation line produces it, a conversion at the actor results in it, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. It is a diagnostic: a network that is not balanced is valid, and nothing is refused or written. Call it after a batch of changes, fix what it reports and quote it in the summary. Give a scope or an actor to judge only its held items; the flows of the whole network are still read.
+
+Flags: read-only.
+
+Parameters:
+- `scope` (reference (name or id) of scope): Id or name of a scope: only the held items of its actors are judged. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
+- `actor` (reference (name or id) of actor): Id or name of an actor: only its held items are judged. Not with scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+
+Examples:
+
+```
+scflow/inspect_balance {}
+scflow/inspect_balance {"scope":"<scope>","actor":"<actor>"}
+```

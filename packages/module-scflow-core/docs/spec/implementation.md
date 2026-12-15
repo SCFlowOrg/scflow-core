@@ -98,9 +98,9 @@ An [upgrade](../../../core/docs/spec/meta-model.md#model-upgrade) of a dataset t
 
 *Feature.*
 
-The [balance](flow-model.md#balance) is a diagnostic that reads the network and writes nothing. `@scfloworg/module-scflow-core` exports `balanceOf(network, scope?)`, a pure function, and the read action `scflow/inspect_balance` runs it on the dataset. A person's interface and an AI assistant call the same action, so they read the same result.
+The [balance](flow-model.md#balance) is a diagnostic that reads the network and writes nothing. `@scfloworg/module-scflow-core` exports `balanceOf(network, options?)` and `hintFor(missing)`, pure functions, and the read action `scflow/inspect_balance` runs it on the dataset. A person's interface and an AI assistant call the same action, so they read the same result.
 
-- **The function.** It takes the held items, the flows, the transformation lines, the conversions, the sources and the demands as plain records, and an optional restriction to the held items of one scope or one actor. It returns the open held items, in a stable order.
+- **The function.** It takes the held items, the flows, the transformation lines, the conversions, the sources and the demands as plain records, and, in `options.actors`, an optional restriction to the held items of some actors. It returns the open held items, in a stable order.
 - **Entry and exit.** A held item has an entry when one of these holds, and an exit when one of the mirror cases holds, as in the table of [Balance](flow-model.md#balance): a flow that carries its item to its actor, or from its actor when the flow is bidirectional; a transformation line that produces it; a conversion at its actor whose target is its item; a source. The mirror cases are a flow from the actor, or to it when bidirectional; a line that consumes it; a conversion whose origin is its item; a demand.
 - **No domain filter.** The balance counts each held item on its own, whatever the domain of its item.
 - **The action.** `scflow/inspect_balance` is a read action (`kind: "read"`) that changes nothing. It takes an optional `scope` or `actor`, given by name as short as it stays unambiguous, and returns:
