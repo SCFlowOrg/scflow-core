@@ -116,6 +116,7 @@ Types and scopes are grouped in libraries. SCFLOW provides a base library for ea
 An **item at actor** states that an [actor](#actor) holds an [item](#item): an inventory of products, a queue of orders, a cash balance, a backlog of service work.
 
 - It is owned by its actor, and references its item; an actor holds a given item at most once.
+- It owns its [sources](#source) and its [demands](#demand), which state where the item enters or leaves the network, per [Balance](#balance).
 - The item's domain is among the actor's domains.
 - An item held by an actor cannot be deleted: the relation to the item is mandatory, so its deletion is restricted.
 
@@ -147,6 +148,52 @@ A **conversion** states that an [actor](#actor) turns one [item](#item) into ano
 
 An item referenced by a conversion cannot be deleted: the relation to the item is mandatory, so its deletion is restricted.
 
+## Source
+
+*Definition.*
+
+A **source** states that an [item at actor](#item-at-actor) enters the network at its actor, from outside it, with no flow, transformation or conversion behind it: what a supplier delivers, the empty packaging that a customer ends up with, the raw material that a mine extracts.
+
+- It is owned by one item at actor, through its `held_item` relation, which is mandatory.
+- A held item may carry several sources, none by default. Each is an instance of its own, with an optional description, so that a module adds properties to each one with a [facet](../../../core/docs/spec/meta-model.md#facet).
+- It has no name: it is reached by its id.
+- It is the entry of a held item at the boundary of the network, per [Balance](#balance). It changes no rule of the network: a held item with a source may also receive flows.
+
+## Demand
+
+*Definition.*
+
+A **demand** states that an [item at actor](#item-at-actor) leaves the network at its actor, to outside it, with no flow, transformation or conversion after it: what a customer consumes, scrap that is thrown away, an invoice that is archived.
+
+- It is owned by one item at actor, through its `held_item` relation, which is mandatory.
+- A held item may carry several demands, none by default, as it may carry several [sources](#source). Each has an optional description and takes the facets of a module.
+- It has no name: it is reached by its id.
+- It is the exit of a held item at the boundary of the network, per [Balance](#balance).
+
+A source and a demand belong to a held item, not to an actor, so one actor may be the demand of a product and the source of its empty packaging: a customer holds both items, and the packaging then leaves by a flow to the actor that recycles it.
+
+## Balance
+
+*Rule.*
+
+A held item needs an **entry** and an **exit**. A network where an item enters or leaves an actor with no reason is valid, but it does not make sense: a plant that receives four inputs and ships a finished product, with nothing between them, is not closed.
+
+| | Entry | Exit |
+| --- | --- | --- |
+| [Flow](#flow) | A flow to the actor that carries the item, or a bidirectional flow from it | A flow from the actor that carries the item, or a bidirectional flow to it |
+| [Transformation](#transformation) | A line that produces the held item | A line that consumes it |
+| [Conversion](#conversion) | A conversion at the actor whose target is the item | A conversion at the actor whose origin is the item |
+| Boundary | A [source](#source) | A [demand](#demand) |
+
+A held item without an entry, or without an exit, is **open**. The balance lists the open held items, each with what it lacks.
+
+- It is a diagnostic, not a rule. A network goes through incomplete states while it is built, one flow at a time, so the balance refuses nothing: a rule only refuses, per [Network Check](implementation.md#network-check).
+- The boundary is declared, never guessed from the shape of the network.
+- A held item is judged on its own. An actor and its child actors need no special case: a flow between them carries an item and both ends hold it (`internal_flow_item`, `flow_ends_hold_item`), so what a child receives or ships is linked to the held item of its parent by an ordinary flow.
+- A transformation is the richer way to link two items when the link is known, such as a product consumed and its empty packaging produced at a customer. A source and a demand state the boundary when it is not.
+
+See [Balance](implementation.md#balance-of-held-items) for the action that lists the open held items.
+
 ## Scope
 
 *Definition.*
@@ -173,7 +220,7 @@ A **location** is a geographic place or site where [actors](#actor) operate: a p
 
 *Definition.*
 
-A **note** is a free-form annotation on one entity of the network: an actor, a flow, an item, a scope, a type, an item at actor, a transformation, a transformation line or a conversion.
+A **note** is a free-form annotation on one entity of the network: an actor, a flow, an item, a scope, a type, an item at actor, a transformation, a transformation line, a conversion, a source or a demand.
 
 - A note has an id and a `content` in Markdown, in one or more languages.
 - It belongs to exactly one annotated entity, through its `annotated` relation, and is deleted with that entity.
@@ -200,6 +247,8 @@ erDiagram
     ITEM_AT_ACTOR ||--o{ TRANSFORMATION_LINE : "consumed / produced as"
     ACTOR ||--o{ CONVERSION : "owns"
     ITEM ||--o{ CONVERSION : "converted from / to"
+    ITEM_AT_ACTOR ||--o{ SOURCE : "owns"
+    ITEM_AT_ACTOR ||--o{ DEMAND : "owns"
     SCOPE |o--o{ ACTOR : "groups"
     SCOPE |o--o{ ACTOR_TYPE : "default scope of"
     LOCATION |o--o{ ACTOR : "locates"
