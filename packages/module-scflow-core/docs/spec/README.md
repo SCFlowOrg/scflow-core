@@ -30,6 +30,9 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [Item At Actor](flow-model.md#item-at-actor): An item held at an actor: inventory, waiting queue, cash, work in progress
 - [Transformation](flow-model.md#transformation): At an actor, the items consumed and produced: a bill of materials generalized to every domain
 - [Conversion](flow-model.md#conversion): An actor turns one item into another item of the same domain; the one-to-one counterpart of a transformation
+- [Source](flow-model.md#source): Where a held item enters the network from outside it; several per held item, each open to the facets of a module
+- [Demand](flow-model.md#demand): Where a held item leaves the network to outside it; the mirror of a source
+- [Balance](flow-model.md#balance): A held item needs an entry and an exit, by flow, transformation, conversion or boundary; the held items without are listed, never refused
 - [Scope](flow-model.md#scope): A flat grouping of actors, a swim lane of the graph; a scope has no parent and no owner
 - [Location](flow-model.md#location): A geographic place or site where actors operate; shared by any number of actors
 - [Note](flow-model.md#note): A free-form annotation on any entity of the network, owned by it and written in one or more languages
@@ -61,6 +64,8 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [transformation](schemas.md#transformation): A transformation of consumed items into produced items at an actor
 - [transformation_line](schemas.md#transformation_line): One item consumed or produced by a transformation
 - [conversion](schemas.md#conversion): A conversion of one item into another item at an actor
+- [source](schemas.md#source): A place where a held item enters the network from outside it
+- [demand](schemas.md#demand): A place where a held item leaves the network to outside it
 - [route_type](schemas.md#route_type): A category of transport or exchange, such as road, sea or EDI, with the one flow domain it belongs to
 - [route](schemas.md#route): How flows travel, an instance of a route type: its route type, a schedule and the bidirectional flag
 - [route_stop](schemas.md#route_stop): One ordered stop of a route, at an actor, with the lead time from the previous stop
@@ -81,5 +86,6 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions): `route_serves_flow` cannot be declared, so the actions that can break it check it; a stop that ends no flow, such as a depot, is a normal case listed by inspect_route
 - [Lead Time Of A Flow](implementation.md#lead-time-of-a-flow): leadTimeOnRoute derives the lead time of a flow from the legs of its route, summing ISO 8601 durations component by component
 - [Network Check](implementation.md#network-check): The engine refuses a breach of a network rule at the end of any transaction; there is no separate check
+- [Balance Of Held Items](implementation.md#balance-of-held-items): balanceOf and the read action scflow/inspect_balance list the held items without an entry or an exit, for a person and for an assistant; nothing is refused
 - [Common Flow Domains And Flow Creation](implementation.md#common-flow-domains-and-flow-creation): getCommonFlowDomains lists the flow domains common to two actors, and createFlow creates one flow between them
 - [Actor Creation](implementation.md#actor-creation): createActor creates an actor and gives it the default scope of its type when no scope is given

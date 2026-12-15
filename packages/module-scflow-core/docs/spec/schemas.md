@@ -88,6 +88,14 @@ erDiagram
         string id PK
         localized_markdown description
     }
+    SOURCE {
+        string id PK
+        localized_markdown description
+    }
+    DEMAND {
+        string id PK
+        localized_markdown description
+    }
     SCOPE {
         string id PK
         localized_string name
@@ -130,6 +138,8 @@ erDiagram
     ACTOR ||--o{ CONVERSION : "owns (conversions)"
     ITEM ||--o{ CONVERSION : "from_item"
     ITEM ||--o{ CONVERSION : "to_item"
+    ITEM_AT_ACTOR ||--o{ SOURCE : "owns (sources)"
+    ITEM_AT_ACTOR ||--o{ DEMAND : "owns (demands)"
     SCOPE |o--o{ ACTOR : "groups (actors)"
     LOCATION |o--o{ ACTOR : "location (actors)"
     ACTOR |o--o{ ACTOR : "parent_actor (child_actors)"
@@ -271,19 +281,21 @@ Each schema names the business action that takes the place of a generated CRUD o
 | `transformation` | `scflow/create_transformation` | generated | `scflow/delete_transformation` |
 | `transformation_line` | `scflow/connect_transformation_line` | generated | generated |
 | `conversion` | `scflow/create_conversion` | `scflow/update_conversion` | `scflow/delete_conversion` |
+| `source` | generated | generated | `scflow/remove_source` |
+| `demand` | generated | generated | `scflow/remove_demand` |
 | `route_type` | `scflow/create_route_type` | generated | `scflow/delete_route_type` |
 | `route` | `scflow/create_route` | `scflow/update_route` | `scflow/delete_route` |
 | `route_stop` | `scflow/add_route_stop` | `scflow/update_route_stop` | `scflow/remove_route_stop` |
 | `scope` | `scflow/create_scope` | generated | `scflow/delete_scope` |
 | `document_note` | `scflow/add_document_note` | `scflow/update_document_note` | `scflow/remove_document_note` |
 
-The `item` of a `flow` is `updated_by` `scflow/set_flow_item`, because the item of a flow is set once and never changes. The `route` of a `flow` is `updated_by` `scflow/set_flow_route`, which checks that the route serves the flow (see [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions)). The actions of `route_stop` number the stops of a route from 1, with no gap. Deleting an actor deletes its stops and may leave a gap, which the next action on the stops of the route closes; a gap changes no order. The actions of `document_note` number the document notes from 1, with no gap.
+The generated create of a `source` or a `demand` takes the id of the `held_item`. `scflow/add_source` and `scflow/add_demand` take an actor and an item by name instead, hold the item when the actor does not hold it yet, and add the source or the demand, so a caller declares a boundary in one call. The `item` of a `flow` is `updated_by` `scflow/set_flow_item`, because the item of a flow is set once and never changes. The `route` of a `flow` is `updated_by` `scflow/set_flow_route`, which checks that the route serves the flow (see [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions)). The actions of `route_stop` number the stops of a route from 1, with no gap. Deleting an actor deletes its stops and may leave a gap, which the next action on the stops of the route closes; a gap changes no order. The actions of `document_note` number the document notes from 1, with no gap.
 
 ## Deletion
 
 *Rule.*
 
-Each relation marked `on_delete: confirm` asks for the consent of the caller: a plain delete of its target is refused with `constraint_violation`, and a delete with `cascade: true` removes the referencing instance too, transitively (see [On Delete](../../../core/docs/spec/meta-model.md#on-delete)). A note and a transformation line go with their owner silently. The `default_scope` of an `actor_type`, the `location` of an `actor`, and the `type` and the `route` of a `flow` have no `on_delete`, so they are cleared when their target is deleted: deleting a route keeps its flows, which travel on no route afterwards, and deleting a flow type keeps its flows, which have no type afterwards. A flow type classifies flows, and a flow without one is valid. The stops of a route go with it silently, and the stops at an actor are confirmed with the actor.
+Each relation marked `on_delete: confirm` asks for the consent of the caller: a plain delete of its target is refused with `constraint_violation`, and a delete with `cascade: true` removes the referencing instance too, transitively (see [On Delete](../../../core/docs/spec/meta-model.md#on-delete)). A note and a transformation line go with their owner silently. The `default_scope` of an `actor_type`, the `location` of an `actor`, and the `type` and the `route` of a `flow` have no `on_delete`, so they are cleared when their target is deleted: deleting a route keeps its flows, which travel on no route afterwards, and deleting a flow type keeps its flows, which have no type afterwards. A flow type classifies flows, and a flow without one is valid. The stops of a route go with it silently, and the stops at an actor are confirmed with the actor. The sources and the demands of a held item are confirmed with it, like its transformation lines.
 
 ## Names
 
@@ -305,6 +317,7 @@ An instance has a generated id that no interface shows; a person, a script or an
 - **A flow has no name.** Its source, destination, item and route identify it, through the `unique` group `flow_unique`: a group with an empty relation does not count, so the rule refuses a second flow with the same four values only when the item and the route are set. What else there is to say goes in its description.
 - **A conversion has no name.** Its actor, `from_item` and `to_item` identify it, through the `unique` group `conversion_unique`, and what else there is to say goes in its description.
 - **A transformation has a name that its author writes**, with no default: two transformations of one type would otherwise share a name, and a localized text would flow into a name that is not localized.
+- **A source and a demand have no name and no `unique` group**, because a held item may carry several of each. They are reached by id, and a tool that reads or writes the whole dataset finds one by its id.
 - **`item_at_actor`, `route_stop`, `transformation_line` and `note`** have no name. They are reached through their owner and the properties of their `unique` group, or by id. A note has no `unique` group: its annotated entity and its content are what tell two notes apart.
 - **A document note has a `title`, not a `name`.** Two document notes may share a title, and a document note is reached by its id.
 - **A schema without a name is identified by its `unique` group**: `flow_unique`, `conversion_unique`, `held_item_unique`, `transformation_line_unique`, `route_stop_sequence_unique` and `document_note_position_unique`. A tool that reads or writes the whole dataset, such as a spreadsheet, finds an instance of these schemas by the values of that group.
@@ -631,7 +644,7 @@ properties:
     inverse_is_array:
 ```
 
-Per [Item At Actor](flow-model.md#item-at-actor). Shared with an id key. `transformation_lines` is generated from `transformation_line`. `checks` and `unique` state the [network rules](implementation.md#network-rules) `held_item_domain` and `held_item_unique`.
+Per [Item At Actor](flow-model.md#item-at-actor). Shared with an id key. `transformation_lines` is generated from `transformation_line`, `sources` from `source` and `demands` from `demand`. `checks` and `unique` state the [network rules](implementation.md#network-rules) `held_item_domain` and `held_item_unique`.
 
 ## transformation_type
 
@@ -758,6 +771,50 @@ properties:
 ```
 
 Per [Conversion](flow-model.md#conversion). A conversion has no name (see [Names](#names)); `conversion_unique` identifies it. `from_item` and `to_item` have no inverse relation. The identical domains of the two items are the rule `conversion_item_domain` of [Network Rules](implementation.md#network-rules).
+
+## source
+
+*Schema.*
+
+```yaml
+name: source
+extends: annotable
+description: A place where a held item enters the network from outside it
+properties:
+  - name: description
+    type: localized_markdown
+  - name: held_item
+    type: item_at_actor
+    on_delete: confirm
+    owner:
+    inverse_name: sources
+    inverse_is_array:
+```
+
+Per [Source](flow-model.md#source). A source has no name and no `unique` group (see [Names](#names)): a held item may carry several. `sources` is generated on `item_at_actor`. `held_item` is `confirm`, so releasing a held item that carries sources asks for `cascade`, which deletes them with it.
+
+## demand
+
+*Schema.*
+
+```yaml
+name: demand
+extends: annotable
+description: A place where a held item leaves the network to outside it
+properties:
+  - name: description
+    type: localized_markdown
+  - name: held_item
+    type: item_at_actor
+    on_delete: confirm
+    owner:
+    inverse_name: demands
+    inverse_is_array:
+```
+
+Per [Demand](flow-model.md#demand). The same as a source, with `demands` generated on `item_at_actor`.
+
+A module adds properties to a source or a demand with a [facet](../../../core/docs/spec/meta-model.md#facet) of `scflow.source` or `scflow.demand`. A facet holds one set of values per instance, which is why each source and each demand is an instance of its own.
 
 ## route_type
 

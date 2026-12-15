@@ -8,7 +8,7 @@ import { setupActions } from "./actions-helpers.js";
  * nothing is written that the actions of the module would refuse.
  */
 
-const SCHEMAS = ["scope", "actor_type", "item_type", "flow_type", "location", "actor", "item", "route_type", "route", "route_stop", "flow", "item_at_actor", "transformation_type", "transformation", "transformation_line", "conversion", "note", "document_note"];
+const SCHEMAS = ["scope", "actor_type", "item_type", "flow_type", "location", "actor", "item", "route_type", "route", "route_stop", "flow", "item_at_actor", "transformation_type", "transformation", "transformation_line", "conversion", "source", "demand", "note", "document_note"];
 
 /** A network with every kind of entity, in two languages, with two plants that each have a `Line 1`. */
 async function network() {
@@ -41,6 +41,9 @@ async function network() {
   const held = (await ctx.query("item_at_actor")).find((h) => h.item === frame.item)!;
   await run("scflow/connect_transformation_line", { transformation: "Assemble", held_item: held.id, role: "produced" });
   await run("scflow/create_conversion", { actor: "Lyon", from_item: "Bolt", to_item: "Frame" });
+  await run("scflow/add_source", { actor: "Lyon", item: "Bolt", description: "Contract A" });
+  await run("scflow/add_source", { actor: "Lyon", item: "Bolt", description: "Contract B" });
+  await run("scflow/add_demand", { actor: "Paris", item: "Bolt" });
   const lyon = (await ctx.query("actor")).find((a) => a.name === "Lyon")!;
   await run("scflow/add_note", { annotated: lyon.id, content: { fr: "Vérifier", en: "Check" } });
   await run("scflow/add_note", { annotated: flow.id, content: "Weekly" });

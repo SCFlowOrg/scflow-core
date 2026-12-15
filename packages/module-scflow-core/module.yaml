@@ -437,6 +437,36 @@ schemas:
         mandatory: true
         constant: true
 
+  - name: source
+    description: A place where a held item enters the network from outside it
+    crud:
+      delete: scflow/remove_source
+    extends: annotable
+    properties:
+      - name: description
+        type: localized_markdown
+      - name: held_item
+        type: item_at_actor
+        on_delete: confirm
+        owner: true
+        inverse_name: sources
+        inverse_is_array: true
+
+  - name: demand
+    description: A place where a held item leaves the network to outside it
+    crud:
+      delete: scflow/remove_demand
+    extends: annotable
+    properties:
+      - name: description
+        type: localized_markdown
+      - name: held_item
+        type: item_at_actor
+        on_delete: confirm
+        owner: true
+        inverse_name: demands
+        inverse_is_array: true
+
   - name: route_type
     description: A category of transport or exchange, such as road, sea, air, rail, EDI or payment, with the one flow domain it belongs to
     crud:
@@ -647,6 +677,8 @@ actions:
       - actor
       - flow
       - item_at_actor
+      - source
+      - demand
       - transformation
       - transformation_line
       - conversion
@@ -670,6 +702,8 @@ actions:
       - actor
       - flow
       - item_at_actor
+      - source
+      - demand
       - transformation
       - transformation_line
       - conversion
@@ -695,6 +729,8 @@ actions:
       - actor
       - flow
       - item_at_actor
+      - source
+      - demand
       - transformation
       - transformation_line
       - conversion
@@ -1205,18 +1241,21 @@ actions:
     title: Release a held item
     description: >-
       Removes an item from the actor that holds it, and returns the id of the removed record. It is
-      refused while a transformation line uses the record, unless cascade is true, which deletes
-      those lines first. Give the id of the record returned by hold_item.
+      refused while a transformation line, a source or a demand uses the record, unless cascade is
+      true, which deletes those lines, sources and demands first. Give the id of the record returned
+      by hold_item.
     kind: action
     destructive: true
     writes:
       - item_at_actor
+      - source
+      - demand
       - transformation_line
     parameters:
       type: object
       properties:
         id: {type: string, ref: item_at_actor, description: 'Id of the item-at-actor record to remove.'}
-        cascade: {type: boolean, default: false, description: 'When true, also deletes the transformation lines that use the record.'}
+        cascade: {type: boolean, default: false, description: 'When true, also deletes the transformation lines, the sources and the demands of the record.'}
       required:
         - id
       additionalProperties: false
@@ -1233,6 +1272,8 @@ actions:
       - item
       - flow
       - item_at_actor
+      - source
+      - demand
       - transformation_line
       - conversion
     parameters:
@@ -1255,6 +1296,8 @@ actions:
       - item_type
       - flow
       - item_at_actor
+      - source
+      - demand
       - transformation_line
       - conversion
     parameters:
@@ -1447,6 +1490,86 @@ actions:
       required:
         - id
       additionalProperties: false
+  - id: scflow/add_source
+    title: Add a source to a held item
+    description: >-
+      Declares that an item enters the network at an actor from outside it, with no flow,
+      transformation or conversion behind it, such as what a supplier delivers or the empty packaging
+      a customer ends up with. It returns the source. The actor holds the item afterwards: the
+      action holds it first when it does not, and the domain of the item must be among the domains
+      of the actor. A held item may carry several sources, each added by its own call.
+    kind: action
+    writes:
+      - item_at_actor
+      - source
+    parameters:
+      type: object
+      properties:
+        actor: {type: string, ref: actor, description: 'Id or name of the actor where the item enters the network. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
+        item: {type: string, ref: item, description: 'Id or name of the item that enters. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
+        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the source.}
+        tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the source.}
+      required:
+        - actor
+        - item
+      additionalProperties: false
+  - id: scflow/remove_source
+    title: Remove a source
+    description: >-
+      Removes a source with its notes, and returns its id. The held item is kept. The cascade
+      parameter is accepted for consistency with the other delete actions and changes nothing.
+    kind: action
+    destructive: true
+    writes:
+      - source
+    parameters:
+      type: object
+      properties:
+        id: {type: string, ref: source, description: 'Id of the source to remove.'}
+        cascade: {type: boolean, default: false, description: 'Has no effect: the notes of a source are always deleted with it.'}
+      required:
+        - id
+      additionalProperties: false
+  - id: scflow/add_demand
+    title: Add a demand to a held item
+    description: >-
+      Declares that an item leaves the network at an actor, to outside it, with no flow,
+      transformation or conversion after it, such as what a customer consumes. It returns the
+      demand. The actor holds the item afterwards: the action holds it first when it does not, and
+      the domain of the item must be among the domains of the actor. A held item may carry several
+      demands, each added by its own call.
+    kind: action
+    writes:
+      - item_at_actor
+      - demand
+    parameters:
+      type: object
+      properties:
+        actor: {type: string, ref: actor, description: 'Id or name of the actor where the item leaves the network. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
+        item: {type: string, ref: item, description: 'Id or name of the item that leaves. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
+        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the demand.}
+        tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the demand.}
+      required:
+        - actor
+        - item
+      additionalProperties: false
+  - id: scflow/remove_demand
+    title: Remove a demand
+    description: >-
+      Removes a demand with its notes, and returns its id. The held item is kept. The cascade
+      parameter is accepted for consistency with the other delete actions and changes nothing.
+    kind: action
+    destructive: true
+    writes:
+      - demand
+    parameters:
+      type: object
+      properties:
+        id: {type: string, ref: demand, description: 'Id of the demand to remove.'}
+        cascade: {type: boolean, default: false, description: 'Has no effect: the notes of a demand are always deleted with it.'}
+      required:
+        - id
+      additionalProperties: false
   - id: scflow/add_note
     title: Add a note
     description: >-
@@ -1626,8 +1749,8 @@ actions:
     description: >-
       Lists what deleting the given entities with cascade true would remove besides the entities
       themselves: actors, flows, items, held items, transformations, transformation lines,
-      conversions, stops of routes and notes, with counts. An entity reached from several targets
-      is counted once. It changes nothing.
+      conversions, sources, demands, stops of routes and notes, with counts. An entity reached from
+      several targets is counted once. It changes nothing.
     kind: read
     writes: []
     parameters:
@@ -1636,6 +1759,25 @@ actions:
         targets: {type: array, minItems: 1, description: The entities to delete., items: {type: object, properties: {schema: {type: string, enum: [actor, actor_type, scope, item, item_type, flow, transformation, transformation_type, conversion, item_at_actor], description: The kind of the entity.}, ref: {type: string, minLength: 1, description: Id or name of the entity; the id only for a flow and an item_at_actor.}}, required: [schema, ref], additionalProperties: false}}
       required:
         - targets
+      additionalProperties: false
+  - id: scflow/inspect_balance
+    title: Inspect the balance of the held items
+    description: >-
+      Lists the held items that have no entry, no exit, or neither, each with what it lacks and a
+      hint that names how to close it. A held item has an entry when a flow carries its item to the
+      actor (a bidirectional flow counts both ways), a transformation line produces it, a conversion
+      at the actor results in it, or a source is declared on it; it has an exit in the mirror cases,
+      with a demand in place of a source. It is a diagnostic: a network that is not balanced is
+      valid, and nothing is refused or written. Call it after a batch of changes, fix what it
+      reports and quote it in the summary. Give a scope or an actor to judge only its held items;
+      the flows of the whole network are still read.
+    kind: read
+    writes: []
+    parameters:
+      type: object
+      properties:
+        scope: {type: string, ref: scope, description: 'Id or name of a scope: only the held items of its actors are judged. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
+        actor: {type: string, ref: actor, description: 'Id or name of an actor: only its held items are judged. Not with scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
       additionalProperties: false
 
 # The skills of the module: methods in Markdown that an AI assistant loads on
@@ -1656,6 +1798,9 @@ skills:
       - scflow/create_flow
       - scflow/set_flow_item
       - scflow/create_conversion
+      - scflow/add_source
+      - scflow/add_demand
+      - scflow/inspect_balance
       - scflow/create_transformation_type
       - scflow/create_transformation
       - scflow/connect_transformation_line
@@ -1747,6 +1892,10 @@ docs:
       - scflow/create_conversion
       - scflow/update_conversion
       - scflow/delete_conversion
+      - scflow/add_source
+      - scflow/remove_source
+      - scflow/add_demand
+      - scflow/remove_demand
       - scflow/add_note
       - scflow/update_note
       - scflow/remove_note
@@ -1758,6 +1907,7 @@ docs:
       - scflow/add_tags
       - scflow/remove_tags
       - scflow/inspect_delete_impact
+      - scflow/inspect_balance
     file: docs/reference/actions.md
   - id: scflow/action-conventions
     title: Conventions of the actions

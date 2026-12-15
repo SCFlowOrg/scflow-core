@@ -128,6 +128,24 @@ Extends `annotable`.
 - `from_item`: → item (required)
 - `to_item`: → item (required)
 
+### source
+
+A place where a held item enters the network from outside it.
+
+Extends `annotable`.
+
+- `description`: localized_markdown
+- `held_item`: → item_at_actor (owner, inverse `sources`)
+
+### demand
+
+A place where a held item leaves the network to outside it.
+
+Extends `annotable`.
+
+- `description`: localized_markdown
+- `held_item`: → item_at_actor (owner, inverse `demands`)
+
 ### route_type
 
 A category of transport or exchange, such as road, sea, air, rail, EDI or payment, with the one flow domain it belongs to.
