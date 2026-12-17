@@ -1,7 +1,7 @@
 # @scfloworg/module-scflow-core
 
 Business package of the supply chain flow model: MCL schemas and pure domain logic.
-The model is stated in its [specification](docs/spec/README.md).
+The model is stated in its [specification](docs/spec/README.md). Its terms in French are in the [French-English glossary](docs/glossary-fr.md).
 
 ## Module
 
