@@ -790,27 +790,28 @@ actions:
   - id: scflow/create_flow
     title: Create a flow
     description: >-
-      Creates a flow that carries an item from a source actor to a destination actor and returns it. A
-      flow links two held items: the held item of the item at the source, found by source_name (empty
-      by default), and the one at the destination, found by destination_name; the actor that does not
-      hold the item under that name yet holds it afterwards, and the domain of the item must be among
-      the domains of both actors. The same held item twice is refused: to transfer an item between two
-      stocks of one actor, such as available stock and quarantine, give a source_name or a
-      destination_name that differs. Set bidirectional to true so that the flow carries items in both
-      directions; it is one-way otherwise. A flow has no name: its two held items and its route
-      identify it, and the description holds what else there is to say. A flow stays in its level: the
-      two actors are in the same level, or one of them owns an interior that is the level of the
-      other, and the held item of the owner of an interior is its port. Give type to say what the flow
-      means: its domain must be the domain of the item. Give route to make the flow travel on an
-      existing route, as scflow/set_flow_route does; creating a flow never creates a route.
+      Creates a flow that carries an item from a source actor to a destination actor and returns it.
+      Give source, destination and item, or from_held_item and to_held_item, the held items that
+      exist, as a sheet does; the two forms are not mixed. A flow links two held items: the held item
+      of the item at the source, found by source_name (empty by default), and the one at the
+      destination, found by destination_name; the actor that does not hold the item under that name
+      yet holds it afterwards, and the domain of the item must be among the domains of both actors.
+      The same held item twice is refused: to transfer an item between two stocks of one actor, such
+      as available stock and quarantine, give a source_name or a destination_name that differs. Set
+      bidirectional to true so that the flow carries items in both directions; it is one-way
+      otherwise. A flow has no name: its two held items and its route identify it, and the description
+      holds what else there is to say. A flow stays in its level: the two actors are in the same
+      level, or one of them owns an interior that is the level of the other, and the held item of the
+      owner of an interior is its port. Give type to say what the flow means: its domain must be the
+      domain of the item. Give route to make the flow travel on an existing route, as
+      scflow/set_flow_route does; creating a flow never creates a route.
     kind: action
     writes:
       - flow
       - item_at_actor
     parameters:
       type: object
-      properties: {source: {type: string, ref: actor, description: 'Id or name of the actor the flow starts from. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, destination: {type: string, ref: actor, description: 'Id or name of the actor the flow arrives at. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, item: {type: string, ref: item, description: 'Id or name of the item the flow carries. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, source_name: {type: string, description: 'Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted.'}, destination_name: {type: string, description: 'Name of the held item the flow reaches at the destination, such as the name of a port of an interior; empty when omitted.'}, type: {type: string, ref: flow_type, description: 'Id or name of the flow type; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, bidirectional: {type: boolean, description: Whether the flow carries items in both directions; false when omitted.}, route: {type: string, ref: route, description: 'Id or name of the route the flow travels on; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the flow.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the flow.}}
-      required: [source, destination, item]
+      properties: {source: {type: string, ref: actor, description: 'Id or name of the actor the flow starts from; required with destination and item, unless the held items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, destination: {type: string, ref: actor, description: 'Id or name of the actor the flow arrives at; required with source and item, unless the held items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, item: {type: string, ref: item, description: 'Id or name of the item the flow carries; required with source and destination, unless the held items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, from_held_item: {type: string, ref: item_at_actor, description: 'Id of the held item the flow leaves, in place of source, item and source_name.'}, to_held_item: {type: string, ref: item_at_actor, description: 'Id of the held item the flow reaches, in place of destination, item and destination_name.'}, source_name: {type: string, description: 'Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted.'}, destination_name: {type: string, description: 'Name of the held item the flow reaches at the destination, such as the name of a port of an interior; empty when omitted.'}, type: {type: string, ref: flow_type, description: 'Id or name of the flow type; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, bidirectional: {type: boolean, description: Whether the flow carries items in both directions; false when omitted.}, route: {type: string, ref: route, description: 'Id or name of the route the flow travels on; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, description: {anyOf: [&ref_0 {type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: *ref_0}], description: Markdown description of the flow.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the flow.}}
       additionalProperties: false
   - id: scflow/update_flow
     title: Update a flow

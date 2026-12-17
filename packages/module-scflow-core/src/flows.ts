@@ -84,7 +84,35 @@ export async function createFlow(
 
   const from = await holdItem(onDataset(mcl, locator), source, item, { name: input.source_name });
   const to = await holdItem(onDataset(mcl, locator), destination, item, { name: input.destination_name });
-  if (from.id === to.id) {
+  return createFlowBetween(mcl, locator, {
+    from_held_item: from.id as string,
+    to_held_item: to.id as string,
+    type,
+    bidirectional,
+    route,
+    description,
+    tags,
+  });
+}
+
+/** What `createFlowBetween` takes: the two held items, then what `createFlow` takes of the flow itself. */
+export interface CreateFlowBetweenInput
+  extends Pick<CreateFlowInput, "type" | "bidirectional" | "route" | "description" | "tags"> {
+  from_held_item: string;
+  to_held_item: string;
+}
+
+/**
+ * Creates one flow between two held items that exist, given by id: the form of a sheet, which names the held items
+ * and not the actors and the item. The engine refuses a breach of the rules of a flow, and the same held item twice.
+ */
+export async function createFlowBetween(
+  mcl: MclAccess,
+  locator: string,
+  input: CreateFlowBetweenInput,
+): Promise<Record<string, unknown>> {
+  const { from_held_item, to_held_item, type, bidirectional = false, route, description, tags } = input;
+  if (from_held_item === to_held_item) {
     throw new Error("a flow links two different held items: give a source_name or a destination_name that tells them apart");
   }
 
@@ -92,8 +120,8 @@ export async function createFlow(
     kind: "create",
     schema: "scflow.flow",
     input: {
-      from_held_item: from.id,
-      to_held_item: to.id,
+      from_held_item,
+      to_held_item,
       bidirectional,
       ...(type === undefined ? {} : { type }),
       ...(route === undefined ? {} : { route }),

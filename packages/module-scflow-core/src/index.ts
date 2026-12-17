@@ -2,7 +2,7 @@ import { SCALAR_TYPES, SCHEMA_LIST } from "./schemas.generated.js";
 
 export { createActor } from "./actors.js";
 export type { CreateActorInput } from "./actors.js";
-export { createFlow, getCommonFlowDomains } from "./flows.js";
+export { createFlow, createFlowBetween, getCommonFlowDomains } from "./flows.js";
 export type { CreateFlowInput, FlowEndsInput } from "./flows.js";
 export { addDurations, DURATION_PATTERN, leadTimeOnRoute } from "./routes.js";
 export type { RoutePath, StopInput } from "./routes.js";

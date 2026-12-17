@@ -69,11 +69,11 @@ describe("phase C", () => {
     const dataset = await env.datasets.create({ locator: "js:acceptance", modules: ["scflow:core"] });
 
     await dataset.run("scflow/create_scope", { name: "Make" });
-    await dataset.run("scflow/create_actor_type", { name: "Site", domains: ["physical"], default_scope: "Make" });
+    await dataset.run("scflow/create_actor_type", { name: "Site", domains: ["physical"] });
     await dataset.run("scflow/create_item_type", { name: "Part", domain: "physical" });
     await dataset.run("scflow/create_transformation_type", { name: "Assembly" });
-    const plant = await dataset.run("scflow/create_actor", { name: "Plant", type: "Site" });
-    await dataset.run("scflow/create_actor", { name: "Depot", type: "Site" });
+    const plant = await dataset.run("scflow/create_actor", { name: "Plant", type: "Site", scope: "Make" });
+    await dataset.run("scflow/create_actor", { name: "Depot", type: "Site", scope: "Make" });
     await dataset.run("scflow/create_item", { name: "Bolt", type: "Part" });
     await dataset.run("scflow/create_item", { name: "Frame", type: "Part" });
     const flow = await dataset.run("scflow/create_flow", { source: "Plant", destination: "Depot", item: "Bolt" });
@@ -104,7 +104,7 @@ describe("phase C", () => {
     // The body writes the holdings and the flow: the breach is found only when the transaction prepares.
     await expect(
       dataset.run("scflow/create_flow", { source: "Plant", destination: "Depot", item: "Euro" }),
-    ).rejects.toMatchObject({ code: "rule_violation", details: { schema: "scflow.flow" } });
+    ).rejects.toMatchObject({ code: "rule_violation", details: { schema: "scflow.item_at_actor" } });
     expect((await dataset.query({ query: "scflow.flow" })).after).toHaveLength(0);
     expect((await dataset.query({ query: "scflow.item_at_actor" })).after).toHaveLength(0);
   });
@@ -140,16 +140,21 @@ describe("phase C", () => {
     const env = environmentWith(withoutRules());
     const dataset = await env.datasets.create({ locator: "js:broken", modules: ["scflow:core"] });
     await dataset.run("scflow/create_actor_type", { name: "Site", domains: ["physical"] });
+    await dataset.run("scflow/create_item_type", { name: "Part", domain: "physical" });
+    await dataset.run("scflow/create_item", { name: "Bolt", type: "Part" });
     await dataset.run("scflow/create_actor", { name: "Plant", type: "Site" });
-    await dataset.run("scflow/create_actor", { name: "Line", type: "Site", parent_actor: "Plant" });
-    const flow = await dataset.run("scflow/create_flow", { source: "Line", destination: "Plant" });
+    await dataset.run("scflow/create_actor", { name: "Supplier", type: "Site" });
+    await dataset.run("scflow/create_scope", { name: "Lines", owner_actor: "Plant" });
+    await dataset.run("scflow/create_actor", { name: "Line", type: "Site", scope: "Lines" });
+    // the supplier is in the global level and the line in the interior of the plant: the rule would refuse this flow
+    const flow = await dataset.run("scflow/create_flow", { source: "Supplier", destination: "Line", item: "Bolt" });
     const id = (flow.result as TransientObject).id;
 
     await expect(
       environmentWith(current()).datasets.restore("js:broken", await dataset.dump("json"), "json"),
     ).rejects.toMatchObject({
       code: "rule_violation",
-      details: { violations: [{ rule: "internal_flow_item", schema: "scflow.flow", key: id }] },
+      details: { violations: [{ rule: "flow_stays_in_level", schema: "scflow.flow", key: id }] },
     });
   });
 });

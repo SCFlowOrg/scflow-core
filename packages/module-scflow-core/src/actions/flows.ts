@@ -11,7 +11,7 @@ import {
   unique,
 } from "./params.js";
 import { deleteById } from "./delete-impact.js";
-import { createFlow } from "../flows.js";
+import { createFlow, createFlowBetween } from "../flows.js";
 import { localizedText } from "./text.js";
 import { checkRouteServesFlows } from "./routes.js";
 
@@ -43,9 +43,11 @@ export interface FlowTypeSummary {
 
 /** Parameters of `scflow/create_flow`. */
 export interface CreateFlowParams {
-  source: string;
-  destination: string;
-  item: string;
+  source?: string;
+  destination?: string;
+  item?: string;
+  from_held_item?: string;
+  to_held_item?: string;
   source_name?: string;
   destination_name?: string;
   type?: string;
@@ -169,7 +171,8 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
   writes: ["flow", "item_at_actor"],
   title: "Create a flow",
   description:
-    "Creates a flow that carries an item from a source actor to a destination actor and returns it. A flow links two held items: " +
+    "Creates a flow that carries an item from a source actor to a destination actor and returns it. Give source, destination and item, " +
+    "or from_held_item and to_held_item, the held items that exist, as a sheet does; the two forms are not mixed. A flow links two held items: " +
     "the held item of the item at the source, found by source_name (empty by default), and the one at the destination, found by destination_name; " +
     "the actor that does not hold the item under that name yet holds it afterwards, and the domain of the item must be among the domains of both actors. " +
     "The same held item twice is refused: to transfer an item between two stocks of one actor, such as available stock and quarantine, give a source_name or a destination_name that differs. " +
@@ -182,9 +185,11 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
   parameters: {
     type: "object",
     properties: {
-      source: refParam("actor", "Id or name of the actor the flow starts from."),
-      destination: refParam("actor", "Id or name of the actor the flow arrives at."),
-      item: refParam("item", "Id or name of the item the flow carries."),
+      source: refParam("actor", "Id or name of the actor the flow starts from; required with destination and item, unless the held items are given."),
+      destination: refParam("actor", "Id or name of the actor the flow arrives at; required with source and item, unless the held items are given."),
+      item: refParam("item", "Id or name of the item the flow carries; required with source and destination, unless the held items are given."),
+      from_held_item: refParam("item_at_actor", "Id of the held item the flow leaves, in place of source, item and source_name."),
+      to_held_item: refParam("item_at_actor", "Id of the held item the flow reaches, in place of destination, item and destination_name."),
       source_name: { type: "string", description: "Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted." },
       destination_name: { type: "string", description: "Name of the held item the flow reaches at the destination, such as the name of a port of an interior; empty when omitted." },
       type: refParam("flow_type", "Id or name of the flow type; none when omitted."),
@@ -196,26 +201,43 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
       description: localizedTextParam("Markdown description of the flow."),
       tags: tagsParam("Tags of the flow."),
     },
-    required: ["source", "destination", "item"],
     additionalProperties: false,
   },
   async run(params, context) {
     const bidirectional = params.bidirectional;
     const description = params.description === undefined ? undefined : await localizedText(context, params.description);
     const tags = unique(params.tags);
-
-    const flow = await createFlow(context, context.locator, {
-      source: params.source,
-      destination: params.destination,
-      item: params.item,
-      ...(params.source_name === undefined ? {} : { source_name: params.source_name }),
-      ...(params.destination_name === undefined ? {} : { destination_name: params.destination_name }),
+    const rest = {
       ...(params.type === undefined ? {} : { type: params.type }),
       ...(bidirectional === undefined ? {} : { bidirectional }),
       ...(params.route === undefined ? {} : { route: params.route }),
       ...(description === undefined ? {} : { description }),
       ...(tags === undefined ? {} : { tags }),
-    });
+    };
+
+    const heldGiven = params.from_held_item !== undefined || params.to_held_item !== undefined;
+    const actorsGiven = [params.source, params.destination, params.item, params.source_name, params.destination_name].some((value) => value !== undefined);
+    let flow: Record<string, unknown>;
+    if (heldGiven) {
+      if (params.from_held_item === undefined || params.to_held_item === undefined || actorsGiven) {
+        throw new Error("scflow/create_flow: give from_held_item and to_held_item, and none of source, destination, item, source_name and destination_name");
+      }
+      flow = await createFlowBetween(context, context.locator, { from_held_item: params.from_held_item, to_held_item: params.to_held_item, ...rest });
+    } else {
+      for (const required of ["source", "destination", "item"] as const) {
+        if (params[required] === undefined) {
+          throw new Error(`scflow/create_flow: ${required} is required, with source, destination and item, or from_held_item and to_held_item instead`);
+        }
+      }
+      flow = await createFlow(context, context.locator, {
+        source: params.source as string,
+        destination: params.destination as string,
+        item: params.item as string,
+        ...(params.source_name === undefined ? {} : { source_name: params.source_name }),
+        ...(params.destination_name === undefined ? {} : { destination_name: params.destination_name }),
+        ...rest,
+      });
+    }
     if (params.route !== undefined) await checkRouteServesFlows(context, params.route, [flow.id as string]);
     return summarizeFlow(context, flow as unknown as Instance);
   },
