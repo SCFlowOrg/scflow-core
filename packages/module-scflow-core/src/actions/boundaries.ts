@@ -19,6 +19,7 @@ type Text = string | Record<string, string>;
 export interface AddBoundaryParams {
   actor: string;
   item: string;
+  name?: string;
   description?: Text;
   tags?: string[];
 }
@@ -56,7 +57,7 @@ async function addBoundary(
   schema: "scflow.source" | "scflow.demand",
   params: AddBoundaryParams,
 ): Promise<BoundarySummary> {
-  const held = await holdItem(context, params.actor, params.item);
+  const held = await holdItem(context, params.actor, params.item, { name: params.name });
   const input: Record<string, unknown> = { held_item: held.id };
   if (params.description !== undefined) {
     input.description = await localizedText(context, params.description);
@@ -85,6 +86,7 @@ export const addSourceAction: ScflowActionDefinition<AddSourceParams, BoundarySu
     properties: {
       actor: refParam("actor", "Id or name of the actor where the item enters the network."),
       item: refParam("item", "Id or name of the item that enters."),
+      name: { type: "string", description: "Name of the held item among those of the same item at the actor; empty when omitted." },
       description: localizedTextParam("Markdown description of the source."),
       tags: tagsParam("Tags of the source."),
     },
@@ -135,6 +137,7 @@ export const addDemandAction: ScflowActionDefinition<AddDemandParams, BoundarySu
     properties: {
       actor: refParam("actor", "Id or name of the actor where the item leaves the network."),
       item: refParam("item", "Id or name of the item that leaves."),
+      name: { type: "string", description: "Name of the held item among those of the same item at the actor; empty when omitted." },
       description: localizedTextParam("Markdown description of the demand."),
       tags: tagsParam("Tags of the demand."),
     },

@@ -17,14 +17,13 @@ async function createScope(mcl: Mcl, locator: string, name: string): Promise<str
   return after[0].id as string;
 }
 
-async function createActorType(mcl: Mcl, locator: string, defaultScope?: string): Promise<string> {
+async function createActorType(mcl: Mcl, locator: string): Promise<string> {
   const { after } = await mcl.runCommand(locator, {
     kind: "create",
     schema: "actor_type",
     input: {
       name: { en: "Warehouse" },
       domains: ["physical"],
-      ...(defaultScope ? { default_scope: defaultScope } : {}),
     },
   });
   return after[0].id as string;
@@ -49,56 +48,33 @@ describe("createActor", () => {
     expect(typeof actor.id).toBe("string");
   });
 
-  it("gives the actor the default scope of its type", async () => {
+  it("puts the actor in the global scope when it is given none", async () => {
     const { mcl, locator } = await setup();
-    const deliver = await createScope(mcl, locator, "Deliver");
-    const type = await createActorType(mcl, locator, deliver);
+    const type = await createActorType(mcl, locator);
+    const global = (await mcl.runCommand(locator, { kind: "query", schema: "global_scope" })).after[0];
 
     const actor = await createActor(mcl, locator, { name: "Warehouse", type });
 
-    expect(actor.scope).toBe(deliver);
+    expect(actor.scope).toBe(global.id);
   });
 
-  it("lets an explicit scope override the default scope", async () => {
+  it("lets an explicit scope override the global scope", async () => {
     const { mcl, locator } = await setup();
-    const deliver = await createScope(mcl, locator, "Deliver");
     const make = await createScope(mcl, locator, "Make");
-    const type = await createActorType(mcl, locator, deliver);
+    const type = await createActorType(mcl, locator);
 
     const actor = await createActor(mcl, locator, { name: "Plant", type, scope: make });
 
     expect(actor.scope).toBe(make);
   });
 
-  it("leaves the actor without scope when the type has no default scope", async () => {
+  it("takes no parent actor", async () => {
     const { mcl, locator } = await setup();
     const type = await createActorType(mcl, locator);
 
     const actor = await createActor(mcl, locator, { name: "Warehouse", type });
 
-    expect(actor.scope ?? null).toBeNull();
-  });
-
-  it("applies the default at creation only", async () => {
-    const { mcl, locator } = await setup();
-    const deliver = await createScope(mcl, locator, "Deliver");
-    const make = await createScope(mcl, locator, "Make");
-    const type = await createActorType(mcl, locator, deliver);
-    const actor = await createActor(mcl, locator, { name: "Warehouse", type });
-
-    await mcl.runCommand(locator, {
-      kind: "update",
-      schema: "actor_type",
-      filters: { id: type },
-      input: { default_scope: make },
-    });
-
-    const { after } = await mcl.runCommand(locator, {
-      kind: "query",
-      schema: "actor",
-      filters: { id: actor.id },
-    });
-    expect(after[0].scope).toBe(deliver);
+    expect(actor).not.toHaveProperty("parent_actor");
   });
 
   it("places the actor at the given location, and at none by default", async () => {

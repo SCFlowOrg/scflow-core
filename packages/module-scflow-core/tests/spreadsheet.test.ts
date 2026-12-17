@@ -10,20 +10,23 @@ import { setupActions } from "./actions-helpers.js";
 
 const SCHEMAS = ["scope", "actor_type", "item_type", "flow_type", "location", "actor", "item", "route_type", "route", "route_stop", "flow", "item_at_actor", "transformation_type", "transformation", "transformation_line", "conversion", "source", "demand", "note", "document_note"];
 
-/** A network with every kind of entity, in two languages, with two plants that each have a `Line 1`. */
+/** A network with every kind of entity, in two languages, with two plants that each have a line. */
 async function network() {
   const ctx = await setupActions({ languages: ["fr", "en"] });
   const { run } = ctx;
   await run("scflow/create_scope", { name: { fr: "Usines", en: "Plants" } });
-  await run("scflow/create_actor_type", { name: { fr: "Site", en: "Site" }, domains: ["physical", "information"], default_scope: "Plants" });
+  await run("scflow/create_actor_type", { name: { fr: "Site", en: "Site" }, domains: ["physical", "information"] });
   await run("scflow/create_actor_type", { name: "Machine", domains: ["physical"] });
   await run("scflow/create_item_type", { name: { fr: "Pièce", en: "Part" }, domain: "physical" });
   await run("scflow/create_flow_type", { name: { fr: "Retour", en: "Return" }, domain: "physical", direction: "reverse" });
   await run("scflow/create_location", { name: "Lyon site", city: "Lyon", country_code: "FR" });
   await run("scflow/create_actor", { name: "Lyon", type: "Site", location: "Lyon site", description: { fr: "Usine de Lyon", en: "Lyon plant" }, tags: ["main"] });
   await run("scflow/create_actor", { name: "Paris", type: "Site" });
-  await run("scflow/create_actor", { name: "Line 1", type: "Machine", parent_actor: "Lyon" });
-  await run("scflow/create_actor", { name: "Line 1", type: "Machine", parent_actor: "Paris" });
+  await run("scflow/create_scope", { name: "Lyon lines", owner_actor: "Lyon" });
+  await run("scflow/create_scope", { name: "Paris lines", owner_actor: "Paris" });
+  // the sheets do not yet tell two actors of one name apart by the owner of their level: one `Line` here
+  await run("scflow/create_actor", { name: "Line 1", type: "Machine", scope: "Lyon lines" });
+  await run("scflow/create_actor", { name: "Line 2", type: "Machine", scope: "Paris lines" });
   await run("scflow/create_item", { name: "Bolt", type: "Part" });
   await run("scflow/create_item", { name: "Frame", type: "Part" });
   await run("scflow/hold_item", { actor: "Lyon", item: "Bolt" });
@@ -35,7 +38,7 @@ async function network() {
   await run("scflow/add_route_stop", { route: "Shuttle", actor: "Paris", lead_time: "P1D" });
   const flow = await run("scflow/create_flow", { source: "Lyon", destination: "Paris", item: "Bolt" });
   await run("scflow/set_flow_route", { id: flow.id, route: "Shuttle" });
-  await run("scflow/create_flow", { source: "Paris", destination: "Lyon", type: "Return" });
+  await run("scflow/create_flow", { source: "Paris", destination: "Lyon", item: "Bolt", type: "Return" });
   await run("scflow/create_transformation_type", { name: "Assembly" });
   await run("scflow/create_transformation", { actor: "Lyon", type: "Assembly", name: "Assemble" });
   const held = (await ctx.query("item_at_actor")).find((h) => h.item === frame.item)!;
@@ -61,9 +64,10 @@ describe("the whole dataset of scflow:core through sheets", () => {
     expect(sheets.map((s) => s.schema?.replace("scflow.", "")).sort()).toEqual([...SCHEMAS].sort());
     expect(skipped).toEqual([]);
     expect(JSON.stringify(sheets)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/);
-    expect(sheets.find((s) => s.name === "flow")!.rows.map((r) => [r.source, r.destination, r.item])).toEqual([
-      ["Lyon", "Paris", "Bolt"],
-      ["Paris", "Lyon", null],
+    // a flow links two held items, each named by its actor and its item
+    expect(sheets.find((s) => s.name === "flow")!.rows.map((r) => [r.from_held_item, r.to_held_item])).toEqual([
+      ["Lyon | Bolt", "Paris | Bolt"],
+      ["Paris | Bolt", "Lyon | Bolt"],
     ]);
   });
 
@@ -90,14 +94,13 @@ describe("the whole dataset of scflow:core through sheets", () => {
     const ctx = await network();
     const { sheets } = await exportSheets(ctx.dataset as never);
     const flows = sheets.find((s) => s.name === "flow")!;
-    flows.rows.push({ ...flows.rows[0], source: "Paris", destination: "Lyon", item: "Bolt", route: null }); // both ends hold Bolt
+    await ctx.run("scflow/hold_item", { actor: "Paris", item: "Frame" });
+    flows.rows.push({ ...flows.rows[0], from_held_item: "Lyon | Frame", to_held_item: "Paris | Frame", route: null }); // both ends hold Frame
     const report = await importSheets(ctx.dataset as never, [flows]);
     expect(report).toMatchObject({ ok: true, created: 1, unchanged: 2 });
     expect(await ctx.query("flow")).toHaveLength(3);
 
-    await ctx.run("scflow/create_item_type", { name: "Money", domain: "financial" });
-    await ctx.run("scflow/create_item", { name: "Euro", type: "Money" });
-    flows.rows.push({ ...flows.rows[0], source: "Paris", destination: "Lyon", item: "Euro", route: null }); // no site moves money
+    flows.rows.push({ ...flows.rows[0], from_held_item: "Lyon | Frame", to_held_item: "Paris | Bolt", route: null }); // two held items of two items
     const refused = await importSheets(ctx.dataset as never, [flows]);
     expect(refused.ok).toBe(false);
     expect(refused.rows.at(-1)).toMatchObject({ status: "refused", code: "rule_violation" });

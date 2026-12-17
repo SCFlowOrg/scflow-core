@@ -47,7 +47,7 @@ export const localizedHeader = (property: string, language: string): string => `
  * The columns of the sheet of `schema`: its properties in the order of the
  * schema, `name` first, each as one column, or one column per language for a
  * localized property. A property that cannot be written in a cell is left
- * out, with the reason: a generated inverse relation, an owned embedded schema, a map that is not a text by
+ * out, with the reason: a generated inverse relation, a derived relation, an owned embedded schema, a map that is not a text by
  * language.
  */
 export function layoutOf(model: DatasetModel, schema: NormalizedSchema, languages: readonly string[]): Layout {
@@ -58,6 +58,8 @@ export function layoutOf(model: DatasetModel, schema: NormalizedSchema, language
   const properties = [...schema.properties].sort((a, b) => Number(b.name === "name") - Number(a.name === "name"));
   for (const property of properties) {
     if (property.constraints.__generated === true || property.name === "id") continue;
+    // a derived relation is computed from another one and never written, as a generated inverse relation is
+    if (typeof property.constraints.chain_root === "string") continue;
     const facet = facetOfProperty(property);
     const base = { property, ...(facet !== undefined ? { facet } : {}) };
     let resolved;

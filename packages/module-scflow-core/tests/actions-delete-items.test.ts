@@ -14,8 +14,11 @@ async function withUsages() {
   const drill = await create("item", { name: "Drill", type: toolType });
   const heldBolt = await create("item_at_actor", { actor: a.id, item: bolt });
   const heldNut = await create("item_at_actor", { actor: a.id, item: nut });
-  const flowBolt = await create("flow", { source: a.id, destination: a.id, item: bolt });
-  const flowNut = await create("flow", { source: a.id, destination: a.id, item: nut });
+  // a flow links two held items: the second one of each item is named, so that one actor holds the item twice
+  const heldBolt2 = await create("item_at_actor", { actor: a.id, item: bolt, name: "out" });
+  const heldNut2 = await create("item_at_actor", { actor: a.id, item: nut, name: "out" });
+  const flowBolt = await create("flow", { from_held_item: heldBolt, to_held_item: heldBolt2 });
+  const flowNut = await create("flow", { from_held_item: heldNut, to_held_item: heldNut2 });
   const heldDrill = await create("item_at_actor", { actor: a.id, item: drill });
   const transformationType = await create("transformation_type", { name: { en: "Assembly" } });
   const transformation = await create("transformation", {
@@ -39,6 +42,7 @@ async function withUsages() {
     drill,
     flowNut,
     heldNut,
+    heldNut2,
     heldDrill,
     transformation,
     lineNut,
@@ -63,18 +67,18 @@ describe("scflow/delete_item", () => {
     await expect(run("scflow/delete_item", { id: "Bolt" })).rejects.toMatchObject({ code: "constraint_violation" });
 
     expect(await query("item")).toHaveLength(3);
-    expect(await query("item_at_actor")).toHaveLength(3);
+    expect(await query("item_at_actor")).toHaveLength(5);
     expect(await query("flow")).toHaveLength(2);
     expect(await query("transformation_line")).toHaveLength(2);
   });
 
   it("deletes the held instances, the flows that carry the item, their lines and every note with cascade, and nothing else", async () => {
-    const { run, query, nut, heldNut, flowNut, lineNut, heldDrill, transformation } = await withUsages();
+    const { run, query, nut, heldNut, heldNut2, flowNut, lineNut, heldDrill, transformation } = await withUsages();
 
     await run("scflow/delete_item", { id: "Bolt", cascade: true });
 
     expect((await query("item")).map((item) => item.id).sort()).toHaveLength(2);
-    expect((await query("item_at_actor")).map((held) => held.id).sort()).toEqual([heldDrill, heldNut].sort());
+    expect((await query("item_at_actor")).map((held) => held.id).sort()).toEqual([heldDrill, heldNut, heldNut2].sort());
     expect((await query("flow")).map((flow) => flow.id)).toEqual([flowNut]);
     expect((await query("transformation_line")).map((line) => line.id)).toEqual([lineNut]);
     expect((await query("note")).map((note) => note.content)).toEqual([{ en: "Nut note" }]);

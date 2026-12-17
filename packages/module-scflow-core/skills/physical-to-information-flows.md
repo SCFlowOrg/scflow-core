@@ -73,9 +73,9 @@ choices.
 
 ## 4. Derive the processes
 
-Each process is a **scope**: a lane that holds the information actors of the
-process. Create one scope per process found, with `scflow/create_scope`, and
-describe in it the process and its trigger.
+Each process is a **scope**: a lane of the global scope that holds the information
+actors of the process. Create one scope per process found, with `scflow/create_scope`,
+and describe in it the process and its trigger.
 
 **Forecast-to-stock**, for each stock held against a forecast:
 
@@ -130,7 +130,8 @@ unless the user asks for them.
 - **Held items.** A queue of orders or a plan held by an actor is a held item,
   with `scflow/hold_item`.
 - **Flows.** One flow per information exchange, with `scflow/create_flow` and
-  its `item`. The item's domain must be among the domains of both ends: check the
+  its `item`; it holds the item at both ends, unless a `source_name` or a
+  `destination_name` points at a named held item. The item's domain must be among the domains of both ends: check the
   actor types before creating the flow.
 - **Conversions and transformations.** A one-to-one change of an order is a
   conversion with `scflow/create_conversion`: a customer order turned into a

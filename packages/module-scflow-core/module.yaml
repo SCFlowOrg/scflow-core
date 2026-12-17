@@ -7,7 +7,7 @@
 name: scflow:core
 namespace: scflow
 # always the version of package.json
-version: 2.0.0
+version: 3.0.0
 mcl: ^1.0
 title: Supply chain flow
 
@@ -95,8 +95,6 @@ schemas:
         type: flow_domain
         is_set: true
         min_length: 1
-      - name: default_scope
-        type: scope
 
   - name: item_type
     description: A type of item, with the one flow domain it belongs to
@@ -146,12 +144,7 @@ schemas:
       delete: scflow/delete_actor
     extends: annotable
     is_root: true
-    checks:
-      - name: parent_actor_domains
-        message: the domains of an actor must be among the domains of its parent actor
-        when: { parent_actor: { exists: true } }
-        require: { type.domains: { subset_of: "${this.parent_actor.type.domains}" } }
-    name_scope: [parent_actor, scope]
+    name_scope: [scope.level.owner_actor]
     properties:
       - name: name
         type: string
@@ -164,25 +157,20 @@ schemas:
         mandatory: true
         inverse_name: actors
         inverse_is_array: true
+      # An action that creates an actor with no scope gives it the global scope.
       - name: scope
         type: scope
         on_delete: confirm
-        default_value: "${this.type.default_scope}"
+        mandatory: true
         inverse_name: actors
         inverse_is_array: true
       - name: location
         type: location
         inverse_name: actors
         inverse_is_array: true
-      - name: parent_actor
-        type: actor
-        on_delete: confirm
-        acyclic: true
-        inverse_name: child_actors
-        inverse_is_array: true
 
   - name: flow
-    description: A connection moving one optional item from a source actor to a destination actor
+    description: A connection moving an item from one held item to another
     crud:
       create: scflow/create_flow
       update: scflow/update_flow
@@ -190,51 +178,32 @@ schemas:
     extends: annotable
     is_root: true
     checks:
-      - name: internal_flow_item
-        message: a flow between an actor and one of its child actors must carry an item
-        when:
-          or:
-            - source.parent_actor: { eq: "${this.destination}" }
-            - destination.parent_actor: { eq: "${this.source}" }
-        require: { item: { exists: true } }
-      - name: carried_item_domain
-        message: the domain of the item must be among the domains of the types of both the source and the destination
-        when: { item: { exists: true } }
+      - name: flow_same_item
+        message: the two held items of a flow must carry the same item
+        require: { from_held_item.item: { eq: "${this.to_held_item.item}" } }
+      - name: flow_distinct_held_items
+        message: a flow must link two different held items
+        require: { from_held_item: { ne: "${this.to_held_item}" } }
+      - name: flow_stays_in_level
+        message: the two actors of a flow must be in the same level, or one of them must own an interior that is the level of the other
         require:
-          and:
-            - item.type.domain: { in: "${this.source.type.domains}" }
-            - item.type.domain: { in: "${this.destination.type.domains}" }
-      - name: flow_ends_hold_item
-        message: the source and the destination of the flow must both hold its item
-        when: { item: { exists: true } }
-        each: ["${this.source}", "${this.destination}"]
-        exists: { schema: item_at_actor, with: { actor: "${each}", item: "${this.item}" } }
+          or:
+            - from_held_item.actor.scope.level: { eq: "${this.to_held_item.actor.scope.level}" }
+            - to_held_item.actor.scope.level.owner_actor: { eq: "${this.from_held_item.actor}" }
+            - from_held_item.actor.scope.level.owner_actor: { eq: "${this.to_held_item.actor}" }
       - name: route_stops_hold_flow_ends
-        message: the source and the destination of a flow on a route must both be stops of that route
+        message: the source actor and the destination actor of a flow on a route must both be stops of that route
         when: { route: { exists: true } }
-        each: ["${this.source}", "${this.destination}"]
+        each: ["${this.from_held_item.actor}", "${this.to_held_item.actor}"]
         exists: { schema: route_stop, with: { route: "${this.route}", actor: "${each}" } }
       - name: route_item_domain
         message: the domain of the item must be the domain of the type of the route
-        when:
-          and:
-            - route: { exists: true }
-            - item: { exists: true }
-        require: { item.type.domain: { eq: "${this.route.route_type.domain}" } }
+        when: { route: { exists: true } }
+        require: { from_held_item.item.type.domain: { eq: "${this.route.route_type.domain}" } }
       - name: flow_item_type_domain
         message: the domain of the item must be the domain of the flow type
-        when:
-          and:
-            - type: { exists: true }
-            - item: { exists: true }
-        require: { item.type.domain: { eq: "${this.type.domain}" } }
-      - name: flow_type_end_domain
-        message: the domain of the flow type must be among the domains of the types of both actors
         when: { type: { exists: true } }
-        require:
-          and:
-            - type.domain: { in: "${this.source.type.domains}" }
-            - type.domain: { in: "${this.destination.type.domains}" }
+        require: { from_held_item.item.type.domain: { eq: "${this.type.domain}" } }
       - name: route_flow_type_domain
         message: the domain of the flow type must be the domain of the type of the route
         when:
@@ -244,19 +213,20 @@ schemas:
         require: { type.domain: { eq: "${this.route.route_type.domain}" } }
     unique:
       - name: flow_unique
-        message: no two flows may have the same source, destination, item and route
-        properties: [source, destination, item, route]
+        message: no two flows may link the same two held items on the same route
+        properties: [from_held_item, to_held_item, route]
+        empty_counts: [route]
     properties:
       - name: description
         type: localized_markdown
-      - name: source
-        type: actor
+      - name: from_held_item
+        type: item_at_actor
         on_delete: confirm
         mandatory: true
         inverse_name: outgoing_flows
         inverse_is_array: true
-      - name: destination
-        type: actor
+      - name: to_held_item
+        type: item_at_actor
         on_delete: confirm
         mandatory: true
         inverse_name: incoming_flows
@@ -264,13 +234,6 @@ schemas:
       - name: type
         type: flow_type
         inverse_name: flows
-        inverse_is_array: true
-      - name: item
-        type: item
-        on_delete: confirm
-        set_once: true
-        updated_by: scflow/set_flow_item
-        inverse_name: carried_on
         inverse_is_array: true
       - name: bidirectional
         type: boolean
@@ -314,8 +277,8 @@ schemas:
         require: { item.type.domain: { in: "${this.actor.type.domains}" } }
     unique:
       - name: held_item_unique
-        message: an actor holds a given item once
-        properties: [actor, item]
+        message: an actor holds a given item once under a given name
+        properties: [actor, item, name]
     properties:
       - name: actor
         type: actor
@@ -330,6 +293,9 @@ schemas:
         constant: true
         inverse_name: held_at
         inverse_is_array: true
+      - name: name
+        type: string
+        description: Tells apart the held items of one item at one actor, such as available stock and quarantine, or the ports of an interior. Empty by default.
 
   - name: transformation_type
     description: A type of transformation
@@ -542,28 +508,64 @@ schemas:
         type: lead_time
 
   - name: scope
-    description: A flat grouping of actors, a swim lane of the graph
+    description: A node of the tree that structures the network, a lane of another scope or the interior of an actor
     crud:
       create: scflow/create_scope
       delete: scflow/delete_scope
     extends: annotable
     is_root: true
-    name_scope: []
+    name_scope: [parent_scope, owner_actor]
+    checks:
+      # A scope with a container has exactly one; the scope with none is the global scope (scope_has_container).
+      - name: scope_one_container
+        message: a scope must be a lane of one scope or the interior of one actor
+        when: { parent_scope: { exists: true } }
+        require: { owner_actor: { exists: false } }
+      - name: scope_has_container
+        message: a scope other than the global scope must be a lane of one scope or the interior of one actor
+        when:
+          and:
+            - parent_scope: { exists: false }
+            - owner_actor: { exists: false }
+        exists: { schema: global_scope, with: { id: "${this.id}" } }
+    unique:
+      - name: interior_unique
+        message: an actor owns at most one interior
+        properties: [owner_actor]
+    acyclic:
+      - name: container_acyclic
+        message: a scope cannot be inside itself, through lanes or through the interiors of actors
+        follow: [parent_scope, owner_actor.scope]
     properties:
       - name: name
         type: localized_string
         min_length: 1
       - name: description
         type: localized_markdown
-      # The group is the name the scopes of a group share; it is never shown, so it is not localized.
-      - name: group
-        type: string
-        default_value: ""
-      # Position in the group, from 1; scopes may share one.
-      - name: group_index
-        type: integer
-        minimum: 1
-        default_value: 1
+      - name: parent_scope
+        type: scope
+        on_delete: confirm
+        acyclic: true
+        inverse_name: lanes
+        inverse_is_array: true
+      - name: owner_actor
+        type: actor
+        on_delete: confirm
+        inverse_name: interior
+      # The global scope or the interior at the root of the lanes that lead to the scope.
+      - name: level
+        type: scope
+        chain_root: parent_scope
+
+  - name: global_scope
+    description: The root of the tree of scopes, the one scope with no container
+    extends: scope
+    singleton: true
+    properties:
+      - name: name
+        type: localized_string
+        min_length: 1
+        default_value: { en: Global }
 
   - name: location
     description: A geographic place or site where actors operate
@@ -618,63 +620,47 @@ actions:
   - id: scflow/create_actor
     title: Create an actor
     description: >-
-      Creates an actor of a given type in the network, optionally in a scope, at a location and
-      inside a parent actor, and returns it. The scope defaults to the default scope of the type;
-      the location has no default.
+      Creates an actor of a given type in the network, optionally in a scope and at a location, and
+      returns it. The scope defaults to the global scope; the location has no default. To put actors
+      inside an actor, create a scope that is its interior and give it as the scope of the inner
+      actors.
     kind: action
     writes:
       - actor
     parameters:
       type: object
-      properties:
-        name: {type: string, pattern: \S, description: 'Name of the actor, unique among the actors of the same parent actor or, at the root, of the same scope.'}
-        type: {type: string, ref: actor_type, description: 'Id or name of the actor type. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
-        scope: {type: string, ref: scope, description: 'Id or name of the containing scope; the default scope of the type when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
-        location: {type: string, ref: location, description: 'Id or name of the location of the actor; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        parent_actor: {type: string, ref: actor, description: 'Id or name of the parent actor, to nest the actor in a hierarchy. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the actor.}
-        tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the actor.}
-      required:
-        - name
-        - type
+      properties: {name: {type: string, pattern: \S, description: 'Name of the actor, unique among the actors of the same level: the global level, or the interior of one actor, lanes included.'}, type: {type: string, ref: actor_type, description: 'Id or name of the actor type. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, scope: {type: string, ref: scope, description: 'Id or name of the containing scope; the global scope when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, location: {type: string, ref: location, description: 'Id or name of the location of the actor; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the actor.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the actor.}}
+      required: [name, type]
       additionalProperties: false
   - id: scflow/update_actor
     title: Update an actor
     description: >-
-      Changes the name, description, type, scope, location, parent or tags of an actor and returns
-      it. Only the given properties change; scope, location and parent_actor accept null to clear
-      the relation. A change that breaks a rule on the held items, the flows or the parent of the actor
-      is refused.
+      Changes the name, description, type, scope, location or tags of an actor and returns it. Only
+      the given properties change; location accepts null to clear the relation. A change that breaks a
+      rule on the held items or the flows of the actor is refused, and so is a move to another scope
+      that makes a flow or a leg of a route leave its level.
     kind: action
     writes:
       - actor
     parameters:
       type: object
-      properties:
-        id: {type: string, ref: actor, description: 'Id or name of the actor to update. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        name: {type: string, pattern: \S, description: 'New name of the actor.'}
-        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'New Markdown description; each given language replaces the same language, the others are kept.'}
-        type: {type: string, ref: actor_type, description: 'Id or name of the new actor type. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
-        scope: {type: [string, 'null'], ref: scope, description: 'Id or name of the new scope, or null to detach the actor from its scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
-        location: {type: [string, 'null'], ref: location, description: 'Id or name of the new location, or null to remove the location of the actor. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        parent_actor: {type: [string, 'null'], ref: actor, description: 'Id or name of the new parent actor, or null to move the actor to the root. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}
-      required:
-        - id
+      properties: {id: {type: string, ref: actor, description: 'Id or name of the actor to update. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, name: {type: string, pattern: \S, description: New name of the actor.}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'New Markdown description; each given language replaces the same language, the others are kept.'}, type: {type: string, ref: actor_type, description: 'Id or name of the new actor type. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, scope: {type: string, ref: scope, description: 'Id or name of the new scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, location: {type: [string, 'null'], ref: location, description: 'Id or name of the new location, or null to remove the location of the actor. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}}
+      required: [id]
       minProperties: 2
       additionalProperties: false
   - id: scflow/delete_actor
     title: Delete an actor
     description: >-
-      Deletes an actor. It is refused while child actors, flows, held items, transformations,
-      conversions or stops of routes reference the actor, unless cascade is true, which deletes the
-      child actors recursively, the flows incident to the actor and its descendants, the items they
-      hold, their transformations and conversions, the stops of routes at them, and the notes of every
-      deleted entity.
+      Deletes an actor. It is refused while flows, held items, transformations, conversions, stops of
+      routes or an interior reference the actor, unless cascade is true, which deletes the interior
+      with its lanes and the actors inside, recursively, the flows that leave or reach the held items
+      of these actors, the items they hold, their transformations and conversions, the stops of routes
+      at them, and the notes of every deleted entity.
     kind: action
     destructive: true
     writes:
       - actor
+      - scope
       - flow
       - item_at_actor
       - source
@@ -685,11 +671,8 @@ actions:
       - route_stop
     parameters:
       type: object
-      properties:
-        id: {type: string, ref: actor, description: 'Id or name of the actor to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        cascade: {type: boolean, default: false, description: 'When true, also deletes the descendant actors, the incident flows, the held items, the transformations, the conversions and the notes.'}
-      required:
-        - id
+      properties: {id: {type: string, ref: actor, description: 'Id or name of the actor to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, cascade: {type: boolean, default: false, description: 'When true, also deletes the interior, the actors inside it, the flows of the held items, the held items, the transformations, the conversions and the notes.'}}
+      required: [id]
       additionalProperties: false
   - id: scflow/delete_actor_type
     title: Delete an actor type
@@ -709,20 +692,18 @@ actions:
       - conversion
       - route_stop
       - actor_type
+      - scope
     parameters:
       type: object
-      properties:
-        id: {type: string, ref: actor_type, description: 'Id or name of the actor type to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
-        cascade: {type: boolean, default: false, description: 'When true, also deletes the actors of this type with their descendants, flows, held items, transformations and notes.'}
-      required:
-        - id
+      properties: {id: {type: string, ref: actor_type, description: 'Id or name of the actor type to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, cascade: {type: boolean, default: false, description: 'When true, also deletes the actors of this type with their descendants, flows, held items, transformations and notes.'}}
+      required: [id]
       additionalProperties: false
   - id: scflow/delete_scope
     title: Delete a scope
     description: >-
-      Deletes a scope. It is refused while actors are assigned to it, unless cascade is true, which
-      deletes those actors first, each with the cascade of scflow/delete_actor. The default scope of
-      an actor type that names the scope is cleared.
+      Deletes a scope. It is refused while actors are assigned to it or lanes sit in it, unless
+      cascade is true, which deletes those actors first, each with the cascade of scflow/delete_actor,
+      and the lanes with their own cascade. The global scope is never deleted.
     kind: action
     destructive: true
     writes:
@@ -736,52 +717,35 @@ actions:
       - conversion
       - route_stop
       - scope
-      - actor_type
     parameters:
       type: object
-      properties:
-        id: {type: string, ref: scope, description: 'Id or name of the scope to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
-        cascade: {type: boolean, default: false, description: 'When true, also deletes the actors of this scope with their descendants, flows, held items, transformations and notes.'}
-      required:
-        - id
+      properties: {id: {type: string, ref: scope, description: 'Id or name of the scope to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, cascade: {type: boolean, default: false, description: 'When true, also deletes the lanes of this scope and its actors with their interiors, flows, held items, transformations and notes.'}}
+      required: [id]
       additionalProperties: false
   - id: scflow/create_actor_type
     title: Create an actor type
-    description: >-
-      Creates an actor type with the flow domains its actors can exchange, and an optional default
-      scope, and returns it.
+    description: Creates an actor type with the flow domains its actors can exchange, and returns it.
     kind: action
     writes:
       - actor_type
     parameters:
       type: object
-      properties:
-        name: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'Name of the actor type, a string or a map of language to string.'}
-        domains: {type: array, items: {type: string, enum: [physical, information, financial, service]}, minItems: 1, default: [physical], description: Flow domains of the type; physical when omitted.}
-        default_scope: {type: string, ref: scope, description: 'Id or name of the scope given to the actors of this type that name no scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
-        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the actor type.}
-        tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the actor type.}
-      required:
-        - name
+      properties: {name: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'Name of the actor type, a string or a map of language to string.'}, domains: {type: array, items: {type: string, enum: [physical, information, financial, service]}, minItems: 1, default: [physical], description: Flow domains of the type; physical when omitted.}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the actor type.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the actor type.}}
+      required: [name]
       additionalProperties: false
   - id: scflow/create_scope
     title: Create a scope
     description: >-
-      Creates a scope, a lane that groups actors (for example SOURCE, MAKE, DELIVER or a region),
-      and returns it.
+      Creates a scope and returns it. A scope is a lane of another scope (parent_scope: SOURCE, MAKE,
+      DELIVER, a region) or the interior of an actor (owner_actor: the lines of a plant), never both;
+      with neither it is a lane of the global scope. An actor owns at most one interior.
     kind: action
     writes:
       - scope
     parameters:
       type: object
-      properties:
-        name: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'Name of the scope, a string or a map of language to string.'}
-        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the scope.}
-        group: {type: string, description: 'Name of the group of scopes this scope is in (a region, a stage); empty or omitted when it is in none.'}
-        group_index: {type: integer, minimum: 1, description: 'Position of the scope in its group, from 1.'}
-        tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the scope.}
-      required:
-        - name
+      properties: {name: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'Name of the scope, a string or a map of language to string.'}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the scope.}, parent_scope: {type: string, ref: scope, description: 'Id or name of the scope this scope is a lane of; the global scope when neither parent_scope nor owner_actor is given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, owner_actor: {type: string, ref: actor, description: 'Id or name of the actor this scope is the interior of, the scope that holds its inner actors. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the scope.}}
+      required: [name]
       additionalProperties: false
   - id: scflow/create_flow_type
     title: Create a flow type
@@ -826,80 +790,46 @@ actions:
   - id: scflow/create_flow
     title: Create a flow
     description: >-
-      Creates a flow from a source actor to a destination actor and returns it. Set bidirectional to
-      true so that the flow carries items in both directions; it is one-way otherwise. A flow has
-      no name: its source, destination, item and route identify it, and the description holds what
-      else there is to say. A flow carries at most one item, given
-      by item. A flow between an actor and one of its child actors, in either direction, must carry an
-      item, otherwise the action fails. The domain of the item must be among the domains of both
-      actors, and the actors that do not hold the item yet hold it afterwards. Give type to say what
-      the flow means: its domain must be among the domains of both actors and is the domain of the
-      item; a flow without an item takes its domain from its type. Give route to make the
-      flow travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a
-      route.
+      Creates a flow that carries an item from a source actor to a destination actor and returns it.
+      Give source, destination and item, or from_held_item and to_held_item, the held items that
+      exist, as a sheet does; the two forms are not mixed. A flow links two held items: the held item
+      of the item at the source, found by source_name (empty by default), and the one at the
+      destination, found by destination_name; the actor that does not hold the item under that name
+      yet holds it afterwards, and the domain of the item must be among the domains of both actors.
+      The same held item twice is refused: to transfer an item between two stocks of one actor, such
+      as available stock and quarantine, give a source_name or a destination_name that differs. Set
+      bidirectional to true so that the flow carries items in both directions; it is one-way
+      otherwise. A flow has no name: its two held items and its route identify it, and the description
+      holds what else there is to say. A flow stays in its level: the two actors are in the same
+      level, or one of them owns an interior that is the level of the other, and the held item of the
+      owner of an interior is its port. Give type to say what the flow means: its domain must be the
+      domain of the item. Give route to make the flow travel on an existing route, as
+      scflow/set_flow_route does; creating a flow never creates a route.
     kind: action
     writes:
       - flow
       - item_at_actor
     parameters:
       type: object
-      properties:
-        source: {type: string, ref: actor, description: 'Id or name of the actor the flow starts from. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        destination: {type: string, ref: actor, description: 'Id or name of the actor the flow arrives at. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        type: {type: string, ref: flow_type, description: 'Id or name of the flow type; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
-        item: {type: string, ref: item, description: 'Id or name of the item the flow carries; required between an actor and its child. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        bidirectional: {type: boolean, description: Whether the flow carries items in both directions; false when omitted.}
-        route: {type: string, ref: route, description: 'Id or name of the route the flow travels on; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the flow.}
-        tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the flow.}
-      required:
-        - source
-        - destination
+      properties: {source: {type: string, ref: actor, description: 'Id or name of the actor the flow starts from; required with destination and item, unless the held items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, destination: {type: string, ref: actor, description: 'Id or name of the actor the flow arrives at; required with source and item, unless the held items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, item: {type: string, ref: item, description: 'Id or name of the item the flow carries; required with source and destination, unless the held items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, from_held_item: {type: string, ref: item_at_actor, description: 'Id of the held item the flow leaves, in place of source, item and source_name.'}, to_held_item: {type: string, ref: item_at_actor, description: 'Id of the held item the flow reaches, in place of destination, item and destination_name.'}, source_name: {type: string, description: 'Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted.'}, destination_name: {type: string, description: 'Name of the held item the flow reaches at the destination, such as the name of a port of an interior; empty when omitted.'}, type: {type: string, ref: flow_type, description: 'Id or name of the flow type; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, bidirectional: {type: boolean, description: Whether the flow carries items in both directions; false when omitted.}, route: {type: string, ref: route, description: 'Id or name of the route the flow travels on; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, description: {anyOf: [&ref_0 {type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: *ref_0}], description: Markdown description of the flow.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the flow.}}
       additionalProperties: false
   - id: scflow/update_flow
     title: Update a flow
     description: >-
       Changes the type, bidirectional flag, description or tags of a flow and returns it. Only the
       given properties change; type accepts null to remove it. A type whose domain differs from the
-      item or the route of the flow, or is not among the domains of both its ends, is refused. The
-      source and the destination of a flow never change: delete the flow and create it again.
-      Making a flow bidirectional is refused when its route does not serve the other direction.
-      Its route changes with scflow/set_flow_route.
+      item or the route of the flow is refused. The held items of a flow, so its source, its
+      destination and its item, never change: delete the flow and create it again. Making a flow
+      bidirectional is refused when its route does not serve the other direction. Its route changes
+      with scflow/set_flow_route.
     kind: action
     writes:
       - flow
     parameters:
       type: object
-      properties:
-        id: {type: string, ref: flow, description: 'Id of the flow to update.'}
-        type: {type: [string, 'null'], ref: flow_type, description: 'Id or name of the new flow type, or null to remove the type of the flow. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
-        bidirectional: {type: boolean, description: Whether the flow carries items in both directions.}
-        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'New Markdown description; each given language replaces the same language, the others are kept.'}
-        tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}
-      required:
-        - id
+      properties: {id: {type: string, ref: flow, description: Id of the flow to update.}, type: {type: [string, 'null'], ref: flow_type, description: 'Id or name of the new flow type, or null to remove the type of the flow. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, bidirectional: {type: boolean, description: Whether the flow carries items in both directions.}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'New Markdown description; each given language replaces the same language, the others are kept.'}, tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}}
+      required: [id]
       minProperties: 2
-      additionalProperties: false
-  - id: scflow/set_flow_item
-    title: Set the item of a flow
-    description: >-
-      Sets the item carried by a flow that carries none, and returns the flow. The item of a flow
-      never changes and is never removed: the action fails when the flow carries another item, and
-      changes nothing when it already carries this one. The domain of the item must be among the
-      domains of both the source and the destination, and is the domain of the flow type when the
-      flow has one. The actors that do not hold the item yet hold it afterwards.
-    kind: action
-    writes:
-      - flow
-      - item_at_actor
-    parameters:
-      type: object
-      properties:
-        id: {type: string, ref: flow, description: 'Id of the flow.'}
-        item: {type: string, ref: item, description: 'Id or name of the item. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-      required:
-        - id
-        - item
       additionalProperties: false
   - id: scflow/delete_flow
     title: Delete a flow
@@ -1033,22 +963,16 @@ actions:
       move one place down. An actor may have several stops on one route, such as the start and the end
       of a round trip. lead_time is the ISO 8601 duration of the leg from the previous stop, such as
       P2D or PT4H30M, and is ignored on the first stop; reverse_lead_time is the duration of the same
-      leg backwards on a bidirectional route, equal to lead_time when omitted.
+      leg backwards on a bidirectional route, equal to lead_time when omitted. Two consecutive stops,
+      a leg, must be in the same level, or one of them must own an interior whose level is the level
+      of the other (rule route_leg_in_level); a stop that breaks it is refused.
     kind: action
     writes:
       - route_stop
     parameters:
       type: object
-      properties:
-        route: {type: string, ref: route, description: 'Id or name of the route. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        actor: {type: string, ref: actor, description: 'Id or name of the actor of the stop. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        sequence: {type: integer, minimum: 1, description: 'Position of the stop, from 1; after the last stop when omitted.'}
-        lead_time: {type: string, pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: ISO 8601 duration of the leg from the previous stop to this one.}
-        reverse_lead_time: {type: string, pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: ISO 8601 duration of the leg from this stop back to the previous one; lead_time when omitted.}
-        tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the stop.}
-      required:
-        - route
-        - actor
+      properties: {route: {type: string, ref: route, description: 'Id or name of the route. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, actor: {type: string, ref: actor, description: 'Id or name of the actor of the stop. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, sequence: {type: integer, minimum: 1, description: 'Position of the stop, from 1; after the last stop when omitted.'}, lead_time: {type: string, pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: ISO 8601 duration of the leg from the previous stop to this one.}, reverse_lead_time: {type: string, pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: ISO 8601 duration of the leg from this stop back to the previous one; lead_time when omitted.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the stop.}}
+      required: [route, actor]
       additionalProperties: false
   - id: scflow/update_route_stop
     title: Update a stop of a route
@@ -1056,20 +980,15 @@ actions:
       Moves a stop of a route to another position, given by sequence, or changes its lead times or
       tags, and returns it. The other stops keep their order. null clears a lead time. A move after
       which the route no longer serves one of its flows, a stop of the source before a stop of the
-      destination, is refused.
+      destination, is refused, and so is a move that makes a leg leave its level (rule
+      route_leg_in_level).
     kind: action
     writes:
       - route_stop
     parameters:
       type: object
-      properties:
-        id: {type: string, ref: route_stop, description: 'Id of the stop.'}
-        sequence: {type: integer, minimum: 1, description: 'New position of the stop, from 1, at most the number of stops.'}
-        lead_time: {type: [string, 'null'], pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: New ISO 8601 duration of the leg from the previous stop; null clears it.}
-        reverse_lead_time: {type: [string, 'null'], pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: New ISO 8601 duration of the leg backwards; null clears it.}
-        tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}
-      required:
-        - id
+      properties: {id: {type: string, ref: route_stop, description: Id of the stop.}, sequence: {type: integer, minimum: 1, description: 'New position of the stop, from 1, at most the number of stops.'}, lead_time: {type: [string, 'null'], pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: New ISO 8601 duration of the leg from the previous stop; null clears it.}, reverse_lead_time: {type: [string, 'null'], pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: New ISO 8601 duration of the leg backwards; null clears it.}, tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}}
+      required: [id]
       minProperties: 2
       additionalProperties: false
   - id: scflow/remove_route_stop
@@ -1077,19 +996,17 @@ actions:
     description: >-
       Removes a stop from its route and returns its id; the following stops move one place up. It is
       refused when a flow of the route needs the stop: its source or destination would no longer be a
-      stop, or no stop of its source would come before a stop of its destination. The cascade
-      parameter is accepted for consistency with the other delete actions and changes nothing.
+      stop, or no stop of its source would come before a stop of its destination, or when the stops on
+      each side of it, which become consecutive, are not in one level (rule route_leg_in_level). The
+      cascade parameter is accepted for consistency with the other delete actions and changes nothing.
     kind: action
     destructive: true
     writes:
       - route_stop
     parameters:
       type: object
-      properties:
-        id: {type: string, ref: route_stop, description: 'Id of the stop to remove.'}
-        cascade: {type: boolean, default: false, description: 'Has no effect: nothing depends on a stop but its notes, which are always deleted with it.'}
-      required:
-        - id
+      properties: {id: {type: string, ref: route_stop, description: Id of the stop to remove.}, cascade: {type: boolean, default: false, description: 'Has no effect: nothing depends on a stop but its notes, which are always deleted with it.'}}
+      required: [id]
       additionalProperties: false
   - id: scflow/set_flow_route
     title: Set the route of a flow
@@ -1222,20 +1139,17 @@ actions:
     title: Hold an item at an actor
     description: >-
       Makes an actor hold an item (inventory, queue, cash or backlog) and returns the record. The
-      domain of the item must be among the domains of the actor. When the actor already holds the
-      item, the existing record is returned.
+      domain of the item must be among the domains of the actor. An actor holds a given item once
+      under a given name: the name tells apart two stocks of one item, such as available stock and
+      quarantine, or the ports of an interior, and is empty by default. When the actor already holds
+      the item under that name, the existing record is returned.
     kind: action
     writes:
       - item_at_actor
     parameters:
       type: object
-      properties:
-        actor: {type: string, ref: actor, description: 'Id or name of the actor. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        item: {type: string, ref: item, description: 'Id or name of the item. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        tags: {type: array, items: {type: string, minLength: 1}, description: 'Tags of the record, when the action creates it.'}
-      required:
-        - actor
-        - item
+      properties: {actor: {type: string, ref: actor, description: 'Id or name of the actor. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, item: {type: string, ref: item, description: 'Id or name of the item. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, name: {type: string, description: 'Name of the held item among those of the same item at the actor, such as `quarantine`; empty when omitted.'}, tags: {type: array, items: {type: string, minLength: 1}, description: 'Tags of the record, when the action creates it.'}}
+      required: [actor, item]
       additionalProperties: false
   - id: scflow/release_held_item
     title: Release a held item
@@ -1370,8 +1284,8 @@ actions:
   - id: scflow/define_process
     title: Define a process
     description: >-
-      Creates a named transformation of a given type at an actor, makes the actor hold the consumed and
-      produced items that it does not hold yet, and attaches a line for each of them, in one step.
+      Creates a named transformation of a given type at an actor, makes the actor hold the consumed
+      and produced items that it does not hold yet, and attaches a line for each of them, in one step.
       Every item must be in a domain of the actor. Returns the transformation and its lines.
     kind: action
     writes:
@@ -1380,16 +1294,8 @@ actions:
       - transformation_line
     parameters:
       type: object
-      properties:
-        actor: {type: string, ref: actor, description: 'Id or name of the actor. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        transformation_type: {type: string, ref: transformation_type, description: 'Id or name of the transformation type. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
-        name: {type: string, pattern: \S, description: 'Name of the transformation, unique among the transformations of the actor, such as Assembly.'}
-        consumed_items: {type: array, items: {type: string, ref: item}, description: 'Items consumed, each an id or a name. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        produced_items: {type: array, items: {type: string, ref: item}, description: 'Items produced, each an id or a name. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-      required:
-        - actor
-        - transformation_type
-        - name
+      properties: {actor: {type: string, ref: actor, description: 'Id or name of the actor. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, transformation_type: {type: string, ref: transformation_type, description: 'Id or name of the transformation type. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, name: {type: string, pattern: \S, description: 'Name of the transformation, unique among the transformations of the actor, such as Assembly.'}, consumed_items: {type: array, items: {type: string, ref: item}, description: 'Items consumed, each an id or a name. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, consumed_names: {type: array, items: {type: string}, description: 'Names of the held items of the consumed items, in the order of consumed_items; an item with no entry, or an empty one, is held with no name.'}, produced_items: {type: array, items: {type: string, ref: item}, description: 'Items produced, each an id or a name. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, produced_names: {type: array, items: {type: string}, description: 'Names of the held items of the produced items, in the order of produced_items; an item with no entry, or an empty one, is held with no name.'}}
+      required: [actor, transformation_type, name]
       additionalProperties: false
   - id: scflow/delete_transformation
     title: Delete a transformation
@@ -1495,23 +1401,17 @@ actions:
     description: >-
       Declares that an item enters the network at an actor from outside it, with no flow,
       transformation or conversion behind it, such as what a supplier delivers or the empty packaging
-      a customer ends up with. It returns the source. The actor holds the item afterwards: the
-      action holds it first when it does not, and the domain of the item must be among the domains
-      of the actor. A held item may carry several sources, each added by its own call.
+      a customer ends up with. It returns the source. The actor holds the item afterwards: the action
+      holds it first when it does not, and the domain of the item must be among the domains of the
+      actor. A held item may carry several sources, each added by its own call.
     kind: action
     writes:
       - item_at_actor
       - source
     parameters:
       type: object
-      properties:
-        actor: {type: string, ref: actor, description: 'Id or name of the actor where the item enters the network. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        item: {type: string, ref: item, description: 'Id or name of the item that enters. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the source.}
-        tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the source.}
-      required:
-        - actor
-        - item
+      properties: {actor: {type: string, ref: actor, description: 'Id or name of the actor where the item enters the network. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, item: {type: string, ref: item, description: 'Id or name of the item that enters. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, name: {type: string, description: Name of the held item among those of the same item at the actor; empty when omitted.}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the source.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the source.}}
+      required: [actor, item]
       additionalProperties: false
   - id: scflow/remove_source
     title: Remove a source
@@ -1534,24 +1434,18 @@ actions:
     title: Add a demand to a held item
     description: >-
       Declares that an item leaves the network at an actor, to outside it, with no flow,
-      transformation or conversion after it, such as what a customer consumes. It returns the
-      demand. The actor holds the item afterwards: the action holds it first when it does not, and
-      the domain of the item must be among the domains of the actor. A held item may carry several
-      demands, each added by its own call.
+      transformation or conversion after it, such as what a customer consumes. It returns the demand.
+      The actor holds the item afterwards: the action holds it first when it does not, and the domain
+      of the item must be among the domains of the actor. A held item may carry several demands, each
+      added by its own call.
     kind: action
     writes:
       - item_at_actor
       - demand
     parameters:
       type: object
-      properties:
-        actor: {type: string, ref: actor, description: 'Id or name of the actor where the item leaves the network. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        item: {type: string, ref: item, description: 'Id or name of the item that leaves. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the demand.}
-        tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the demand.}
-      required:
-        - actor
-        - item
+      properties: {actor: {type: string, ref: actor, description: 'Id or name of the actor where the item leaves the network. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, item: {type: string, ref: item, description: 'Id or name of the item that leaves. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, name: {type: string, description: Name of the held item among those of the same item at the actor; empty when omitted.}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the demand.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the demand.}}
+      required: [actor, item]
       additionalProperties: false
   - id: scflow/remove_demand
     title: Remove a demand
@@ -1748,41 +1642,35 @@ actions:
     title: Inspect the impact of a delete
     description: >-
       Lists what deleting the given entities with cascade true would remove besides the entities
-      themselves: actors, flows, items, held items, transformations, transformation lines,
-      conversions, sources, demands, stops of routes and notes, with counts. An entity reached from
-      several targets is counted once. It changes nothing.
+      themselves: actors, scopes (the lanes and the interior of a deleted actor or scope), flows,
+      items, held items, transformations, transformation lines, conversions, sources, demands, stops
+      of routes and notes, with counts. An entity reached from several targets is counted once. It
+      changes nothing.
     kind: read
     writes: []
     parameters:
       type: object
-      properties:
-        targets: {type: array, minItems: 1, description: The entities to delete., items: {type: object, properties: {schema: {type: string, enum: [actor, actor_type, scope, item, item_type, flow, transformation, transformation_type, conversion, item_at_actor], description: The kind of the entity.}, ref: {type: string, minLength: 1, description: Id or name of the entity; the id only for a flow and an item_at_actor.}}, required: [schema, ref], additionalProperties: false}}
-      required:
-        - targets
+      properties: {targets: {type: array, minItems: 1, description: The entities to delete., items: {type: object, properties: {schema: {type: string, enum: [actor, actor_type, scope, item, item_type, flow, transformation, transformation_type, conversion, item_at_actor], description: The kind of the entity.}, ref: {type: string, minLength: 1, description: Id or name of the entity; the id only for a flow and an item_at_actor.}}, required: [schema, ref], additionalProperties: false}}}
+      required: [targets]
       additionalProperties: false
   - id: scflow/inspect_balance
     title: Inspect the balance of the held items
     description: >-
-      Lists the held items that have no entry, no exit, or neither, each with what it lacks and a
-      hint that names how to close it. A held item has an entry when a flow carries its item to the
-      actor (a bidirectional flow counts both ways), a transformation line produces it, a conversion
-      at the actor results in it, or a source is declared on it; it has an exit in the mirror cases,
-      with a demand in place of a source. It is a diagnostic: a network that is not balanced is
-      valid, and nothing is refused or written. Call it after a batch of changes, fix what it
-      reports and quote it in the summary. Give a scope or an actor to judge only its held items;
-      the flows of the whole network are still read.
+      Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint
+      that names how to close it. Each held item is judged on its own, so each port of an interior,
+      the held item of its owner, is judged separately. A held item has an entry when a flow reaches
+      it (a bidirectional flow counts both ways), a transformation line produces it, a conversion at
+      the actor results in its item, or a source is declared on it; it has an exit in the mirror
+      cases, with a demand in place of a source. It is a diagnostic: a network that is not balanced is
+      valid, and nothing is refused or written. Call it after a batch of changes, fix what it reports
+      and quote it in the summary. Give a scope or an actor to judge only its held items; the flows of
+      the whole network are still read.
     kind: read
     writes: []
     parameters:
       type: object
-      properties:
-        scope: {type: string, ref: scope, description: 'Id or name of a scope: only the held items of its actors are judged. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
-        actor: {type: string, ref: actor, description: 'Id or name of an actor: only its held items are judged. Not with scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
+      properties: {scope: {type: string, ref: scope, description: 'Id or name of a scope: only the held items of its actors are judged. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, actor: {type: string, ref: actor, description: 'Id or name of an actor: only its held items are judged. Not with scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}}
       additionalProperties: false
-
-# The skills of the module: methods in Markdown that an AI assistant loads on
-# demand. The body of each is its file, given to defineModule by src/module.ts;
-# a test checks that every action id a body cites is in its uses.
 skills:
   - id: scflow/image_to_model
     title: Image to model
@@ -1796,7 +1684,6 @@ skills:
       - scflow/hold_item
       - scflow/create_flow_type
       - scflow/create_flow
-      - scflow/set_flow_item
       - scflow/create_conversion
       - scflow/add_source
       - scflow/add_demand
@@ -1863,7 +1750,6 @@ docs:
       - scflow/delete_flow_type
       - scflow/create_flow
       - scflow/update_flow
-      - scflow/set_flow_item
       - scflow/delete_flow
       - scflow/create_route_type
       - scflow/delete_route_type

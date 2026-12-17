@@ -2,7 +2,7 @@
  * The balance of held items, `docs/spec/implementation.md`, Balance Of Held Items.
  *
  * A held item needs an entry and an exit: a flow, a transformation line, a conversion, or a
- * source or a demand at the boundary of the network. The functions here are pure: they read plain
+ * source or a demand at the boundary of the network, judged on each held item on its own. The functions here are pure: they read plain
  * records and write nothing.
  */
 
@@ -13,11 +13,10 @@ export interface BalanceHeldItem {
   item: string;
 }
 
-/** A flow, reduced to what the balance reads. A flow without an item carries nothing to count. */
+/** A flow, reduced to what the balance reads: the two held items it links, by id. */
 export interface BalanceFlow {
-  source: string;
-  destination: string;
-  item?: string | null;
+  from_held_item: string;
+  to_held_item: string;
   bidirectional?: boolean;
 }
 
@@ -70,39 +69,36 @@ export interface OpenHeldItem {
  * @param options `actors`: the ids of the actors whose held items are judged; every actor when absent.
  */
 export function balanceOf(network: BalanceNetwork, options: { actors?: ReadonlySet<string> } = {}): OpenHeldItem[] {
+  // Each held item is judged on its own, by its id: a port of an interior is a held item like another.
   const entries = new Set<string>();
   const exits = new Set<string>();
-  const key = (actor: string, item: string) => `${actor}\u0000${item}`;
 
   for (const flow of network.flows) {
-    if (!flow.item) continue;
-    exits.add(key(flow.source, flow.item));
-    entries.add(key(flow.destination, flow.item));
+    exits.add(flow.from_held_item);
+    entries.add(flow.to_held_item);
     if (flow.bidirectional === true) {
-      entries.add(key(flow.source, flow.item));
-      exits.add(key(flow.destination, flow.item));
+      entries.add(flow.from_held_item);
+      exits.add(flow.to_held_item);
     }
   }
-  for (const conversion of network.conversions) {
-    exits.add(key(conversion.actor, conversion.from_item));
-    entries.add(key(conversion.actor, conversion.to_item));
+  // A conversion is declared on an actor and two items: it counts for every held item of that item at the actor.
+  for (const held of network.heldItems) {
+    for (const conversion of network.conversions) {
+      if (conversion.actor !== held.actor) continue;
+      if (conversion.from_item === held.item) exits.add(held.id);
+      if (conversion.to_item === held.item) entries.add(held.id);
+    }
   }
-
-  const byId = new Map(network.heldItems.map((held) => [held.id, held]));
-  const add = (target: Set<string>, heldId: string) => {
-    const held = byId.get(heldId);
-    if (held) target.add(key(held.actor, held.item));
-  };
-  for (const line of network.lines) add(line.role === "produced" ? entries : exits, line.held_item);
-  for (const source of network.sources) add(entries, source.held_item);
-  for (const demand of network.demands) add(exits, demand.held_item);
+  for (const line of network.lines) (line.role === "produced" ? entries : exits).add(line.held_item);
+  for (const source of network.sources) entries.add(source.held_item);
+  for (const demand of network.demands) exits.add(demand.held_item);
 
   const open: OpenHeldItem[] = [];
   for (const held of network.heldItems) {
     if (options.actors && !options.actors.has(held.actor)) continue;
     const missing: Lack[] = [];
-    if (!entries.has(key(held.actor, held.item))) missing.push("entry");
-    if (!exits.has(key(held.actor, held.item))) missing.push("exit");
+    if (!entries.has(held.id)) missing.push("entry");
+    if (!exits.has(held.id)) missing.push("exit");
     if (missing.length > 0) open.push({ id: held.id, actor: held.actor, item: held.item, missing });
   }
   return open;

@@ -137,8 +137,10 @@ describe("scflow/inspect_balance", () => {
     await run("scflow/create_actor_type", { name: "Site", domains: ["physical"] });
     await run("scflow/create_actor", { name: "Lyon", type: "Site" });
     await run("scflow/create_actor", { name: "Paris", type: "Site" });
-    await run("scflow/create_actor", { name: "Line 1", type: "Site", parent_actor: "Lyon" });
-    await run("scflow/create_actor", { name: "Line 1", type: "Site", parent_actor: "Paris" });
+    await run("scflow/create_scope", { name: "Inside Lyon", owner_actor: "Lyon" });
+    await run("scflow/create_scope", { name: "Inside Paris", owner_actor: "Paris" });
+    await run("scflow/create_actor", { name: "Line 1", type: "Site", scope: "Inside Lyon" });
+    await run("scflow/create_actor", { name: "Line 1", type: "Site", scope: "Inside Paris" });
     await run("scflow/create_item_type", { name: "Good", domain: "physical" });
     await run("scflow/create_item", { name: "Pasta", type: "Good" });
     await run("scflow/hold_item", { actor: "Lyon / Line 1", item: "Pasta" });

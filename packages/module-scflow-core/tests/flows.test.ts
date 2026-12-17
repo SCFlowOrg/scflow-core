@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { setupActions } from "./actions-helpers.js";
-import { createFlow, getCommonFlowDomains, setFlowItem } from "../src/index.js";
+import { createFlow, getCommonFlowDomains } from "../src/index.js";
 
 async function setup() {
   return setupActions();
@@ -10,18 +10,35 @@ let serial = 0;
 
 type Mcl = Awaited<ReturnType<typeof setup>>["mcl"];
 
-/** Creates an actor whose type belongs to the given flow domains, under `parent` when given; returns the actor id. */
-async function createActor(mcl: Mcl, locator: string, domains: string[], parent?: string): Promise<string> {
+/**
+ * Creates an actor whose type belongs to the given flow domains; returns the actor id.
+ * With `inside`, the actor is in the interior of that actor, which gets one when it has none.
+ */
+async function createActor(mcl: Mcl, locator: string, domains: string[], inside?: string): Promise<string> {
   serial += 1;
   const type = await mcl.runCommand(locator, {
     kind: "create",
     schema: "actor_type",
     input: { name: { en: `Type ${serial}` }, domains },
   });
+  let scope: string | undefined;
+  if (inside !== undefined) {
+    const interiors = await mcl.runCommand(locator, { kind: "query", schema: "scope", filters: { owner_actor: inside } });
+    scope =
+      interiors.after.length > 0
+        ? (interiors.after[0].id as string)
+        : (
+            await mcl.runCommand(locator, {
+              kind: "create",
+              schema: "scope",
+              input: { name: { en: `Inside ${serial}` }, owner_actor: inside },
+            })
+          ).after[0].id;
+  }
   const actor = await mcl.runCommand(locator, {
     kind: "create",
     schema: "actor",
-    input: { name: `Actor ${serial}`, type: type.after[0].id, ...(parent === undefined ? {} : { parent_actor: parent }) },
+    input: { name: `Actor ${serial}`, type: type.after[0].id, ...(scope === undefined ? {} : { scope }) },
   });
   return actor.after[0].id as string;
 }
@@ -42,10 +59,10 @@ async function createItem(mcl: Mcl, locator: string, domain: string, name = "Bol
   return item.after[0].id as string;
 }
 
-/** The `item_at_actor` records, as `actor/item` pairs. */
+/** The `item_at_actor` records, as `actor/item` pairs, or `actor/item/name` for a named one. */
 async function heldPairs(mcl: Mcl, locator: string): Promise<string[]> {
   const { after } = await mcl.runCommand(locator, { kind: "query", schema: "item_at_actor" });
-  return after.map((held: any) => `${held.actor}/${held.item}`).sort();
+  return after.map((held: any) => `${held.actor}/${held.item}${held.name ? `/${held.name}` : ""}`).sort();
 }
 
 async function queryFlows(mcl: Mcl, locator: string) {
@@ -98,8 +115,8 @@ describe("getCommonFlowDomains", () => {
   });
 });
 
-describe("createFlow with an item", () => {
-  it("carries the item and makes both ends hold it", async () => {
+describe("createFlow", () => {
+  it("links the held items of the item at the source and at the destination, and makes both ends hold it", async () => {
     const { mcl, locator } = await setup();
     const source = await createActor(mcl, locator, ["physical"]);
     const destination = await createActor(mcl, locator, ["physical"]);
@@ -107,11 +124,15 @@ describe("createFlow with an item", () => {
 
     const flow = await createFlow(mcl, locator, { source, destination, item });
 
-    expect(flow).toMatchObject({ source, destination, item });
+    const held = (await mcl.runCommand(locator, { kind: "query", schema: "item_at_actor" })).after as any[];
+    const from = held.find((record) => record.actor === source);
+    const to = held.find((record) => record.actor === destination);
+    expect(flow).toMatchObject({ from_held_item: from.id, to_held_item: to.id });
+    for (const derived of ["source", "destination", "item"]) expect(flow).not.toHaveProperty(derived);
     expect(await heldPairs(mcl, locator)).toEqual([`${destination}/${item}`, `${source}/${item}`].sort());
   });
 
-  it("keeps the item at actor that an end already has", async () => {
+  it("keeps the held item that an end already has", async () => {
     const { mcl, locator } = await setup();
     const source = await createActor(mcl, locator, ["physical"]);
     const destination = await createActor(mcl, locator, ["physical"]);
@@ -121,6 +142,38 @@ describe("createFlow with an item", () => {
     await createFlow(mcl, locator, { source, destination, item });
 
     expect(await heldPairs(mcl, locator)).toEqual([`${destination}/${item}`, `${source}/${item}`].sort());
+  });
+
+  it("holds the item under the name given at each end", async () => {
+    const { mcl, locator } = await setup();
+    const source = await createActor(mcl, locator, ["physical"]);
+    const destination = await createActor(mcl, locator, ["physical"]);
+    const item = await createItem(mcl, locator, "physical");
+
+    await createFlow(mcl, locator, { source, destination, item, source_name: "bulk", destination_name: "picking" });
+
+    expect(await heldPairs(mcl, locator)).toEqual([`${destination}/${item}/picking`, `${source}/${item}/bulk`].sort());
+  });
+
+  it("refuses a flow from a held item to itself, and creates nothing", async () => {
+    const { mcl, locator } = await setup();
+    const actor = await createActor(mcl, locator, ["physical"]);
+    const item = await createItem(mcl, locator, "physical");
+
+    await expect(createFlow(mcl, locator, { source: actor, destination: actor, item })).rejects.toThrow(/different held items/);
+
+    expect(await queryFlows(mcl, locator)).toHaveLength(0);
+  });
+
+  it("links two held items of one actor when their names tell them apart", async () => {
+    const { mcl, locator } = await setup();
+    const actor = await createActor(mcl, locator, ["physical"]);
+    const item = await createItem(mcl, locator, "physical");
+
+    await createFlow(mcl, locator, { source: actor, destination: actor, item, source_name: "raw", destination_name: "finished" });
+
+    expect(await queryFlows(mcl, locator)).toHaveLength(1);
+    expect(await heldPairs(mcl, locator)).toEqual([`${actor}/${item}/finished`, `${actor}/${item}/raw`].sort());
   });
 
   it("refuses an item whose domain is not among the domains of an end, and creates nothing", async () => {
@@ -145,118 +198,47 @@ describe("createFlow with an item", () => {
     expect(await queryFlows(mcl, locator)).toHaveLength(0);
   });
 
-  it("refuses a flow between an actor and its child without item, in both directions", async () => {
+  it("accepts a flow between an actor and an actor of its interior, in both directions", async () => {
     const { mcl, locator } = await setup();
-    const parent = await createActor(mcl, locator, ["physical"]);
-    const child = await createActor(mcl, locator, ["physical"], parent);
+    const plant = await createActor(mcl, locator, ["physical"]);
+    const line = await createActor(mcl, locator, ["physical"], plant);
+    const item = await createItem(mcl, locator, "physical");
 
-    await expect(createFlow(mcl, locator, { source: parent, destination: child })).rejects.toThrow(/item/);
-    await expect(createFlow(mcl, locator, { source: child, destination: parent })).rejects.toThrow(/item/);
+    await createFlow(mcl, locator, { source: plant, destination: line, item });
+    await createFlow(mcl, locator, { source: line, destination: plant, item });
+
+    expect(await queryFlows(mcl, locator)).toHaveLength(2);
+    expect(await heldPairs(mcl, locator)).toEqual([`${line}/${item}`, `${plant}/${item}`].sort());
+  });
+
+  it("refuses a flow between an actor and an actor two interiors down, and between actors of two interiors", async () => {
+    const { mcl, locator } = await setup();
+    const plant = await createActor(mcl, locator, ["physical"]);
+    const line = await createActor(mcl, locator, ["physical"], plant);
+    const station = await createActor(mcl, locator, ["physical"], line);
+    const other = await createActor(mcl, locator, ["physical"]);
+    const otherLine = await createActor(mcl, locator, ["physical"], other);
+    const item = await createItem(mcl, locator, "physical");
+
+    await expect(createFlow(mcl, locator, { source: plant, destination: station, item })).rejects.toMatchObject({
+      details: { rule: "flow_stays_in_level" },
+    });
+    await expect(createFlow(mcl, locator, { source: line, destination: otherLine, item })).rejects.toMatchObject({
+      details: { rule: "flow_stays_in_level" },
+    });
 
     expect(await queryFlows(mcl, locator)).toHaveLength(0);
   });
 
-  it("accepts a flow between an actor and its child that carries an item", async () => {
+  it("accepts a flow between two actors of one interior", async () => {
     const { mcl, locator } = await setup();
-    const parent = await createActor(mcl, locator, ["physical"]);
-    const child = await createActor(mcl, locator, ["physical"], parent);
+    const plant = await createActor(mcl, locator, ["physical"]);
+    const first = await createActor(mcl, locator, ["physical"], plant);
+    const second = await createActor(mcl, locator, ["physical"], plant);
     const item = await createItem(mcl, locator, "physical");
 
-    const flow = await createFlow(mcl, locator, { source: parent, destination: child, item });
+    await createFlow(mcl, locator, { source: first, destination: second, item });
 
-    expect(flow).toMatchObject({ source: parent, destination: child, item });
-    expect(await heldPairs(mcl, locator)).toEqual([`${child}/${item}`, `${parent}/${item}`].sort());
-  });
-
-  it("does not require an item between an actor and a grandchild, or between siblings", async () => {
-    const { mcl, locator } = await setup();
-    const parent = await createActor(mcl, locator, ["physical"]);
-    const first = await createActor(mcl, locator, ["physical"], parent);
-    const second = await createActor(mcl, locator, ["physical"], parent);
-    const grandchild = await createActor(mcl, locator, ["physical"], first);
-
-    await createFlow(mcl, locator, { source: parent, destination: grandchild });
-    await createFlow(mcl, locator, { source: first, destination: second });
-
-    expect(await queryFlows(mcl, locator)).toHaveLength(2);
-  });
-});
-
-describe("setFlowItem", () => {
-  it("sets the item of a flow that has none, and makes both ends hold it", async () => {
-    const { mcl, locator } = await setup();
-    const source = await createActor(mcl, locator, ["physical"]);
-    const destination = await createActor(mcl, locator, ["physical"]);
-    const item = await createItem(mcl, locator, "physical");
-    const created = await createFlow(mcl, locator, { source, destination });
-
-    const flow = await setFlowItem(mcl, locator, { flow: created.id as string, item });
-
-    expect(flow).toMatchObject({ id: created.id, item });
-    expect(await heldPairs(mcl, locator)).toEqual([`${destination}/${item}`, `${source}/${item}`].sort());
-  });
-
-  it("changes nothing when the flow already carries that item", async () => {
-    const { mcl, locator } = await setup();
-    const source = await createActor(mcl, locator, ["physical"]);
-    const destination = await createActor(mcl, locator, ["physical"]);
-    const item = await createItem(mcl, locator, "physical");
-    const created = await createFlow(mcl, locator, { source, destination, item });
-
-    const flow = await setFlowItem(mcl, locator, { flow: created.id as string, item });
-
-    expect(flow).toMatchObject({ id: created.id, item });
-    expect(await heldPairs(mcl, locator)).toHaveLength(2);
-  });
-
-  it("refuses to change the item of a flow that carries another one", async () => {
-    const { mcl, locator } = await setup();
-    const source = await createActor(mcl, locator, ["physical"]);
-    const destination = await createActor(mcl, locator, ["physical"]);
-    const bolt = await createItem(mcl, locator, "physical", "Bolt");
-    const nut = await createItem(mcl, locator, "physical", "Nut");
-    const created = await createFlow(mcl, locator, { source, destination, item: bolt });
-
-    await expect(setFlowItem(mcl, locator, { flow: created.id as string, item: nut })).rejects.toMatchObject({ code: "constraint_violation" });
-
-    expect((await queryFlows(mcl, locator))[0]).toMatchObject({ item: bolt });
-  });
-
-  it("refuses an item whose domain is not among the domains of an end, and changes nothing", async () => {
-    const { mcl, locator, run } = await setup();
-    const source = await createActor(mcl, locator, ["physical"]);
-    const destination = await createActor(mcl, locator, ["service"]);
-    const item = await createItem(mcl, locator, "physical");
-    const created = await createFlow(mcl, locator, { source, destination });
-
-    await expect(run("scflow/set_flow_item", { id: created.id, item })).rejects.toMatchObject({ code: "rule_violation" });
-
-    expect((await queryFlows(mcl, locator))[0].item ?? null).toBeNull();
-    expect(await heldPairs(mcl, locator)).toEqual([]);
-  });
-
-  it("refuses an unknown flow and an unknown item", async () => {
-    const { mcl, locator } = await setup();
-    const source = await createActor(mcl, locator, ["physical"]);
-    const destination = await createActor(mcl, locator, ["physical"]);
-    const item = await createItem(mcl, locator, "physical");
-    const created = await createFlow(mcl, locator, { source, destination });
-
-    await expect(setFlowItem(mcl, locator, { flow: "missing", item })).rejects.toThrow(/flow/);
-    await expect(setFlowItem(mcl, locator, { flow: created.id as string, item: "missing" })).rejects.toThrow(/item/);
-  });
-});
-
-describe("createFlow", () => {
-  it("creates one flow from the source to the destination, and returns it", async () => {
-    const { mcl, locator } = await setup();
-    const source = await createActor(mcl, locator, ["physical", "information"]);
-    const destination = await createActor(mcl, locator, ["physical", "information"]);
-
-    const flow = await createFlow(mcl, locator, { source, destination });
-
-    expect(flow).toMatchObject({ source, destination });
-    expect(flow).not.toHaveProperty("domain");
     expect(await queryFlows(mcl, locator)).toHaveLength(1);
   });
 
@@ -264,9 +246,10 @@ describe("createFlow", () => {
     const { mcl, locator } = await setup();
     const source = await createActor(mcl, locator, ["physical"]);
     const destination = await createActor(mcl, locator, ["physical"]);
+    const item = await createItem(mcl, locator, "physical");
 
-    const plain = await createFlow(mcl, locator, { source, destination });
-    const both = await createFlow(mcl, locator, { source, destination, bidirectional: true });
+    const plain = await createFlow(mcl, locator, { source, destination, item });
+    const both = await createFlow(mcl, locator, { source, destination, item, source_name: "other", bidirectional: true });
 
     expect(plain.bidirectional).toBe(false);
     expect(both.bidirectional).toBe(true);
@@ -276,10 +259,12 @@ describe("createFlow", () => {
     const { mcl, locator } = await setup();
     const source = await createActor(mcl, locator, ["physical"]);
     const destination = await createActor(mcl, locator, ["physical"]);
+    const item = await createItem(mcl, locator, "physical");
 
     const flow = await createFlow(mcl, locator, {
       source,
       destination,
+      item,
       description: { en: "Weekly lane" },
       tags: ["express"],
     });
@@ -288,34 +273,25 @@ describe("createFlow", () => {
     expect(flow).not.toHaveProperty("name");
   });
 
-  it("does not check the flow domains of the two actors", async () => {
-    const { mcl, locator } = await setup();
-    const source = await createActor(mcl, locator, ["physical"]);
-    const destination = await createActor(mcl, locator, ["service"]);
-
-    const flow = await createFlow(mcl, locator, { source, destination });
-
-    expect(flow).toMatchObject({ source, destination });
-    expect(await queryFlows(mcl, locator)).toHaveLength(1);
-  });
-
-  it("creates a new flow at each call, without reusing the existing ones", async () => {
+  it("refuses a second flow between the same held items with no route", async () => {
     const { mcl, locator } = await setup();
     const source = await createActor(mcl, locator, ["physical"]);
     const destination = await createActor(mcl, locator, ["physical"]);
+    const item = await createItem(mcl, locator, "physical");
 
-    await createFlow(mcl, locator, { source, destination });
-    await createFlow(mcl, locator, { source, destination });
+    await createFlow(mcl, locator, { source, destination, item });
+    await expect(createFlow(mcl, locator, { source, destination, item })).rejects.toMatchObject({ details: { rule: "flow_unique" } });
 
-    expect(await queryFlows(mcl, locator)).toHaveLength(2);
+    expect(await queryFlows(mcl, locator)).toHaveLength(1);
   });
 
   it("refuses an unknown actor and creates nothing", async () => {
     const { mcl, locator } = await setup();
     const actor = await createActor(mcl, locator, ["physical"]);
+    const item = await createItem(mcl, locator, "physical");
 
-    await expect(createFlow(mcl, locator, { source: actor, destination: "missing" })).rejects.toThrow();
-    await expect(createFlow(mcl, locator, { source: "missing", destination: actor })).rejects.toThrow();
+    await expect(createFlow(mcl, locator, { source: actor, destination: "missing", item })).rejects.toThrow();
+    await expect(createFlow(mcl, locator, { source: "missing", destination: actor, item })).rejects.toThrow();
     expect(await queryFlows(mcl, locator)).toHaveLength(0);
   });
 });

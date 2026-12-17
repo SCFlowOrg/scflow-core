@@ -16,6 +16,8 @@ export interface OpenHeldItemSummary {
   actor: string;
   /** The reference of the item. */
   item: string;
+  /** The name of the held item, such as the name of a port of an interior; absent when it has none. */
+  name?: string;
   /** What it lacks, `entry` before `exit`. */
   missing: Lack[];
   /** What would close it, in words, naming the actions to call. */
@@ -44,8 +46,9 @@ export const inspectBalanceAction: ScflowActionDefinition<InspectBalanceParams, 
   title: "Inspect the balance of the held items",
   description:
     "Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint that names how to close it. " +
-    "A held item has an entry when a flow carries its item to the actor (a bidirectional flow counts both ways), a transformation line produces it, " +
-    "a conversion at the actor results in it, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. " +
+    "Each held item is judged on its own, so each port of an interior, the held item of its owner, is judged separately. " +
+    "A held item has an entry when a flow reaches it (a bidirectional flow counts both ways), a transformation line produces it, " +
+    "a conversion at the actor results in its item, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. " +
     "It is a diagnostic: a network that is not balanced is valid, and nothing is refused or written. " +
     "Call it after a batch of changes, fix what it reports and quote it in the summary. " +
     "Give a scope or an actor to judge only its held items; the flows of the whole network are still read.",
@@ -74,9 +77,8 @@ export const inspectBalanceAction: ScflowActionDefinition<InspectBalanceParams, 
       {
         heldItems: heldItems.map((held) => ({ id: held.id, actor: held.actor as string, item: held.item as string })),
         flows: (await all("scflow.flow")).map((flow) => ({
-          source: flow.source as string,
-          destination: flow.destination as string,
-          item: (flow.item as string | null | undefined) ?? null,
+          from_held_item: flow.from_held_item as string,
+          to_held_item: flow.to_held_item as string,
           bidirectional: flow.bidirectional === true,
         })),
         lines: (await all("scflow.transformation_line")).map((line) => ({ held_item: line.held_item as string, role: line.role as string })),
@@ -97,6 +99,7 @@ export const inspectBalanceAction: ScflowActionDefinition<InspectBalanceParams, 
         id: entry.id,
         actor: reference(actors, entry.actor),
         item: reference(items, entry.item),
+        ...(nameOf(heldItems, entry.id) ? { name: nameOf(heldItems, entry.id) } : {}),
         missing: entry.missing,
         hint: hintFor(entry.missing),
       }),
@@ -113,6 +116,10 @@ export const inspectBalanceAction: ScflowActionDefinition<InspectBalanceParams, 
     };
   },
 };
+
+function nameOf(heldItems: Instance[], id: string): string {
+  return ((heldItems.find((held) => held.id === id)?.name as string | undefined) ?? "");
+}
 
 /** The actors whose held items are judged, or `undefined` for every actor. */
 function restriction(actors: Instance[], params: InspectBalanceParams): ReadonlySet<string> | undefined {

@@ -1,7 +1,7 @@
 import { labelOf, namesOf, resolveRef, type Instance } from "./refs.js";
 import { type ParamProperty, type ScflowActionDefinition } from "./params.js";
 import {
-  addActorTrees,
+  addContainment,
   allIds,
   closeDeletionSet,
   loadSnapshot,
@@ -43,11 +43,13 @@ export interface DeleteImpactResult {
   targets: Array<{ schema: string; id: string; label: string }>;
   /** What a cascading delete removes besides the targets themselves. */
   cascaded: {
-    /** `isChild` is set when the parent of the actor is deleted too. */
-    actors: Array<{ id: string; label: string; isChild?: boolean }>;
+    /** `isInside` is set when the scope of the actor is deleted too, with the interior or the lane that holds it. */
+    actors: Array<{ id: string; label: string; isInside?: boolean }>;
+    /** The lanes and interiors that a deleted scope or actor holds. */
+    scopes: Array<{ id: string; label: string }>;
     flows: Array<{ id: string; label: string }>;
     items: Array<{ id: string; label: string }>;
-    heldItems: Array<{ id: string; actorName?: string; itemName?: string }>;
+    heldItems: Array<{ id: string; actorName?: string; itemName?: string; name?: string }>;
     transformations: Array<{ id: string; label: string }>;
     transformationLines: number;
     conversions: Array<{ id: string; label: string }>;
@@ -61,6 +63,7 @@ export interface DeleteImpactResult {
   };
   counts: {
     actors: number;
+    scopes: number;
     flows: number;
     items: number;
     heldItems: number;
@@ -83,7 +86,7 @@ export const inspectDeleteImpactAction: ScflowActionDefinition<InspectDeleteImpa
   writes: [],
   title: "Inspect the impact of a delete",
   description:
-    "Lists what deleting the given entities with cascade true would remove besides the entities themselves: actors, flows, items, " +
+    "Lists what deleting the given entities with cascade true would remove besides the entities themselves: actors, scopes (the lanes and the interior of a deleted actor or scope), flows, items, " +
     "held items, transformations, transformation lines, conversions, sources, demands, stops of routes and notes, with counts. An entity reached from several targets " +
     "is counted once. It changes nothing.",
   kind: "read",
@@ -148,13 +151,14 @@ function addTarget(
   switch (schema) {
     case "actor":
       direct.actors.add(instance.id);
-      addActorTrees(snapshot, set, [instance.id]);
+      addContainment(snapshot, set, [instance.id]);
       break;
     case "actor_type":
-      addActorTrees(snapshot, set, idsWhere(snapshot.actors, "type", instance.id));
+      addContainment(snapshot, set, idsWhere(snapshot.actors, "type", instance.id));
       break;
     case "scope":
-      addActorTrees(snapshot, set, idsWhere(snapshot.actors, "scope", instance.id));
+      direct.scopes.add(instance.id);
+      addContainment(snapshot, set, [], [instance.id]);
       break;
     case "item":
       direct.items.add(instance.id);
@@ -197,14 +201,19 @@ function labelTarget(snapshot: Snapshot, schema: DeleteTargetSchema, instance: I
     case "conversion":
       return labelConversion(snapshot, instance);
     case "item_at_actor":
-      return `${labelIn(snapshot.items, instance.item)} at ${labelIn(snapshot.actors, instance.actor)}`;
+      return `${labelIn(snapshot.items, instance.item)}${instance.name ? ` (${instance.name as string})` : ""} at ${labelIn(snapshot.actors, instance.actor)}`;
     default:
       return labelOf(instance);
   }
 }
 
+/** The label of a flow: the actors of its two held items, and the item they carry. */
 function labelFlow(snapshot: Snapshot, flow: Instance): string {
-  return `${labelIn(snapshot.actors, flow.source)} → ${labelIn(snapshot.actors, flow.destination)}`;
+  const end = (id: unknown): Instance | undefined => snapshot.held.find((record) => record.id === id);
+  const from = end(flow.from_held_item);
+  const to = end(flow.to_held_item);
+  const item = from ? ` (${labelIn(snapshot.items, from.item)})` : "";
+  return `${from ? labelIn(snapshot.actors, from.actor) : String(flow.from_held_item)} → ${to ? labelIn(snapshot.actors, to.actor) : String(flow.to_held_item)}${item}`;
 }
 
 /** The label of a conversion: its name, or its two items when it has none. */
@@ -231,14 +240,19 @@ function describe(
 
   const actors = cascadedIds(set.actors, direct.actors).map((id) => {
     const actor = find(snapshot.actors, id);
-    const parent = actor.parent_actor as string | undefined | null;
-    return { id, label: labelOf(actor), ...(parent && set.actors.has(parent) ? { isChild: true } : {}) };
+    return { id, label: labelOf(actor), ...(set.scopes.has(actor.scope as string) ? { isInside: true } : {}) };
   });
+  const scopes = cascadedIds(set.scopes, direct.scopes).map((id) => ({ id, label: labelOf(find(snapshot.scopes, id)) }));
   const flows = cascadedIds(set.flows, direct.flows).map((id) => ({ id, label: labelFlow(snapshot, find(snapshot.flows, id)) }));
   const items = cascadedIds(set.items, direct.items).map((id) => ({ id, label: labelOf(find(snapshot.items, id)) }));
   const heldItems = cascadedIds(set.held, direct.held).map((id) => {
     const record = find(snapshot.held, id);
-    return { id, actorName: labelIn(snapshot.actors, record.actor), itemName: labelIn(snapshot.items, record.item) };
+    return {
+      id,
+      actorName: labelIn(snapshot.actors, record.actor),
+      itemName: labelIn(snapshot.items, record.item),
+      ...(record.name ? { name: record.name as string } : {}),
+    };
   });
   const transformations = cascadedIds(set.transformations, direct.transformations).map((id) => ({
     id,
@@ -252,6 +266,7 @@ function describe(
 
   const counts = {
     actors: actors.length,
+    scopes: scopes.length,
     flows: flows.length,
     items: items.length,
     heldItems: heldItems.length,
@@ -266,6 +281,7 @@ function describe(
   };
   counts.total =
     counts.actors +
+    counts.scopes +
     counts.flows +
     counts.items +
     counts.heldItems +
@@ -279,7 +295,7 @@ function describe(
 
   return {
     targets,
-    cascaded: { actors, flows, items, heldItems, transformations, transformationLines, conversions, sources: set.sources.size, demands: set.demands.size, routeStops: set.stops.size, notes },
+    cascaded: { actors, scopes, flows, items, heldItems, transformations, transformationLines, conversions, sources: set.sources.size, demands: set.demands.size, routeStops: set.stops.size, notes },
     counts,
     hasSideEffects: counts.total > 0,
   };

@@ -4,16 +4,15 @@
 
 ### `scflow/create_actor`
 
-Create an actor. Creates an actor of a given type in the network, optionally in a scope, at a location and inside a parent actor, and returns it. The scope defaults to the default scope of the type; the location has no default.
+Create an actor. Creates an actor of a given type in the network, optionally in a scope and at a location, and returns it. The scope defaults to the global scope; the location has no default. To put actors inside an actor, create a scope that is its interior and give it as the scope of the inner actors.
 
 Flags: writes `actor`.
 
 Parameters:
-- `name` (string, required): Name of the actor, unique among the actors of the same parent actor or, at the root, of the same scope.
+- `name` (string, required): Name of the actor, unique among the actors of the same level: the global level, or the interior of one actor, lanes included.
 - `type` (reference (name or id) of actor_type, required): Id or name of the actor type. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
-- `scope` (reference (name or id) of scope): Id or name of the containing scope; the default scope of the type when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
+- `scope` (reference (name or id) of scope): Id or name of the containing scope; the global scope when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
 - `location` (reference (name or id) of location): Id or name of the location of the actor; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
-- `parent_actor` (reference (name or id) of actor): Id or name of the parent actor, to nest the actor in a hierarchy. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
 - `description` (text or map language → text): Markdown description of the actor.
 - `tags` (list of string): Tags of the actor.
 
@@ -21,12 +20,12 @@ Examples:
 
 ```
 scflow/create_actor {"name":"text","type":"<actor_type>"}
-scflow/create_actor {"name":"text","type":"<actor_type>","scope":"<scope>","location":"<location>","parent_actor":"<actor>","description":"text","tags":["text"]}
+scflow/create_actor {"name":"text","type":"<actor_type>","scope":"<scope>","location":"<location>","description":"text","tags":["text"]}
 ```
 
 ### `scflow/update_actor`
 
-Update an actor. Changes the name, description, type, scope, location, parent or tags of an actor and returns it. Only the given properties change; scope, location and parent_actor accept null to clear the relation. A change that breaks a rule on the held items, the flows or the parent of the actor is refused.
+Update an actor. Changes the name, description, type, scope, location or tags of an actor and returns it. Only the given properties change; location accepts null to clear the relation. A change that breaks a rule on the held items or the flows of the actor is refused, and so is a move to another scope that makes a flow or a leg of a route leave its level.
 
 Flags: writes `actor`.
 
@@ -35,27 +34,26 @@ Parameters:
 - `name` (string): New name of the actor.
 - `description` (text or map language → text): New Markdown description; each given language replaces the same language, the others are kept.
 - `type` (reference (name or id) of actor_type): Id or name of the new actor type. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
-- `scope` (reference (name or id) of scope): Id or name of the new scope, or null to detach the actor from its scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
+- `scope` (reference (name or id) of scope): Id or name of the new scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
 - `location` (reference (name or id) of location): Id or name of the new location, or null to remove the location of the actor. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
-- `parent_actor` (reference (name or id) of actor): Id or name of the new parent actor, or null to move the actor to the root. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
 - `tags` (list of string): New tags; they replace the current ones.
 
 Examples:
 
 ```
 scflow/update_actor {"id":"<actor>"}
-scflow/update_actor {"id":"<actor>","name":"text","description":"text","type":"<actor_type>","scope":"<scope>","location":"<location>","parent_actor":"<actor>","tags":["text"]}
+scflow/update_actor {"id":"<actor>","name":"text","description":"text","type":"<actor_type>","scope":"<scope>","location":"<location>","tags":["text"]}
 ```
 
 ### `scflow/delete_actor`
 
-Delete an actor. Deletes an actor. It is refused while child actors, flows, held items, transformations, conversions or stops of routes reference the actor, unless cascade is true, which deletes the child actors recursively, the flows incident to the actor and its descendants, the items they hold, their transformations and conversions, the stops of routes at them, and the notes of every deleted entity.
+Delete an actor. Deletes an actor. It is refused while flows, held items, transformations, conversions, stops of routes or an interior reference the actor, unless cascade is true, which deletes the interior with its lanes and the actors inside, recursively, the flows that leave or reach the held items of these actors, the items they hold, their transformations and conversions, the stops of routes at them, and the notes of every deleted entity.
 
-Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`.
+Flags: destructive; writes `actor`, `scope`, `flow`, `item_at_actor`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`.
 
 Parameters:
 - `id` (reference (name or id) of actor, required): Id or name of the actor to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
-- `cascade` (boolean): When true, also deletes the descendant actors, the incident flows, the held items, the transformations, the conversions and the notes.
+- `cascade` (boolean): When true, also deletes the interior, the actors inside it, the flows of the held items, the held items, the transformations, the conversions and the notes.
 
 Examples:
 
@@ -68,7 +66,7 @@ scflow/delete_actor {"id":"<actor>","cascade":true}
 
 Delete an actor type. Deletes an actor type. It is refused while actors have this type, unless cascade is true, which deletes those actors first, each with the cascade of scflow/delete_actor.
 
-Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`, `actor_type`.
+Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`, `actor_type`, `scope`.
 
 Parameters:
 - `id` (reference (name or id) of actor_type, required): Id or name of the actor type to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
@@ -83,13 +81,13 @@ scflow/delete_actor_type {"id":"<actor_type>","cascade":true}
 
 ### `scflow/delete_scope`
 
-Delete a scope. Deletes a scope. It is refused while actors are assigned to it, unless cascade is true, which deletes those actors first, each with the cascade of scflow/delete_actor. The default scope of an actor type that names the scope is cleared.
+Delete a scope. Deletes a scope. It is refused while actors are assigned to it or lanes sit in it, unless cascade is true, which deletes those actors first, each with the cascade of scflow/delete_actor, and the lanes with their own cascade. The global scope is never deleted.
 
-Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`, `scope`, `actor_type`.
+Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`, `scope`.
 
 Parameters:
 - `id` (reference (name or id) of scope, required): Id or name of the scope to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
-- `cascade` (boolean): When true, also deletes the actors of this scope with their descendants, flows, held items, transformations and notes.
+- `cascade` (boolean): When true, also deletes the lanes of this scope and its actors with their interiors, flows, held items, transformations and notes.
 
 Examples:
 
@@ -100,14 +98,13 @@ scflow/delete_scope {"id":"<scope>","cascade":true}
 
 ### `scflow/create_actor_type`
 
-Create an actor type. Creates an actor type with the flow domains its actors can exchange, and an optional default scope, and returns it.
+Create an actor type. Creates an actor type with the flow domains its actors can exchange, and returns it.
 
 Flags: writes `actor_type`.
 
 Parameters:
 - `name` (text or map language → text, required): Name of the actor type, a string or a map of language to string.
 - `domains` (list of physical | information | financial | service): Flow domains of the type; physical when omitted.
-- `default_scope` (reference (name or id) of scope): Id or name of the scope given to the actors of this type that name no scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
 - `description` (text or map language → text): Markdown description of the actor type.
 - `tags` (list of string): Tags of the actor type.
 
@@ -115,27 +112,27 @@ Examples:
 
 ```
 scflow/create_actor_type {"name":"text"}
-scflow/create_actor_type {"name":"text","domains":["physical"],"default_scope":"<scope>","description":"text","tags":["text"]}
+scflow/create_actor_type {"name":"text","domains":["physical"],"description":"text","tags":["text"]}
 ```
 
 ### `scflow/create_scope`
 
-Create a scope. Creates a scope, a lane that groups actors (for example SOURCE, MAKE, DELIVER or a region), and returns it.
+Create a scope. Creates a scope and returns it. A scope is a lane of another scope (parent_scope: SOURCE, MAKE, DELIVER, a region) or the interior of an actor (owner_actor: the lines of a plant), never both; with neither it is a lane of the global scope. An actor owns at most one interior.
 
 Flags: writes `scope`.
 
 Parameters:
 - `name` (text or map language → text, required): Name of the scope, a string or a map of language to string.
 - `description` (text or map language → text): Markdown description of the scope.
-- `group` (string): Name of the group of scopes this scope is in (a region, a stage); empty or omitted when it is in none.
-- `group_index` (integer): Position of the scope in its group, from 1.
+- `parent_scope` (reference (name or id) of scope): Id or name of the scope this scope is a lane of; the global scope when neither parent_scope nor owner_actor is given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
+- `owner_actor` (reference (name or id) of actor): Id or name of the actor this scope is the interior of, the scope that holds its inner actors. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
 - `tags` (list of string): Tags of the scope.
 
 Examples:
 
 ```
 scflow/create_scope {"name":"text"}
-scflow/create_scope {"name":"text","description":"text","group":"text","group_index":1,"tags":["text"]}
+scflow/create_scope {"name":"text","description":"text","parent_scope":"<scope>","owner_actor":"<actor>","tags":["text"]}
 ```
 
 ### `scflow/create_flow_type`
@@ -177,15 +174,19 @@ scflow/delete_flow_type {"id":"<flow_type>","cascade":true}
 
 ### `scflow/create_flow`
 
-Create a flow. Creates a flow from a source actor to a destination actor and returns it. Set bidirectional to true so that the flow carries items in both directions; it is one-way otherwise. A flow has no name: its source, destination, item and route identify it, and the description holds what else there is to say. A flow carries at most one item, given by item. A flow between an actor and one of its child actors, in either direction, must carry an item, otherwise the action fails. The domain of the item must be among the domains of both actors, and the actors that do not hold the item yet hold it afterwards. Give type to say what the flow means: its domain must be among the domains of both actors and is the domain of the item; a flow without an item takes its domain from its type. Give route to make the flow travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route.
+Create a flow. Creates a flow that carries an item from a source actor to a destination actor and returns it. Give source, destination and item, or from_held_item and to_held_item, the held items that exist, as a sheet does; the two forms are not mixed. A flow links two held items: the held item of the item at the source, found by source_name (empty by default), and the one at the destination, found by destination_name; the actor that does not hold the item under that name yet holds it afterwards, and the domain of the item must be among the domains of both actors. The same held item twice is refused: to transfer an item between two stocks of one actor, such as available stock and quarantine, give a source_name or a destination_name that differs. Set bidirectional to true so that the flow carries items in both directions; it is one-way otherwise. A flow has no name: its two held items and its route identify it, and the description holds what else there is to say. A flow stays in its level: the two actors are in the same level, or one of them owns an interior that is the level of the other, and the held item of the owner of an interior is its port. Give type to say what the flow means: its domain must be the domain of the item. Give route to make the flow travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route.
 
 Flags: writes `flow`, `item_at_actor`.
 
 Parameters:
-- `source` (reference (name or id) of actor, required): Id or name of the actor the flow starts from. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
-- `destination` (reference (name or id) of actor, required): Id or name of the actor the flow arrives at. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `source` (reference (name or id) of actor): Id or name of the actor the flow starts from; required with destination and item, unless the held items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `destination` (reference (name or id) of actor): Id or name of the actor the flow arrives at; required with source and item, unless the held items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `item` (reference (name or id) of item): Id or name of the item the flow carries; required with source and destination, unless the held items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `from_held_item` (id of item_at_actor): Id of the held item the flow leaves, in place of source, item and source_name.
+- `to_held_item` (id of item_at_actor): Id of the held item the flow reaches, in place of destination, item and destination_name.
+- `source_name` (string): Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted.
+- `destination_name` (string): Name of the held item the flow reaches at the destination, such as the name of a port of an interior; empty when omitted.
 - `type` (reference (name or id) of flow_type): Id or name of the flow type; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
-- `item` (reference (name or id) of item): Id or name of the item the flow carries; required between an actor and its child. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
 - `bidirectional` (boolean): Whether the flow carries items in both directions; false when omitted.
 - `route` (reference (name or id) of route): Id or name of the route the flow travels on; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
 - `description` (text or map language → text): Markdown description of the flow.
@@ -194,13 +195,13 @@ Parameters:
 Examples:
 
 ```
-scflow/create_flow {"source":"<actor>","destination":"<actor>"}
-scflow/create_flow {"source":"<actor>","destination":"<actor>","type":"<flow_type>","item":"<item>","bidirectional":true,"route":"<route>","description":"text","tags":["text"]}
+scflow/create_flow {}
+scflow/create_flow {"source":"<actor>","destination":"<actor>","item":"<item>","from_held_item":"<item_at_actor>","to_held_item":"<item_at_actor>","source_name":"text","destination_name":"text","type":"<flow_type>","bidirectional":true,"route":"<route>","description":"text","tags":["text"]}
 ```
 
 ### `scflow/update_flow`
 
-Update a flow. Changes the type, bidirectional flag, description or tags of a flow and returns it. Only the given properties change; type accepts null to remove it. A type whose domain differs from the item or the route of the flow, or is not among the domains of both its ends, is refused. The source and the destination of a flow never change: delete the flow and create it again. Making a flow bidirectional is refused when its route does not serve the other direction. Its route changes with scflow/set_flow_route.
+Update a flow. Changes the type, bidirectional flag, description or tags of a flow and returns it. Only the given properties change; type accepts null to remove it. A type whose domain differs from the item or the route of the flow is refused. The held items of a flow, so its source, its destination and its item, never change: delete the flow and create it again. Making a flow bidirectional is refused when its route does not serve the other direction. Its route changes with scflow/set_flow_route.
 
 Flags: writes `flow`.
 
@@ -216,22 +217,6 @@ Examples:
 ```
 scflow/update_flow {"id":"<flow>"}
 scflow/update_flow {"id":"<flow>","type":"<flow_type>","bidirectional":true,"description":"text","tags":["text"]}
-```
-
-### `scflow/set_flow_item`
-
-Set the item of a flow. Sets the item carried by a flow that carries none, and returns the flow. The item of a flow never changes and is never removed: the action fails when the flow carries another item, and changes nothing when it already carries this one. The domain of the item must be among the domains of both the source and the destination, and is the domain of the flow type when the flow has one. The actors that do not hold the item yet hold it afterwards.
-
-Flags: writes `flow`, `item_at_actor`.
-
-Parameters:
-- `id` (id of flow, required): Id of the flow.
-- `item` (reference (name or id) of item, required): Id or name of the item. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
-
-Examples:
-
-```
-scflow/set_flow_item {"id":"<flow>","item":"<item>"}
 ```
 
 ### `scflow/delete_flow`
@@ -349,7 +334,7 @@ scflow/delete_route {"id":"<route>","cascade":true}
 
 ### `scflow/add_route_stop`
 
-Add a stop to a route. Adds a stop at an actor to a route, at the position given by sequence (1 for the first stop), or after the last stop when sequence is omitted, and returns it. The stops from that position on move one place down. An actor may have several stops on one route, such as the start and the end of a round trip. lead_time is the ISO 8601 duration of the leg from the previous stop, such as P2D or PT4H30M, and is ignored on the first stop; reverse_lead_time is the duration of the same leg backwards on a bidirectional route, equal to lead_time when omitted.
+Add a stop to a route. Adds a stop at an actor to a route, at the position given by sequence (1 for the first stop), or after the last stop when sequence is omitted, and returns it. The stops from that position on move one place down. An actor may have several stops on one route, such as the start and the end of a round trip. lead_time is the ISO 8601 duration of the leg from the previous stop, such as P2D or PT4H30M, and is ignored on the first stop; reverse_lead_time is the duration of the same leg backwards on a bidirectional route, equal to lead_time when omitted. Two consecutive stops, a leg, must be in the same level, or one of them must own an interior whose level is the level of the other (rule route_leg_in_level); a stop that breaks it is refused.
 
 Flags: writes `route_stop`.
 
@@ -370,7 +355,7 @@ scflow/add_route_stop {"route":"<route>","actor":"<actor>","sequence":1,"lead_ti
 
 ### `scflow/update_route_stop`
 
-Update a stop of a route. Moves a stop of a route to another position, given by sequence, or changes its lead times or tags, and returns it. The other stops keep their order. null clears a lead time. A move after which the route no longer serves one of its flows, a stop of the source before a stop of the destination, is refused.
+Update a stop of a route. Moves a stop of a route to another position, given by sequence, or changes its lead times or tags, and returns it. The other stops keep their order. null clears a lead time. A move after which the route no longer serves one of its flows, a stop of the source before a stop of the destination, is refused, and so is a move that makes a leg leave its level (rule route_leg_in_level).
 
 Flags: writes `route_stop`.
 
@@ -390,7 +375,7 @@ scflow/update_route_stop {"id":"<route_stop>","sequence":1,"lead_time":"text","r
 
 ### `scflow/remove_route_stop`
 
-Remove a stop from a route. Removes a stop from its route and returns its id; the following stops move one place up. It is refused when a flow of the route needs the stop: its source or destination would no longer be a stop, or no stop of its source would come before a stop of its destination. The cascade parameter is accepted for consistency with the other delete actions and changes nothing.
+Remove a stop from a route. Removes a stop from its route and returns its id; the following stops move one place up. It is refused when a flow of the route needs the stop: its source or destination would no longer be a stop, or no stop of its source would come before a stop of its destination, or when the stops on each side of it, which become consecutive, are not in one level (rule route_leg_in_level). The cascade parameter is accepted for consistency with the other delete actions and changes nothing.
 
 Flags: destructive; writes `route_stop`.
 
@@ -520,20 +505,21 @@ scflow/update_item {"id":"<item>","name":"text","description":"text","type":"<it
 
 ### `scflow/hold_item`
 
-Hold an item at an actor. Makes an actor hold an item (inventory, queue, cash or backlog) and returns the record. The domain of the item must be among the domains of the actor. When the actor already holds the item, the existing record is returned.
+Hold an item at an actor. Makes an actor hold an item (inventory, queue, cash or backlog) and returns the record. The domain of the item must be among the domains of the actor. An actor holds a given item once under a given name: the name tells apart two stocks of one item, such as available stock and quarantine, or the ports of an interior, and is empty by default. When the actor already holds the item under that name, the existing record is returned.
 
 Flags: writes `item_at_actor`.
 
 Parameters:
 - `actor` (reference (name or id) of actor, required): Id or name of the actor. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
 - `item` (reference (name or id) of item, required): Id or name of the item. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `name` (string): Name of the held item among those of the same item at the actor, such as `quarantine`; empty when omitted.
 - `tags` (list of string): Tags of the record, when the action creates it.
 
 Examples:
 
 ```
 scflow/hold_item {"actor":"<actor>","item":"<item>"}
-scflow/hold_item {"actor":"<actor>","item":"<item>","tags":["text"]}
+scflow/hold_item {"actor":"<actor>","item":"<item>","name":"text","tags":["text"]}
 ```
 
 ### `scflow/release_held_item`
@@ -655,13 +641,15 @@ Parameters:
 - `transformation_type` (reference (name or id) of transformation_type, required): Id or name of the transformation type. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
 - `name` (string, required): Name of the transformation, unique among the transformations of the actor, such as Assembly.
 - `consumed_items` (list of reference (name or id) of item): Items consumed, each an id or a name. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `consumed_names` (list of string): Names of the held items of the consumed items, in the order of consumed_items; an item with no entry, or an empty one, is held with no name.
 - `produced_items` (list of reference (name or id) of item): Items produced, each an id or a name. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `produced_names` (list of string): Names of the held items of the produced items, in the order of produced_items; an item with no entry, or an empty one, is held with no name.
 
 Examples:
 
 ```
 scflow/define_process {"actor":"<actor>","transformation_type":"<transformation_type>","name":"text"}
-scflow/define_process {"actor":"<actor>","transformation_type":"<transformation_type>","name":"text","consumed_items":["<item>"],"produced_items":["<item>"]}
+scflow/define_process {"actor":"<actor>","transformation_type":"<transformation_type>","name":"text","consumed_items":["<item>"],"consumed_names":["text"],"produced_items":["<item>"],"produced_names":["text"]}
 ```
 
 ### `scflow/delete_transformation`
@@ -762,6 +750,7 @@ Flags: writes `item_at_actor`, `source`.
 Parameters:
 - `actor` (reference (name or id) of actor, required): Id or name of the actor where the item enters the network. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
 - `item` (reference (name or id) of item, required): Id or name of the item that enters. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `name` (string): Name of the held item among those of the same item at the actor; empty when omitted.
 - `description` (text or map language → text): Markdown description of the source.
 - `tags` (list of string): Tags of the source.
 
@@ -769,7 +758,7 @@ Examples:
 
 ```
 scflow/add_source {"actor":"<actor>","item":"<item>"}
-scflow/add_source {"actor":"<actor>","item":"<item>","description":"text","tags":["text"]}
+scflow/add_source {"actor":"<actor>","item":"<item>","name":"text","description":"text","tags":["text"]}
 ```
 
 ### `scflow/remove_source`
@@ -798,6 +787,7 @@ Flags: writes `item_at_actor`, `demand`.
 Parameters:
 - `actor` (reference (name or id) of actor, required): Id or name of the actor where the item leaves the network. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
 - `item` (reference (name or id) of item, required): Id or name of the item that leaves. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `name` (string): Name of the held item among those of the same item at the actor; empty when omitted.
 - `description` (text or map language → text): Markdown description of the demand.
 - `tags` (list of string): Tags of the demand.
 
@@ -805,7 +795,7 @@ Examples:
 
 ```
 scflow/add_demand {"actor":"<actor>","item":"<item>"}
-scflow/add_demand {"actor":"<actor>","item":"<item>","description":"text","tags":["text"]}
+scflow/add_demand {"actor":"<actor>","item":"<item>","name":"text","description":"text","tags":["text"]}
 ```
 
 ### `scflow/remove_demand`
@@ -989,7 +979,7 @@ scflow/remove_tags {"entity":"<annotable>","tags":["text"]}
 
 ### `scflow/inspect_delete_impact`
 
-Inspect the impact of a delete. Lists what deleting the given entities with cascade true would remove besides the entities themselves: actors, flows, items, held items, transformations, transformation lines, conversions, sources, demands, stops of routes and notes, with counts. An entity reached from several targets is counted once. It changes nothing.
+Inspect the impact of a delete. Lists what deleting the given entities with cascade true would remove besides the entities themselves: actors, scopes (the lanes and the interior of a deleted actor or scope), flows, items, held items, transformations, transformation lines, conversions, sources, demands, stops of routes and notes, with counts. An entity reached from several targets is counted once. It changes nothing.
 
 Flags: read-only.
 
@@ -1004,7 +994,7 @@ scflow/inspect_delete_impact {"targets":[{}]}
 
 ### `scflow/inspect_balance`
 
-Inspect the balance of the held items. Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint that names how to close it. A held item has an entry when a flow carries its item to the actor (a bidirectional flow counts both ways), a transformation line produces it, a conversion at the actor results in it, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. It is a diagnostic: a network that is not balanced is valid, and nothing is refused or written. Call it after a batch of changes, fix what it reports and quote it in the summary. Give a scope or an actor to judge only its held items; the flows of the whole network are still read.
+Inspect the balance of the held items. Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint that names how to close it. Each held item is judged on its own, so each port of an interior, the held item of its owner, is judged separately. A held item has an entry when a flow reaches it (a bidirectional flow counts both ways), a transformation line produces it, a conversion at the actor results in its item, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. It is a diagnostic: a network that is not balanced is valid, and nothing is refused or written. Call it after a batch of changes, fix what it reports and quote it in the summary. Give a scope or an actor to judge only its held items; the flows of the whole network are still read.
 
 Flags: read-only.
 

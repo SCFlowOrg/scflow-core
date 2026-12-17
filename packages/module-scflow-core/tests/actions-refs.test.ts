@@ -20,13 +20,20 @@ async function world() {
   await run("scflow/create_actor_type", { name: "Place", domains: ["physical"] });
   const france = await run("scflow/create_actor", { name: "France", type: "Place" });
   const canada = await run("scflow/create_actor", { name: "Canada", type: "Place" });
-  const lyonFr = await run("scflow/create_actor", { name: "Lyon", type: "Place", parent_actor: "France" });
-  const lyonCa = await run("scflow/create_actor", { name: "Lyon", type: "Place", parent_actor: "Canada" });
-  const paris = await run("scflow/create_actor", { name: "Paris", type: "Place", parent_actor: "France" });
-  const lineLyonFr = await run("scflow/create_actor", { name: "Line 1", type: "Place", parent_actor: lyonFr.id });
-  const lineLyonCa = await run("scflow/create_actor", { name: "Line 1", type: "Place", parent_actor: lyonCa.id });
-  const lineParis = await run("scflow/create_actor", { name: "Line 1", type: "Place", parent_actor: paris.id });
-  const assembly = await run("scflow/create_actor", { name: "Assembly", type: "Place", parent_actor: paris.id });
+  // a plant owns an interior, and the actors inside it are in its level
+  const inside = (owner: string) => run("scflow/create_scope", { name: `Inside ${owner}`, owner_actor: owner });
+  await inside("France");
+  await inside("Canada");
+  const lyonFr = await run("scflow/create_actor", { name: "Lyon", type: "Place", scope: "Inside France" });
+  const lyonCa = await run("scflow/create_actor", { name: "Lyon", type: "Place", scope: "Inside Canada" });
+  const paris = await run("scflow/create_actor", { name: "Paris", type: "Place", scope: "Inside France" });
+  await run("scflow/create_scope", { name: "Inside Lyon FR", owner_actor: lyonFr.id });
+  await run("scflow/create_scope", { name: "Inside Lyon CA", owner_actor: lyonCa.id });
+  await run("scflow/create_scope", { name: "Inside Paris", owner_actor: paris.id });
+  const lineLyonFr = await run("scflow/create_actor", { name: "Line 1", type: "Place", scope: "Inside Lyon FR" });
+  const lineLyonCa = await run("scflow/create_actor", { name: "Line 1", type: "Place", scope: "Inside Lyon CA" });
+  const lineParis = await run("scflow/create_actor", { name: "Line 1", type: "Place", scope: "Inside Paris" });
+  const assembly = await run("scflow/create_actor", { name: "Assembly", type: "Place", scope: "Inside Paris" });
   return { ...ctx, france, canada, lyonFr, lyonCa, paris, lineLyonFr, lineLyonCa, lineParis, assembly };
 }
 
@@ -74,17 +81,18 @@ describe("references by name", () => {
   it("lets two plants each have a line of the same name, and refuses a second one in one plant", async () => {
     const { run, query, lyonFr } = await world();
 
-    await expect(run("scflow/create_actor", { name: "Line 1", type: "Place", parent_actor: lyonFr.id })).rejects.toThrow(/name_scope/);
+    await expect(run("scflow/create_actor", { name: "Line 1", type: "Place", scope: "Inside Lyon FR" })).rejects.toThrow(/name_scope/);
     expect((await query("actor")).filter((actor) => actor.name === "Line 1")).toHaveLength(3);
   });
 
   it("returns the reference of an actor, qualified when its name is shared", async () => {
     const { run, lyonFr, lyonCa, lineParis } = await world();
 
-    expect((await run("scflow/create_actor", { name: "Line 2", type: "Place", parent_actor: lyonFr.id })).reference).toBe("Line 2");
+    expect((await run("scflow/create_actor", { name: "Line 2", type: "Place", scope: "Inside Lyon FR" })).reference).toBe("Line 2");
     expect(lyonCa.reference).toBe("Canada / Lyon");
     expect(lineParis.reference).toBe("Paris / Line 1");
-    const shared = await run("scflow/create_actor", { name: "Line 1", type: "Place", parent_actor: "France / Paris / Assembly" });
+    await run("scflow/create_scope", { name: "Inside Assembly", owner_actor: "France / Paris / Assembly" });
+    const shared = await run("scflow/create_actor", { name: "Line 1", type: "Place", scope: "Inside Assembly" });
     expect(shared.reference).toBe("Assembly / Line 1");
   });
 

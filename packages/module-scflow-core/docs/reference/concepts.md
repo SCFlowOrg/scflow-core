@@ -18,7 +18,6 @@ Extends `annotable`.
 - `name`: localized_string
 - `description`: localized_markdown
 - `domains`: physical | information | financial | service (many)
-- `default_scope`: → scope
 
 ### item_type
 
@@ -50,21 +49,19 @@ Extends `annotable`.
 - `name`: string
 - `description`: localized_markdown
 - `type`: → actor_type (required, inverse `actors`)
-- `scope`: → scope (inverse `actors`)
+- `scope`: → scope (required, inverse `actors`)
 - `location`: → location (inverse `actors`)
-- `parent_actor`: → actor (inverse `child_actors`)
 
 ### flow
 
-A connection moving one optional item from a source actor to a destination actor.
+A connection moving an item from one held item to another.
 
 Extends `annotable`.
 
 - `description`: localized_markdown
-- `source`: → actor (required, inverse `outgoing_flows`)
-- `destination`: → actor (required, inverse `incoming_flows`)
+- `from_held_item`: → item_at_actor (required, inverse `outgoing_flows`)
+- `to_held_item`: → item_at_actor (required, inverse `incoming_flows`)
 - `type`: → flow_type (inverse `flows`)
-- `item`: → item (inverse `carried_on`)
 - `bidirectional`: boolean
 - `route`: → route (inverse `flows`)
 
@@ -86,6 +83,7 @@ Extends `annotable`.
 
 - `actor`: → actor (owner, inverse `held_items`)
 - `item`: → item (required, inverse `held_at`)
+- `name`: string
 
 ### transformation_type
 
@@ -182,14 +180,23 @@ Extends `annotable`.
 
 ### scope
 
-A flat grouping of actors, a swim lane of the graph.
+A node of the tree that structures the network, a lane of another scope or the interior of an actor.
 
 Extends `annotable`.
 
 - `name`: localized_string
 - `description`: localized_markdown
-- `group`: string
-- `group_index`: integer
+- `parent_scope`: → scope (inverse `lanes`)
+- `owner_actor`: → actor (inverse `interior`)
+- `level`: → scope
+
+### global_scope
+
+The root of the tree of scopes, the one scope with no container.
+
+Extends `scope`.
+
+- `name`: localized_string
 
 ### location
 

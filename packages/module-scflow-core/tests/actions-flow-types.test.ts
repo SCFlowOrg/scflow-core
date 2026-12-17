@@ -5,6 +5,12 @@ import { setupActions } from "./actions-helpers.js";
 
 const refusedBy = (rule: string) => ({ code: "rule_violation", details: { rule } });
 
+/** Refused among others by `rule`: a rule that another rule implies is never the only one to refuse. */
+const refusedAlsoBy = (rule: string) => ({
+  code: "rule_violation",
+  details: { violations: expect.arrayContaining([expect.objectContaining({ rule })]) },
+});
+
 /** Two physical sites and an ERP that is information only, a drug and an order, and flow and route types of two domains. */
 async function world() {
   const ctx = await setupActions();
@@ -68,10 +74,10 @@ describe("flow types", () => {
 
   it("gives a flow an optional type, changed or removed by update_flow, whatever its bidirectional flag", async () => {
     const { run, query, drug } = await world();
-    const untyped = await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy" });
+    const untyped = await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", item: "Pill" });
     expect(untyped).not.toHaveProperty("type");
 
-    const typed = await run("scflow/create_flow", { source: "Pharmacy", destination: "Plant", type: "Return", bidirectional: true });
+    const typed = await run("scflow/create_flow", { source: "Pharmacy", destination: "Plant", item: "Pill", type: "Return", bidirectional: true });
     expect(typed).toMatchObject({ bidirectional: true, type: expect.any(String) });
     expect((await query("flow_type", { id: typed.type }))[0].flows).toEqual([typed.id]);
 
@@ -94,75 +100,67 @@ describe("the rules of a flow type", () => {
     await expect(run("scflow/update_flow_type", { id: "Drug", domain: "information" })).rejects.toMatchObject({ code: "rule_violation" });
   });
 
-  it("checks the item set later against the domain of the type", async () => {
-    const { run } = await world();
-    const flow = await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", type: "Drug" });
-    await expect(run("scflow/set_flow_item", { id: flow.id, item: "Order" })).rejects.toMatchObject(refusedBy("flow_item_type_domain"));
-    await expect(run("scflow/set_flow_item", { id: flow.id, item: "Pill" })).resolves.toMatchObject({ type: flow.type });
-  });
-
-  it("gives a flow without an item the domain of its type, which both ends must have", async () => {
+  it("holds the item at both ends, so that its domain is among the domains of both actors", async () => {
     const { run, query } = await world();
-    await expect(run("scflow/create_flow", { source: "Plant", destination: "System", type: "Drug" })).rejects.toMatchObject(
-      refusedBy("flow_type_end_domain"),
+    await expect(run("scflow/create_flow", { source: "Plant", destination: "System", item: "Pill" })).rejects.toMatchObject(
+      refusedBy("held_item_domain"),
     );
-    await expect(run("scflow/create_flow", { source: "System", destination: "Plant", type: "Drug" })).rejects.toMatchObject(
-      refusedBy("flow_type_end_domain"),
+    await expect(run("scflow/create_flow", { source: "System", destination: "Plant", item: "Pill" })).rejects.toMatchObject(
+      refusedBy("held_item_domain"),
     );
     expect(await query("flow")).toHaveLength(0);
+    expect(await query("item_at_actor")).toHaveLength(0);
 
-    await run("scflow/create_flow", { source: "Plant", destination: "System", type: "Ordering" });
+    await run("scflow/create_flow", { source: "Plant", destination: "System", item: "Order", type: "Ordering" });
     await expect(run("scflow/update_actor", { id: "System", type: "Site" })).resolves.toBeDefined();
   });
 
-  it("says in words what a refused rule requires, naming the source, the destination and the flow type", async () => {
+  it("says in words what a refused rule requires, naming the held item", async () => {
     const { run } = await world();
-    const refusal = await run("scflow/create_flow", { source: "Plant", destination: "System", type: "Drug" }).catch((error: Error) => error);
+    const refusal = await run("scflow/create_flow", { source: "Plant", destination: "System", item: "Pill" }).catch((error: Error) => error);
     expect(refusal).toBeInstanceOf(Error);
-    expect((refusal as Error).message).toContain(
-      'the "scflow.flow" with source "Plant", destination "System", type "Drug" breaks the rule "flow_type_end_domain": ' +
-        "the domain of the flow type must be among the domains of the types of both actors",
-    );
+    expect((refusal as Error).message).toContain('breaks the rule "held_item_domain"');
   });
 
-  it("refuses a change of actor type that drops the domain of a flow without an item, at either end", async () => {
+  it("refuses a change of actor type that drops the domain of the item that a flow carries, at either end", async () => {
     const { run, query } = await world();
-    await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", type: "Drug" });
+    await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", type: "Drug", item: "Pill" });
     const before = await query("actor");
 
     for (const id of ["Plant", "Pharmacy"]) {
-      await expect(run("scflow/update_actor", { id, type: "ERP" })).rejects.toMatchObject(refusedBy("flow_type_end_domain"));
+      await expect(run("scflow/update_actor", { id, type: "ERP" })).rejects.toMatchObject(refusedBy("held_item_domain"));
     }
     expect(await query("actor")).toEqual(before);
   });
 
-  it("refuses to give a flow a type whose domain one of its ends does not have", async () => {
+  it("refuses to give a flow a type whose domain is not the one of its item", async () => {
     const { run, query } = await world();
-    const typed = await run("scflow/create_flow", { source: "Plant", destination: "System", type: "Ordering" });
-    const untyped = await run("scflow/create_flow", { source: "System", destination: "Plant" });
+    const typed = await run("scflow/create_flow", { source: "Plant", destination: "System", item: "Order", type: "Ordering" });
+    const untyped = await run("scflow/create_flow", { source: "System", destination: "Plant", item: "Order" });
 
     for (const id of [typed.id, untyped.id]) {
-      await expect(run("scflow/update_flow", { id, type: "Drug" })).rejects.toMatchObject(refusedBy("flow_type_end_domain"));
+      await expect(run("scflow/update_flow", { id, type: "Drug" })).rejects.toMatchObject(refusedBy("flow_item_type_domain"));
     }
     const types = Object.fromEntries((await query("flow")).map((flow) => [flow.id, flow.type ?? null]));
     expect(types).toEqual({ [typed.id]: typed.type, [untyped.id]: null });
   });
 
-  it("gives a flow without an item the domain of its type on a route", async () => {
+  it("gives a flow on a route the domain of its type", async () => {
     const { run } = await world();
     await route(run, "Truck", "Road");
     await route(run, "Wire", "EDI");
-    await expect(run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", type: "Drug", route: "Wire" })).rejects.toMatchObject(
-      refusedBy("route_flow_type_domain"),
+    const item = "Pill";
+    await expect(run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", item, type: "Drug", route: "Wire" })).rejects.toMatchObject(
+      refusedAlsoBy("route_flow_type_domain"),
     );
-    const flow = await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", type: "Drug" });
-    await expect(run("scflow/set_flow_route", { id: flow.id, route: "Wire" })).rejects.toMatchObject(refusedBy("route_flow_type_domain"));
+    const flow = await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", item, type: "Drug" });
+    await expect(run("scflow/set_flow_route", { id: flow.id, route: "Wire" })).rejects.toMatchObject(refusedAlsoBy("route_flow_type_domain"));
     await expect(run("scflow/create_route_from_flows", { flows: [flow.id], route_type: "EDI", name: "Fax" })).rejects.toMatchObject(
-      refusedBy("route_flow_type_domain"),
+      refusedAlsoBy("route_flow_type_domain"),
     );
     await run("scflow/set_flow_route", { id: flow.id, route: "Truck" });
-    await expect(run("scflow/update_route", { id: "Truck", route_type: "EDI" })).rejects.toMatchObject(refusedBy("route_flow_type_domain"));
-    await expect(run("scflow/update_flow", { id: flow.id, type: "Ordering" })).rejects.toMatchObject(refusedBy("route_flow_type_domain"));
+    await expect(run("scflow/update_route", { id: "Truck", route_type: "EDI" })).rejects.toMatchObject(refusedAlsoBy("route_flow_type_domain"));
+    await expect(run("scflow/update_flow", { id: flow.id, type: "Ordering" })).rejects.toMatchObject(refusedAlsoBy("route_flow_type_domain"));
   });
 });
 
@@ -171,7 +169,7 @@ describe("scflow/delete_flow_type", () => {
     const { run, query } = await world();
     await route(run, "Truck", "Road");
     const carrying = await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", type: "Drug", item: "Pill", route: "Truck" });
-    const empty = await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", type: "Drug" });
+    const empty = await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", type: "Drug", item: "Pill", source_name: "bulk" });
     const other = await run("scflow/create_flow", { source: "Pharmacy", destination: "Plant", type: "Return", item: "Pill" });
     await run("scflow/add_note", { annotated: carrying.id, content: "Daily" });
 
@@ -180,7 +178,7 @@ describe("scflow/delete_flow_type", () => {
     expect(await query("flow_type", { "name.en": "Drug" })).toHaveLength(0);
     const flows = Object.fromEntries((await query("flow")).map((flow) => [flow.id, flow]));
     expect(Object.keys(flows).sort()).toEqual([carrying.id, empty.id, other.id].sort());
-    expect(flows[carrying.id]).toMatchObject({ item: carrying.item, route: carrying.route });
+    expect(flows[carrying.id]).toMatchObject({ from_held_item: carrying.from_held_item, route: carrying.route });
     expect(flows[carrying.id].type ?? null).toBeNull();
     expect(flows[empty.id].type ?? null).toBeNull();
     expect(flows[other.id].type).toBe(other.type);
@@ -189,7 +187,7 @@ describe("scflow/delete_flow_type", () => {
 
   it("accepts cascade, which deletes no flow, as every delete action takes it", async () => {
     const { run, query } = await world();
-    const flow = await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", type: "Drug" });
+    const flow = await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", item: "Pill", type: "Drug" });
 
     await run("scflow/delete_flow_type", { id: "Drug", cascade: true });
 
