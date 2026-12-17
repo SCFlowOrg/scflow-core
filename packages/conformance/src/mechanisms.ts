@@ -4,7 +4,7 @@ import { initDataset, runCommand as runRawCommand } from "@scfloworg/core/testin
 import { uid, withIdsInCommand } from "./ids.js";
 
 /** The schemas of the cases keyed by an id that a case gives from the name, and the relations whose values are those names. */
-const KEYED = new Set(["paths.scope", "paths.actor", "paths.member", "paths.box", "paths.unit", "paths.track", "paths.chain"]);
+const KEYED = new Set(["paths.scope", "paths.root_scope", "paths.actor", "paths.member", "paths.box", "paths.unit", "paths.track", "paths.chain"]);
 const RELATIONS = new Set(["parent_scope", "level", "holder", "scope", "box", "owner_unit", "source", "destination", "track", "up"]);
 const runCommand = (locator: string, command: Parameters<typeof runRawCommand>[1]) => runRawCommand(locator, withIdsInCommand(command, KEYED, RELATIONS) as Parameters<typeof runRawCommand>[1]);
 
@@ -418,6 +418,49 @@ ${unique}
       expect(await refused(thing(`      - name: outside\n        properties: [size, actor]\n        empty_counts: [track]`), "links")).toBe("constraint_violation");
       expect(await refused(thing(`      - name: unknown\n        properties: [size, actor]\n        empty_counts: [missing]`), "links")).toBe("constraint_violation");
       expect(await refused(thing(`      - name: fine\n        properties: [size, actor]\n        empty_counts: [actor]`), "links")).toBe("ok");
+    });
+  });
+
+  describe(`paths through a relation to an extending schema conformance — ${formatPrefix}`, () => {
+    /** `root_scope` extends `scope`: its instances are stored under their own schema, and a relation typed `scope` points at them. */
+    const rootScope = `  - name: root_scope
+    extends: scope
+`;
+    async function rooted(): Promise<string> {
+      const locator = newLocator();
+      await initDataset(locator, "extending", { modules: [readModuleManifest(pathsModule(["names", "acyclic"], rootScope))] });
+      await create(locator, "paths.actor", [{ name: "h1" }, { name: "h2" }, { name: "a4" }]);
+      await create(locator, "paths.root_scope", [{ name: "top", holder: "h1" }]);
+      await create(locator, "paths.scope", [{ name: "plant", holder: "h2" }, { name: "branch", parent_scope: "top" }]);
+      await create(locator, "paths.actor", [{ name: "a1", scope: "top" }, { name: "a2", scope: "branch" }]);
+      return locator;
+    }
+
+    it("reads a property of the instance in a filter", async () => {
+      const locator = await rooted();
+      expect((await query(locator, "paths.actor", { "scope.name": "top" })).map((r) => r.name)).toEqual(["a1"]);
+    });
+
+    it("follows a derived relation through an instance of the extending schema", async () => {
+      const locator = await rooted();
+      expect(await levelOf(locator, "branch")).toBe(uid("top"));
+      expect((await query(locator, "paths.actor", { "scope.level": uid("top") })).map((r) => r.name).sort()).toEqual(["a1", "a2"]);
+    });
+
+    it("reads a name_scope path through it, so the same name lives under two holders", async () => {
+      const locator = await rooted();
+      // `top` is held by h1 and `plant` by h2: two levels, two scopes of names
+      await create(locator, "paths.member", [{ name: "x", scope: "branch" }, { name: "x", id: uid("x2"), scope: "plant" }]);
+      expect(await codeOf(create(locator, "paths.member", [{ name: "x", id: uid("x3"), scope: "top" }]))).toBe("rule_violation");
+    });
+
+    it("follows an acyclic hop through it", async () => {
+      const locator = await rooted();
+      await create(locator, "paths.scope", [{ name: "s1", holder: "a4" }]);
+      await update(locator, "paths.actor", { name: "h1" }, { scope: "s1" });
+      // s1 is held by a4, which would be in top, held by h1, which is in s1
+      const error = await update(locator, "paths.actor", { name: "a4" }, { scope: "top" }).catch((e) => e);
+      expect(error).toMatchObject({ code: "rule_violation", details: { rule: "scope_containment" } });
     });
   });
 }

@@ -585,6 +585,8 @@ A shared instance is an instance of a schema having the `shared` or the `shared_
 Relations are the only properties allowed to be `null`, the null value means there is no entity on the other side of the relation.
 `null` is also the default value of a relation when it is not given at instance creation.
 
+A relation typed with a schema can point at an instance of a schema that extends it, and every path that crosses the relation reads that instance: a filter, the path of a [rule](#rules) or of a [`name_scope`](#names-and-references) entry, a hop of an `acyclic` group and the chain of a [derived relation](#derived-relation) reach it like an instance of the declared schema.
+
 A directly declared relation is always single-valued: `is_array` cannot be set on a relation property — see [Property Constraints](#property-constraints). A relation reaching several instances only exists as a **virtual** relation, generated on the target schema from `inverse_is_array` (see below). In consequence a many-to-many relationship cannot be declared directly: it must be reified as its own schema, holding a direct relation to each side.
 
 The following constraints are applicable on relations.
