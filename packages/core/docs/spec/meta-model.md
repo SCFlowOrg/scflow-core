@@ -767,7 +767,25 @@ unique:
 ```
 
 - A group holds direct properties of the schema: scalars or single-valued relations. Paths, arrays and maps are refused.
-- A group with a null relation does not count, so a schema can have instances outside a group.
+- A group with a null relation does not count, so a schema can have instances outside a group, unless `empty_counts` says otherwise.
+- `empty_counts` lists relations of the group whose null counts as a value: instances that share every value of the group, those relations being null on both, break the rule. The other relations of the group keep the previous behaviour, so one group can mix both. Without `empty_counts`, nothing changes.
+
+```yaml
+name: flow
+unique:
+  - name: flow_unique
+    properties: [source, destination, route]
+    empty_counts: [route]
+    message: two flows between the same two held items must use different routes
+```
+
+| Flow | `source` | `destination` | `route` | Result |
+| --- | --- | --- | --- | --- |
+| A | X | Y | null | accepted |
+| B | X | Y | null | refused: same group values as A |
+| C | X | Y | R1 | accepted |
+
+- Relations are the only properties that can be null, so a name in `empty_counts` that is not a single-valued relation of the group is refused.
 - With `extends`, a constraint on a base schema covers its descendants together.
 - `unique` only refuses. MCL has no upsert: an action that returns an existing instance queries first.
 
@@ -794,7 +812,7 @@ A breach refuses the whole transaction with `rule_violation`, which gives the na
 
 **Ownership of rules.** A module sets rules only on its own schemas and facets, because a rule on a schema of another module would block the actions of that module. An `exists` names a schema of the same module, of a dependency or of `mcl:core`.
 
-**Persistent formats.** A persistent format states which rules it implements natively, and the engine does the rest. The `conformance` package checks that both give the same result.
+**Persistent formats.** A persistent format states which rules it implements natively, and the engine does the rest. A format that implements `unique` natively treats a null as a value for the relations of `empty_counts`. The `conformance` package checks that both give the same result.
 
 ## Ownership
 
