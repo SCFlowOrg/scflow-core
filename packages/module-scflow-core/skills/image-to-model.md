@@ -29,14 +29,19 @@ colors do not imply a domain unless a legend or the user establishes it.
 Map the diagram to the simplest supported model:
 
 - Actors represent places or participants. Each actor needs an actor type.
-- Scopes represent meaningful lanes or organizational groupings. Enclosing actor
-  boxes may instead denote parent/child actors; ask when this distinction matters.
+- Scopes form a tree: the global scope, which exists already, holds lanes, the
+  meaningful groupings or processes, which may hold lanes in turn. Enclosing actor
+  boxes may instead denote the **interior** of an actor, a scope of its own that the
+  actor owns, such as the lines inside a plant; ask when this distinction matters.
+  An actor is always in exactly one scope, the global scope when nothing says otherwise.
 - Items represent what is held or moved. Each item needs an item type with one
   domain. A held item is an `item_at_actor`, not a new item definition for each box.
-  Multiple boxes can represent the same held item. Separate buffer sites should
-  be child actors, not duplicate held-item entities.
-- A flow connects actors and carries zero or one item. It has no domain field:
-  its domain is that of its item or of its flow type.
+  Multiple boxes can represent the same held item. Separate buffer sites are
+  actors in the interior of the site, not duplicate held-item entities. When one
+  actor holds an item in several places, such as available stock and quarantine,
+  or the ports of a plant, name each held item (`name`); an unnamed one is the default.
+- A flow links two held items of one item, and so carries exactly one item. It
+  has no domain field: its domain is that of its item or of its flow type.
 - A flow type (`flow_type`) says what a flow means, such as a delivery, a return
   or a disposal, with one domain and a direction: `forward` (default),
   `same-level` for flows between peers (overflow warehouse, subcontractor) or
@@ -58,8 +63,11 @@ Map the diagram to the simplest supported model:
   never one per flow by default. A flow travels on at most one route, and its
   source and destination must be stops of it, in that order unless the route is
   bidirectional.
-- A parent/child flow, in either direction, must carry an item. The item's domain
-  must be supported by both actor types. Do not propose a bare parent/child flow.
+- A flow stays in its level: it links two actors of the same scope level, or an
+  actor and an actor of its interior, in either direction, through the held item that
+  is the port of the plant. A flow between two interiors, or between an actor and an
+  actor two interiors down, is refused: route it through the port of each plant.
+  The item's domain must be supported by both actor types.
 - A simple item A-to-B change within one actor is a conversion. Its two items
   must have the same domain. Use transformations and transformation lines for
   explicitly shown processes with multiple inputs or outputs; do not infer
@@ -105,10 +113,11 @@ schemas rather than guessing fields.
 
 Typical business actions include:
 
-- `scflow/create_scope`, `scflow/create_actor_type`, `scflow/create_actor`;
+- `scflow/create_scope` (a lane, or the interior of an actor with `owner_actor`),
+  `scflow/create_actor_type`, `scflow/create_actor` with its `scope`;
 - `scflow/create_item_type`, `scflow/create_item`, `scflow/hold_item`;
-- `scflow/create_flow_type`, then `scflow/create_flow` with its optional `type`
-  and `item` parameters;
+- `scflow/create_flow_type`, then `scflow/create_flow` with its `item`, its optional
+  `type`, and `source_name` and `destination_name` for a named held item;
 - `scflow/create_conversion`;
 - `scflow/add_source` and `scflow/add_demand`, which hold the item at the actor
   when it is not held yet;
@@ -132,9 +141,8 @@ Do not bypass approval, run MCL, generate executable scripts, or fall back to
 direct writes. If an action is missing, report the unsupported operation rather
 than inventing a tool.
 
-For an existing flow without an item, `scflow/set_flow_item` can attach its first
-item. An assigned flow item cannot be replaced or removed by that action; do not
-silently delete and recreate existing flows to reinterpret an ambiguous image.
+The two held items of a flow, so its item, never change: do not silently delete and
+recreate existing flows to reinterpret an ambiguous image.
 
 ## 4. Leave presentation to the host
 

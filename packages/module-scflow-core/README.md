@@ -32,21 +32,20 @@ its skill, and that the skill is offered by `use_skill` only with those actions.
 ## Exports
 
 - `SCHEMAS`: the scalar types and schemas, compiled from `module.yaml`.
-- `createActor(mcl, locator, { name, type, scope?, location?, description?, parent_actor?, tags? })`: creates an
-  actor and returns it. The actor takes `scope` when given, otherwise the `default_scope`
-  of its type, and no scope when the type has none; the default is applied at creation
-  only. It is at `location` when given and at none otherwise. It throws when the type, the
-  given scope or the given location does not exist.
+- `createActor(mcl, locator, { name, type, scope?, location?, description?, tags? })`: creates an
+  actor and returns it. An actor is always in a scope: it takes `scope` when given, and the
+  global scope otherwise. It is at `location` when given and at none otherwise. It throws when
+  the type, the given scope or the given location does not exist.
 - `getCommonFlowDomains(mcl, locator, { source, destination })`: read-only; returns the flow
   domains common to the two actors. An interface uses it to accept or refuse a drag and
   drop: an empty list refuses it. It throws when an actor does not exist.
-- `createFlow(mcl, locator, { source, destination, type?, item?, bidirectional?, route?, description?, tags? })`:
-  creates one flow from `source` to `destination` and returns it. It does
-  not check the domains itself: the rules of the network do. With an `item`, the call creates the `item_at_actor`
-  that the source and the destination lack. It throws when an actor or the item does not exist, or
-  when a rule of the network is broken.
-- `setFlowItem(mcl, locator, { flow, item })`: sets the item of a flow, with the same holdings as
-  `createFlow`. The item of a flow is `set_once`: another item is refused, and the same item changes nothing.
+- `createFlow(mcl, locator, { source, destination, item, source_name?, destination_name?, type?, bidirectional?, route?, description?, tags? })`:
+  creates one flow from the held item of `item` at `source` (named `source_name`, empty by default) to the
+  held item of `item` at `destination`, and returns it. The call creates the `item_at_actor` that an end lacks. A flow stores its two held items, `from_held_item` and `to_held_item`;
+  its source, destination and item are derived, never stored. It does not check the domains itself: the rules of the
+  network do. It throws when an actor or the item does not exist, when the two held items are the same one, or
+  when a rule of the network is broken. `createFlowBetween(mcl, locator, { from_held_item, to_held_item, ... })`
+  does the same for two held items that exist, as a sheet names them.
 - `leadTimeOnRoute(stops, from, to, bidirectional)`: pure; the path of a route from a stop of the
   actor `from` to a stop of the actor `to`, with the sum of the lead times of its legs, or
   `undefined` when the route has none (`docs/spec/implementation.md`, Lead Time Of A Flow).
@@ -57,7 +56,7 @@ its skill, and that the skill is offered by `use_skill` only with those actions.
   `run(params, context)`, for UIs, AI assistants and macros. An environment runs them through
   the module. The package exports
   `create_actor`, `update_actor`, `delete_actor`, `create_actor_type`, `create_scope`,
-  `create_flow_type`, `create_flow`, `update_flow`, `set_flow_item`, `delete_flow`, `create_route_type`, `create_route`, `update_route`,
+  `create_flow_type`, `create_flow`, `update_flow`, `delete_flow`, `create_route_type`, `create_route`, `update_route`,
   `add_route_stop`, `update_route_stop`, `remove_route_stop`, `set_flow_route`, `create_route_from_flows`, `create_item_type`, `create_item`, `update_item`, `hold_item`,
   `release_held_item`, `create_transformation_type`,
   `create_transformation`, `connect_transformation_line`, `define_process`, `create_conversion`, `update_conversion`, `add_source`, `add_demand`, `add_tags`, `remove_tags`, `add_note`, `update_note`, `remove_note`,
@@ -75,9 +74,8 @@ can give flows a shared look and tell reverse logistics apart. It has one flow d
 warehouse or a subcontractor, or `reverse`, against the main stream: reverse logistics such as returns, recalls, disposal and
 empty packaging, and a request, an order or a forecast going upstream to ask for a delivery, while
 the delivery itself stays `forward`. The direction is independent of the `bidirectional` flag of a flow.
-The `type` of a flow is optional. A carried item belongs to the domain of the type
-(`flow_item_type_domain`), and a flow without an item takes its domain from its type: that domain
-is among the domains of both ends (`flow_type_end_domain`) and is that of the route type of its
+The `type` of a flow is optional. The item of a flow belongs to the domain of the type
+(`flow_item_type_domain`), and the domain of the type is that of the route type of its
 route (`route_flow_type_domain`). `scflow/delete_flow_type` keeps the flows of the type and clears their
 type; its `cascade`, which every delete action takes, changes nothing. A flow type is updated with
 the generated action `scflow/update_flow_type`.

@@ -42,7 +42,7 @@ describe("the reference topics of scflow:core", () => {
       ["actor", "actor_type", "flow_type", "item", "item_type", "location", "route", "route_type", "scope", "transformation", "transformation_type"],
     );
     for (const name of referred) expect(names?.body).toContain(`| \`${name}\` |`);
-    expect(names?.body).toContain("| `actor` | plain text | the first of `parent_actor`, `scope` that is set | `<parent_actor> / <actor>` |");
+    expect(names?.body).toContain("| `actor` | plain text | the first of `scope.level.owner_actor` that is set | `<scope.level.owner_actor> / <actor>` |");
     expect(names?.body).toContain("| `transformation` | plain text | the first of `actor` that is set | `<actor> / <transformation>` |");
     for (const unnamed of ["flow", "conversion", "item_at_actor", "route_stop"]) expect(names?.body).not.toContain(`| \`${unnamed}\` |`);
   });
