@@ -10,6 +10,7 @@ it never writes. The normative text is
 | An instance that must exist | `checks` entry with `exists` | at the end of the transaction |
 | No two instances share values | `unique` group | at the end of the transaction |
 | No cycle in a relation | `acyclic` on the relation | at the end of the transaction |
+| No cycle through several relations | `acyclic` groups on the schema | at the end of the transaction |
 | A value set once | `set_once` on the property | by the command |
 | Consent to a delete | `on_delete: confirm` on the relation | by the `delete` (see [authoring.md](authoring.md), Deleting the target) |
 
@@ -60,6 +61,22 @@ unique:
 - `acyclic` goes on a single-valued relation to its own schema or an ancestor:
   following it from an instance never leads back to that instance. The rule of a
   breach is named after the property.
+- `acyclic` can also be a list of named groups on the schema, for a cycle that
+  alternates between schemas. Each group has a `follow`, a list of paths of
+  single-valued relations (derived ones included) that start at an instance of
+  the schema and reach an instance of the schema or of an ancestor: a hop
+  follows one of them, and no sequence of hops leads back to the instance it
+  started from. A path that meets a null relation stops that hop. The rule of a
+  breach is named after the group. The `acyclic` of one relation is the group
+  `follow: [relation]`.
+
+  ```yaml
+  name: scope
+  acyclic:
+    - name: scope_containment
+      follow: [parent_scope, holder.scope]
+      message: a scope cannot contain itself, directly or through an actor
+  ```
 - `set_once` lets a value go from no value (a null relation, or `""`, `0`,
   `false`) to a value once. Setting the same value again is accepted; any other
   change or clearing it fails with `constraint_violation` at once.
