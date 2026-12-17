@@ -64,6 +64,19 @@ unique:
   `false`) to a value once. Setting the same value again is accepted; any other
   change or clearing it fails with `constraint_violation` at once.
 
+## Derived relation
+
+`chain_root: relation` on a relation makes it the root of the chain of an
+`acyclic` relation of the same schema: `level` with `chain_root: parent_scope`
+is the scope at the top of the parents of a scope, the scope itself when it has
+none. It is computed when read, never stored, and a path of a filter or a rule
+crosses it like any relation. Giving it a value on `create` or `update` fails
+with `constraint_violation`, as does a declaration that follows a relation that
+is not `acyclic`, or that carries `mandatory`, `default_value`, `constant`,
+`set_once`, `owns`, `owner`, `on_delete` or an inverse. The engine reads it in
+`derivedRelation.ts`; the specification is Derived relation in
+`spec/meta-model.md`.
+
 A schema extending another keeps the `checks` and `unique` groups of its parent
 and adds its own.
 

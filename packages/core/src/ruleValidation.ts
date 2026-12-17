@@ -5,7 +5,8 @@ import { checksOf, uniqueGroupsOf } from "./ruleDeclarations.js";
 import { findProperty, hasNameScope, nameScopeOf } from "./schema.js";
 import { resolveType } from "./schemaProcessing.js";
 import type { TypeResolutionContext } from "./schemaProcessing.js";
-import type { NormalizedSchema, TransientValue } from "./types.js";
+import { isDerivedRelation } from "./derivedRelation.js";
+import type { NormalizedProperty, NormalizedSchema, TransientValue } from "./types.js";
 
 /**
  * The declarations of the rules checked against the whole model (see
@@ -21,6 +22,25 @@ export const EACH = /^\$\{\s*each\s*\}$/;
 /** Whether a schema declares a rule: `checks`, `unique` or an `acyclic` relation. */
 export function hasRules(schema: NormalizedSchema): boolean {
   return checksOf(schema.constraints).length > 0 || uniqueGroupsOf(schema.constraints).length > 0 || schema.properties.some((p) => p.constraints.acyclic === true);
+}
+
+/** What a derived relation (`chain_root`) must be: see Derived relation in `meta-model.md`. */
+const DERIVED_FORBIDS = ["mandatory", "constant", "set_once", "owns", "owner", "on_delete", "inverse_name", "inverse_is_array", "inverse_is_mandatory", "is_array"];
+
+function checkDerivedRelation(schema: NormalizedSchema, prop: NormalizedProperty, ctx: TypeResolutionContext, fail: (message: string) => never): void {
+  const name = prop.name;
+  const followedName = prop.constraints.chain_root as string;
+  if (resolveType(prop.type, ctx).kind !== "relation") fail(`"${name}" is chain_root, which only a single-valued relation can be`);
+  const followed = findProperty(schema, followedName);
+  if (!followed || followed.constraints.__generated === true) fail(`"${name}" is the chain_root of "${followedName}", which is not a direct property of the schema`);
+  if (!followed || followed.constraints.acyclic !== true || followed.constraints.is_array === true) {
+    fail(`"${name}" is the chain_root of "${followedName}", which is not an acyclic single-valued relation: without it a chain has no end`);
+  }
+  if (followed.type !== prop.type) fail(`"${name}" is the chain_root of "${followedName}", so it targets "${followed.type}", not "${prop.type}"`);
+  for (const forbidden of DERIVED_FORBIDS) {
+    if (prop.constraints[forbidden] !== undefined && prop.constraints[forbidden] !== false) fail(`"${name}" is derived, which excludes "${forbidden}"`);
+  }
+  if (prop.default_value !== null && prop.default_value !== undefined) fail(`"${name}" is derived, which excludes a default_value`);
 }
 
 /** The path a `${this...}` value names, or `undefined` for anything else. */
@@ -41,7 +61,7 @@ export function thisPath(value: TransientValue): string[] | undefined {
  */
 export function validateRules(schemas: ReadonlyMap<string, NormalizedSchema>, ctx: TypeResolutionContext): void {
   for (const schema of schemas.values()) {
-    if ((!hasRules(schema) && !hasNameScope(schema)) || isFacet(schema)) continue;
+    if ((!hasRules(schema) && !hasNameScope(schema) && !schema.properties.some(isDerivedRelation)) || isFacet(schema)) continue;
     const fail = (message: string): never => {
       throw modelError("constraint_violation", `schema "${schema.name}": ${message}`);
     };
@@ -85,6 +105,7 @@ export function validateRules(schemas: ReadonlyMap<string, NormalizedSchema>, ct
       }
     }
     for (const prop of schema.properties) {
+      if (isDerivedRelation(prop)) checkDerivedRelation(schema, prop, ctx, fail);
       if (prop.constraints.acyclic !== true) continue;
       const resolved = resolveType(prop.type, ctx);
       if (resolved.kind !== "relation") fail(`"${prop.name}" is acyclic, which only a relation can be`);

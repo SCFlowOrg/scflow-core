@@ -17,7 +17,8 @@ type Row = Record<string, unknown>;
  * through several relations (`scope_containment`) and a `unique` group that
  * counts an empty relation (`link`, against `plain_link`).
  */
-const pathsModule = (extraSchemas = "") => `
+type Feature = "names" | "acyclic" | "links";
+const pathsModule = (features: Feature[] = [], extraSchemas = "") => `
 name: acme:paths
 namespace: paths
 version: 1.0.0
@@ -27,10 +28,10 @@ schemas:
   - name: scope
     name_scope: []
     is_root:
-    acyclic:
+${features.includes("acyclic") ? `    acyclic:
       - name: scope_containment
         message: a scope cannot contain itself, directly or through an actor
-        follow: [parent_scope, holder.scope]
+        follow: [parent_scope, holder.scope]` : ""}
     properties:
       - name: name
         type: string
@@ -50,7 +51,10 @@ schemas:
         type: string
       - name: scope
         type: scope
-  - name: member
+${features.includes("names") ? namesSchemas : ""}${features.includes("links") ? linksSchemas : ""}${extraSchemas}
+`;
+
+const namesSchemas = `  - name: member
     name_scope: [scope.level.holder]
     is_root:
     properties:
@@ -74,7 +78,9 @@ schemas:
         type: string
       - name: box
         type: box
-  - name: track
+`;
+
+const linksSchemas = `  - name: track
     name_scope: []
     is_root:
     properties:
@@ -110,7 +116,6 @@ schemas:
         mandatory:
       - name: track
         type: track
-${extraSchemas}
 `;
 
 /**
@@ -119,11 +124,9 @@ ${extraSchemas}
  * that counts an empty relation.
  */
 export function mechanismCases(formatPrefix: string, newLocator: () => string): void {
-  const paths = readModuleManifest(pathsModule());
-
-  async function datasetWith(): Promise<string> {
+  async function datasetWith(...features: Feature[]): Promise<string> {
     const locator = newLocator();
-    await initDataset(locator, "mechanisms", { modules: [paths] });
+    await initDataset(locator, "mechanisms", { modules: [readModuleManifest(pathsModule(features))] });
     return locator;
   }
 
@@ -132,13 +135,13 @@ export function mechanismCases(formatPrefix: string, newLocator: () => string): 
   const query = async (locator: string, schema: string, filters?: Row) =>
     (await runCommand(locator, { query: schema, ...(filters ? { filters } : {}) })).after as Row[];
   const codeOf = (promise: Promise<unknown>) => promise.then(() => "ok", (e: { code?: string }) => e.code);
-  const refused = async (extraSchemas: string) =>
-    codeOf(initDataset(newLocator(), "refused", { modules: [readModuleManifest(pathsModule(extraSchemas))] }));
+  const refused = async (extraSchemas: string, ...features: Feature[]) =>
+    codeOf(initDataset(newLocator(), "refused", { modules: [readModuleManifest(pathsModule(features, extraSchemas))] }));
   const levelOf = async (locator: string, name: string) => (await query(locator, "paths.scope", { name }))[0].level;
 
   /** A plant with a workshop and a line below it, and another plant; the first plant is held by `a1`, the other by `a2`. */
-  async function plants(): Promise<string> {
-    const locator = await datasetWith();
+  async function plants(...features: Feature[]): Promise<string> {
+    const locator = await datasetWith(...features);
     await create(locator, "paths.actor", [{ name: "a1" }, { name: "a2" }]);
     await create(locator, "paths.scope", [{ name: "plant", holder: "a1" }, { name: "other", holder: "a2" }, { name: "bare" }]);
     await create(locator, "paths.scope", [{ name: "workshop", parent_scope: "plant" }]);
@@ -204,7 +207,7 @@ ${properties}
 
   describe(`name_scope paths conformance — ${formatPrefix}`, () => {
     it("takes the scope from the end of a path, and falls to the dataset when the path reaches nothing", async () => {
-      const locator = await datasetWith();
+      const locator = await datasetWith("names");
       await create(locator, "paths.unit", [{ name: "u1" }]);
       await create(locator, "paths.box", [{ name: "b1", owner_unit: "u1" }, { name: "b2" }]);
       // `x` under `u1`, and `x` in the dataset: two scopes
@@ -217,7 +220,7 @@ ${properties}
     });
 
     it("names the rule name_scope when two names of one scope are equal", async () => {
-      const locator = await datasetWith();
+      const locator = await datasetWith("names");
       await create(locator, "paths.unit", [{ name: "u1" }]);
       await create(locator, "paths.box", [{ name: "b1", owner_unit: "u1" }]);
       await create(locator, "paths.unit", [{ name: "x", box: "b1" }]);
@@ -226,7 +229,7 @@ ${properties}
     });
 
     it("reads a derived relation as a step, so a name is unique under the holder of the level", async () => {
-      const locator = await plants();
+      const locator = await plants("names");
       await create(locator, "paths.member", [{ name: "x", scope: "workshop" }]);
       // `plant` and `workshop` have the same level, so the same holder, `a1`
       expect(await codeOf(create(locator, "paths.member", [{ name: "x", scope: "plant" }]))).toBe("rule_violation");
@@ -238,7 +241,7 @@ ${properties}
     });
 
     it("checks the names again when a relation of a path changes the scope of an instance, and writes nothing when it refuses", async () => {
-      const locator = await plants();
+      const locator = await plants("names");
       await create(locator, "paths.member", [{ name: "x", scope: "workshop" }, { name: "x", scope: "other" }]);
       const error = await update(locator, "paths.scope", { name: "other" }, { parent_scope: "plant" }).catch((e) => e);
       expect(error).toMatchObject({ code: "rule_violation", details: { rule: "name_scope", schema: "paths.member" } });
@@ -249,7 +252,7 @@ ${properties}
     });
 
     it("refuses a scope that leads back to its instance", async () => {
-      const locator = await datasetWith();
+      const locator = await datasetWith("names");
       await create(locator, "paths.box", [{ name: "b2" }]);
       await create(locator, "paths.unit", [{ name: "u2" }]);
       await update(locator, "paths.box", { name: "b2" }, { owner_unit: "u2" });
@@ -270,16 +273,16 @@ ${properties}
       - name: link
         type: link
 `;
-      expect(await refused(bad("[box.name]"))).toBe("constraint_violation");
-      expect(await refused(bad("[link]"))).toBe("constraint_violation");
-      expect(await refused(bad("[box.missing]"))).toBe("constraint_violation");
-      expect(await refused(bad("[box.owner_unit]"))).toBe("ok");
+      expect(await refused(bad("[box.name]"), "names", "links")).toBe("constraint_violation");
+      expect(await refused(bad("[link]"), "names", "links")).toBe("constraint_violation");
+      expect(await refused(bad("[box.missing]"), "names", "links")).toBe("constraint_violation");
+      expect(await refused(bad("[box.owner_unit]"), "names", "links")).toBe("ok");
     });
   });
 
   describe(`acyclic through several relations conformance (follow) — ${formatPrefix}`, () => {
     it("refuses a cycle that alternates between two schemas, naming the group", async () => {
-      const locator = await datasetWith();
+      const locator = await datasetWith("acyclic");
       await create(locator, "paths.scope", [{ name: "s1" }]);
       await create(locator, "paths.scope", [{ name: "s2", parent_scope: "s1" }]);
       await create(locator, "paths.actor", [{ name: "a1", scope: "s2" }]);
@@ -290,7 +293,7 @@ ${properties}
     });
 
     it("checks the cycle when the change is made on the other side of the hop", async () => {
-      const locator = await datasetWith();
+      const locator = await datasetWith("acyclic");
       await create(locator, "paths.actor", [{ name: "a1" }]);
       await create(locator, "paths.scope", [{ name: "s1", holder: "a1" }]);
       await create(locator, "paths.scope", [{ name: "s2", parent_scope: "s1" }]);
@@ -302,7 +305,7 @@ ${properties}
     });
 
     it("ends a hop at a null relation and keeps the other paths of the group", async () => {
-      const locator = await datasetWith();
+      const locator = await datasetWith("acyclic");
       await create(locator, "paths.scope", [{ name: "s1" }, { name: "s2", parent_scope: "s1" }]);
       // `s1` has no holder, `a1` has no scope: no cycle
       await create(locator, "paths.actor", [{ name: "a1" }]);
@@ -324,7 +327,7 @@ ${group}
 `;
       const locator = newLocator();
       await initDataset(locator, "single", {
-        modules: [readModuleManifest(pathsModule(chain(`    acyclic:\n      - name: no_loop\n        follow: [up]`)))],
+        modules: [readModuleManifest(pathsModule([], chain(`    acyclic:\n      - name: no_loop\n        follow: [up]`)))],
       });
       await create(locator, "paths.chain", [{ name: "a" }]);
       await create(locator, "paths.chain", [{ name: "b", up: "a" }]);
@@ -360,7 +363,7 @@ ${group}
 
   describe(`unique counting an empty relation conformance (empty_counts) — ${formatPrefix}`, () => {
     async function links(): Promise<string> {
-      const locator = await datasetWith();
+      const locator = await datasetWith("links");
       await create(locator, "paths.actor", [{ name: "x" }, { name: "y" }]);
       await create(locator, "paths.track", [{ name: "r1" }]);
       return locator;
@@ -406,10 +409,10 @@ ${unique}
       - name: track
         type: track
 `;
-      expect(await refused(thing(`      - name: scalar\n        properties: [size, actor]\n        empty_counts: [size]`))).toBe("constraint_violation");
-      expect(await refused(thing(`      - name: outside\n        properties: [size, actor]\n        empty_counts: [track]`))).toBe("constraint_violation");
-      expect(await refused(thing(`      - name: unknown\n        properties: [size, actor]\n        empty_counts: [missing]`))).toBe("constraint_violation");
-      expect(await refused(thing(`      - name: fine\n        properties: [size, actor]\n        empty_counts: [actor]`))).toBe("ok");
+      expect(await refused(thing(`      - name: scalar\n        properties: [size, actor]\n        empty_counts: [size]`), "links")).toBe("constraint_violation");
+      expect(await refused(thing(`      - name: outside\n        properties: [size, actor]\n        empty_counts: [track]`), "links")).toBe("constraint_violation");
+      expect(await refused(thing(`      - name: unknown\n        properties: [size, actor]\n        empty_counts: [missing]`), "links")).toBe("constraint_violation");
+      expect(await refused(thing(`      - name: fine\n        properties: [size, actor]\n        empty_counts: [actor]`), "links")).toBe("ok");
     });
   });
 }
