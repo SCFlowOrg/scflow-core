@@ -1,4 +1,5 @@
 import { chainRoot, isDerivedRelation } from "./derivedRelation.js";
+import { getInstanceOfFamily } from "./instances.js";
 import type { Resolvers } from "./resolvers.js";
 import { findProperty } from "./schema.js";
 import { derivePropertyRoles, resolveType } from "./schemaProcessing.js";
@@ -48,7 +49,7 @@ export async function pathReach(
     currentSchema = resolved.schema;
     const id = `${currentSchema.name}\u0000${value}`;
     if (!memo.has(id)) {
-      const found = await impl.getInstance(rest, currentSchema.name, value, derivePropertyRoles(currentSchema));
+      const found = await getInstanceOfFamily(impl, rest, resolvers.ctx, currentSchema, value);
       memo.set(id, found !== null && typeof found === "object" && !Array.isArray(found) ? (found as TransientObject) : null);
     }
     const next = memo.get(id) as TransientObject | null;
