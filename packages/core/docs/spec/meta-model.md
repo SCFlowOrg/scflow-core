@@ -405,6 +405,7 @@ The pre-built schema constraints are the following, default type is boolean.
 | `crud: crud_declaration` | the actions that create, update and delete the instances, see [Action](#action). |
 | `checks: [check]` | named conditions on each instance, see [Rules](#rules). |
 | `unique: [unique_group]` | named groups of properties whose values no two instances share, see [Rules](#rules). |
+| `acyclic: [acyclic_group]` | named groups of paths no chain of instances of the schema follows back to where it started, see [Rules](#rules). |
 | `facet_of: schema` | the schema is a [facet](#facet) of the named schema. <br>This constraint is incompatible with `embedded`, `is_root` and `shared_by_name`. |
 | `observable`     | The instances are tracked by the model's observability mechanism — a create, update, or delete is included in the notification delivered when a transaction commits or a dataset is reset. See `@scfloworg/core`'s `docs/observability.md`. <br>This constraint is incompatible with `embedded`. |
 | `ui_access: string` | how a user interface may expose the instances and their properties: `hidden`, `read_only` or `editable`, default `read_only`. It is the default level of the schema's properties, see "UI access" in [Property Constraints](#property-constraints). Advisory for user interfaces: command processing ignores it. Any other value is rejected by schema processing as a `constraint_violation`. Inherited through `extends` and refined by the extending schema. |
@@ -429,7 +430,7 @@ Most property constrains are described with:
 | `max_length: integer` | maximum length if the property is an array, or maximum number of entries if it is a map                                                                                                                                                                                                                                                                                |
 | `updated_by: string`  | the id of the action that updates this property, which the generated update leaves out. See [Action](#action). |
 | `set_once`            | a relation or a scalar set at most once: from no value to a value, by `create` or `update`. No value is a null relation, or a scalar equal to the default of its base type (`""`, `0`, `false`). Setting the same value again changes nothing, and any other change, or clearing it, is a `constraint_violation`. Not valid with `constant`, on an array or on a map. |
-| `acyclic`             | valid only on a single-valued relation whose target is its own schema or an ancestor of it: following the relation from an instance never leads back to that instance. See [Rules](#rules). |
+| `acyclic`             | valid only on a single-valued relation whose target is its own schema or an ancestor of it: following the relation from an instance never leads back to that instance. For a cycle through several relations, see the schema constraint `acyclic` in [Rules](#rules). |
 | `chain_root: string`  | valid only on a single-valued relation: the relation is **derived**, the root of the chain of the relation named, which must be an `acyclic` relation of the same schema whose target is the schema or an ancestor of it. Computed, never stored, and not writable. See [Derived relation](#derived-relation). |
 | `constant`            | the value is fixed at creation — from an explicit `input` value, a `default_value` (including one resolved from a [Placeholder](#placeholders)), or left unset if there is none. Any later `update` touching it is a `constraint_violation`. Applies to relations as well as scalar properties. |
 | `is_content`           | at most one per schema; the property's type must resolve to [`markdown`](#scalar-types). Marks the property a [persistent format](#persistent-formats) may treat as an instance's primary content instead of a discrete field — e.g. a note's body rather than its frontmatter. A format that doesn't interpret it stores the property as ordinary data. See the `getInstance` doc comment of `PersistenceInterface` in `@scfloworg/core`. |
@@ -726,7 +727,8 @@ A rule states what must be true of the instances of a schema, beyond what a cons
 | A condition on one instance, across properties and relations | `checks`, with `require` |
 | An instance that must exist | `checks`, with `exists` |
 | No two instances share a combination of values | `unique` |
-| No cycle in a relation | `acyclic`, see [Property Constraints](#property-constraints) |
+| No cycle in a relation | `acyclic` on the relation, see [Property Constraints](#property-constraints) |
+| No cycle through several relations | `acyclic` on the schema, see below |
 | A value set once | `set_once`, see [Property Constraints](#property-constraints) |
 | A delete refused or cascaded | [`on_delete`](#on-delete) |
 
@@ -769,11 +771,26 @@ unique:
 - With `extends`, a constraint on a base schema covers its descendants together.
 - `unique` only refuses. MCL has no upsert: an action that returns an existing instance queries first.
 
+**`acyclic` on a schema.** A schema constraint holding a list of named groups, each with a `follow` and an optional `message`. `follow` lists paths, and a **hop** applies one of them: each path starts at an instance of the schema and reaches an instance of the schema or of an ancestor of it. No sequence of hops leads back to the instance it started from.
+
+```yaml
+name: scope
+acyclic:
+  - name: scope_containment
+    follow: [parent_scope, owner_actor.scope]
+    message: a scope cannot contain itself, directly or through an actor
+```
+
+- A path is a list of single-valued relations separated by dots, [derived](#derived-relation) ones included, as in a path of a [`name_scope`](#scope-paths) entry. It can cross schemas: `owner_actor.scope` goes from a scope to its owner actor, then to the scope of that actor. A step that crosses an array is refused.
+- A path that meets a null relation reaches nothing, and that hop stops there; the other paths of the group stay possible.
+- The `acyclic` of a relation is the group `follow: [the relation]`, with the rule named after the property. The two forms have one behaviour.
+- With `extends`, a schema keeps the `acyclic` groups of its parent and adds its own.
+
 **When rules are checked.** The engine checks the rules at the end of the outermost transaction, in its prepare phase, because a prepared transaction can no longer fail at commit. A composite creation is invalid on the way, so rules are deferred, and a nested action is checked once, at the end. Prepare stays read-only.
 
-A rule holds after every transaction, with no severity levels. It is re-evaluated for an instance when that instance is written, and when a path it reads changes: a rule on `flow` that reads `item.type.domain` is re-evaluated when the type of the item changes. An `exists` rule is also re-evaluated when a matching instance is deleted or changed, and the equalities of `with` give the instances concerned. An `unique` group is checked on the instances of the delta.
+A rule holds after every transaction, with no severity levels. It is re-evaluated for an instance when that instance is written, and when a path it reads changes: a rule on `flow` that reads `item.type.domain` is re-evaluated when the type of the item changes. An `exists` rule is also re-evaluated when a matching instance is deleted or changed, and the equalities of `with` give the instances concerned. An `unique` group is checked on the instances of the delta. An `acyclic` group is checked for the instances of the delta and for those whose hops cross a changed relation.
 
-A breach refuses the whole transaction with `rule_violation`, which gives the name of the rule, the schema and the key of the instance; the rule of an `acyclic` relation is named after its property. Its message names the instance at fault and the rule, then gives the `message` of the rule, or what failed when the rule has none. A refusal rolls back what the transaction wrote, so the id of an instance it created designates nothing afterwards: the message names an instance by what survives, its qualified name for a schema with [`name_scope`](#names-and-references), else its `name`, else what its single-valued relations link, each named in the same way, and its id only when it has none of these. `details` keeps the id. A command run outside a transaction is a transaction of its own. With `extends`, a schema keeps the `checks` and `unique` groups of its parent and adds its own. An upgrade that breaks a rule is refused with the list of the instances at fault (see [Model Upgrade](#model-upgrade)).
+A breach refuses the whole transaction with `rule_violation`, which gives the name of the rule, the schema and the key of the instance; the rule of an `acyclic` relation is named after its property, and that of an `acyclic` group after the group. Its message names the instance at fault and the rule, then gives the `message` of the rule, or what failed when the rule has none. A refusal rolls back what the transaction wrote, so the id of an instance it created designates nothing afterwards: the message names an instance by what survives, its qualified name for a schema with [`name_scope`](#names-and-references), else its `name`, else what its single-valued relations link, each named in the same way, and its id only when it has none of these. `details` keeps the id. A command run outside a transaction is a transaction of its own. With `extends`, a schema keeps the `checks` and `unique` groups of its parent and adds its own. An upgrade that breaks a rule is refused with the list of the instances at fault (see [Model Upgrade](#model-upgrade)).
 
 **Ownership of rules.** A module sets rules only on its own schemas and facets, because a rule on a schema of another module would block the actions of that module. An `exists` names a schema of the same module, of a dependency or of `mcl:core`.
 
