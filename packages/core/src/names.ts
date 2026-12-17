@@ -92,6 +92,14 @@ async function scopeOfEntry(
   entry: string,
   memo: Map<string, TransientObject | null>,
 ): Promise<Key | null> {
+  // a relation read straight on the instance needs no other instance, nor the types of the model
+  if (!entry.includes(".")) {
+    const own = findProperty(schema, entry);
+    if (own === undefined || !isDerivedRelation(own)) {
+      const direct = raw[entry];
+      return typeof direct === "string" && direct !== "" ? direct : null;
+    }
+  }
   let currentSchema = schema;
   let current: TransientObject = raw;
   let value: TransientValue = null;
