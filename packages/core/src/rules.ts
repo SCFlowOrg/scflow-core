@@ -1,3 +1,4 @@
+import { getInstanceOfFamily } from "./instances.js";
 import { clone, collectExtendingSchemas, isSchemaOrDescendant, keyOf, resolveVirtualProperties } from "./command.js";
 import { modelError } from "./errors.js";
 import { isFacet } from "./facets.js";
@@ -201,7 +202,7 @@ export async function evaluateRules(
         if (next === startKey) return true;
         if (seen.has(next)) continue;
         seen.add(next);
-        const found = await impl.getInstance(rest, schema.name, next, derivePropertyRoles(schema));
+        const found = await getInstanceOfFamily(impl, rest, resolvers.ctx, schema, next);
         if (found !== null && typeof found === "object" && !Array.isArray(found)) frontier.push(found as TransientObject);
       }
     }

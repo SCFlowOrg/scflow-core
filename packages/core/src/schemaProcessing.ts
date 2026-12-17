@@ -306,6 +306,12 @@ export interface TypeResolutionContext {
    * a definition of a module that shadows one of them must win.
    */
   builtinScalarTypes?: boolean;
+  /**
+   * The schema `name` and every schema extending it, transitively. Absent: the
+   * context lists none, and a path reads the instances of the declared schema
+   * of a relation only.
+   */
+  extendingSchemas?(name: string): NormalizedSchema[];
 }
 
 /**

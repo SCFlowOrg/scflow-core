@@ -1,6 +1,7 @@
 import { modelError } from "./errors.js";
 import { facetNamesOf, facetOfProperty, mergeFacetValues, resolvePathSegment } from "./facets.js";
 import { chainRoot, isDerivedRelation } from "./derivedRelation.js";
+import { getInstanceOfFamily } from "./instances.js";
 import { findProperty, isEmbedded } from "./schema.js";
 import type { TypeResolutionContext } from "./schemaProcessing.js";
 import { derivePropertyRoles, resolveType } from "./schemaProcessing.js";
@@ -187,7 +188,7 @@ async function getPathValue(
       throw modelError("unknown_property", `"${segment}" is not a relation, cannot continue path "${path.join(".")}"`);
     }
     if (Array.isArray(value) || value === null) return null; // multi-valued/absent — not traversable further here
-    const target = await ctx.impl.getInstance(ctx.rest, resolved.schema.name, value as Key, derivePropertyRoles(resolved.schema));
+    const target = await getInstanceOfFamily(ctx.impl, ctx.rest, ctx, resolved.schema, value as Key);
     // the target's facet values live in other instances: read in, on a copy, so the path reaches them like its own properties
     const isObject = target !== null && typeof target === "object" && !Array.isArray(target);
     current = target;

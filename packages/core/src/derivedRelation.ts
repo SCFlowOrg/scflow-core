@@ -1,3 +1,4 @@
+import { getInstanceOfFamily } from "./instances.js";
 import { findProperty, keyPropertyName } from "./schema.js";
 import type { TypeResolutionContext } from "./schemaProcessing.js";
 import { derivePropertyRoles, resolveType } from "./schemaProcessing.js";
@@ -39,7 +40,7 @@ export async function chainRoot(
   for (;;) {
     const next: TransientValue | undefined = current[followed.name];
     if (typeof next !== "string" || seen.has(next)) return currentKey;
-    const found = await impl.getInstance(rest, target.schema.name, next, derivePropertyRoles(target.schema));
+    const found = await getInstanceOfFamily(impl, rest, ctx, target.schema, next);
     if (found === null || typeof found !== "object" || Array.isArray(found)) return currentKey;
     seen.add(next);
     current = found as TransientObject;

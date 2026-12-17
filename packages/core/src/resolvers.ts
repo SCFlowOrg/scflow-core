@@ -83,7 +83,27 @@ export async function loadResolvers(impl: PersistenceInterface, rest: string): P
   const ctx: TypeResolutionContext = {
     resolveSchema: (name) => schemas.get(name),
     resolveScalarType: (name) => scalarTypes.get(name),
+    extendingSchemas: (name) => extendingSchemasOf(name, schemas),
   };
 
   return { ctx, schemas, scalarTypes, importNamespaces };
+}
+
+/** The schema `name` first, then every schema whose `extends` chain reaches it. */
+function extendingSchemasOf(name: string, schemas: Map<string, NormalizedSchema>): NormalizedSchema[] {
+  const root = schemas.get(name);
+  if (!root) return [];
+  const result: NormalizedSchema[] = [root];
+  for (const candidate of schemas.values()) {
+    if (candidate.name === name) continue;
+    let current: string | null = candidate.extends;
+    while (current) {
+      if (current === name) {
+        result.push(candidate);
+        break;
+      }
+      current = schemas.get(current)?.extends ?? null;
+    }
+  }
+  return result;
 }
