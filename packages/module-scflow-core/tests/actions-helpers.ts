@@ -68,5 +68,9 @@ export async function setupActions(options: { languages?: string[] } = {}) {
     const { after } = await belowActions.runCommand(locator, { create: qualified(schema), input } as unknown as AuthoredCommand);
     return (after[0] as Record<string, unknown>).id as string;
   };
-  return { env, dataset, mcl, locator, run, query, create };
+  /** Patches an instance below the actions. */
+  const update = async (schema: string, id: string, input: Record<string, unknown>): Promise<void> => {
+    await belowActions.runCommand(locator, { update: qualified(schema), filters: { id }, input } as unknown as AuthoredCommand);
+  };
+  return { env, dataset, mcl, locator, run, query, create, update };
 }

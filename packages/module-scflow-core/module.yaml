@@ -95,8 +95,6 @@ schemas:
         type: flow_domain
         is_set: true
         min_length: 1
-      - name: default_scope
-        type: scope
 
   - name: item_type
     description: A type of item, with the one flow domain it belongs to
@@ -146,12 +144,7 @@ schemas:
       delete: scflow/delete_actor
     extends: annotable
     is_root: true
-    checks:
-      - name: parent_actor_domains
-        message: the domains of an actor must be among the domains of its parent actor
-        when: { parent_actor: { exists: true } }
-        require: { type.domains: { subset_of: "${this.parent_actor.type.domains}" } }
-    name_scope: [parent_actor, scope]
+    name_scope: [scope.level.owner_actor]
     properties:
       - name: name
         type: string
@@ -164,25 +157,20 @@ schemas:
         mandatory: true
         inverse_name: actors
         inverse_is_array: true
+      # An action that creates an actor with no scope gives it the global scope.
       - name: scope
         type: scope
         on_delete: confirm
-        default_value: "${this.type.default_scope}"
+        mandatory: true
         inverse_name: actors
         inverse_is_array: true
       - name: location
         type: location
         inverse_name: actors
         inverse_is_array: true
-      - name: parent_actor
-        type: actor
-        on_delete: confirm
-        acyclic: true
-        inverse_name: child_actors
-        inverse_is_array: true
 
   - name: flow
-    description: A connection moving one optional item from a source actor to a destination actor
+    description: A connection moving an item from one held item to another
     crud:
       create: scflow/create_flow
       update: scflow/update_flow
@@ -190,51 +178,32 @@ schemas:
     extends: annotable
     is_root: true
     checks:
-      - name: internal_flow_item
-        message: a flow between an actor and one of its child actors must carry an item
-        when:
-          or:
-            - source.parent_actor: { eq: "${this.destination}" }
-            - destination.parent_actor: { eq: "${this.source}" }
-        require: { item: { exists: true } }
-      - name: carried_item_domain
-        message: the domain of the item must be among the domains of the types of both the source and the destination
-        when: { item: { exists: true } }
+      - name: flow_same_item
+        message: the two held items of a flow must carry the same item
+        require: { from_held_item.item: { eq: "${this.to_held_item.item}" } }
+      - name: flow_distinct_held_items
+        message: a flow must link two different held items
+        require: { from_held_item: { ne: "${this.to_held_item}" } }
+      - name: flow_stays_in_level
+        message: the two actors of a flow must be in the same level, or one of them must own an interior that is the level of the other
         require:
-          and:
-            - item.type.domain: { in: "${this.source.type.domains}" }
-            - item.type.domain: { in: "${this.destination.type.domains}" }
-      - name: flow_ends_hold_item
-        message: the source and the destination of the flow must both hold its item
-        when: { item: { exists: true } }
-        each: ["${this.source}", "${this.destination}"]
-        exists: { schema: item_at_actor, with: { actor: "${each}", item: "${this.item}" } }
+          or:
+            - from_held_item.actor.scope.level: { eq: "${this.to_held_item.actor.scope.level}" }
+            - from_held_item.actor.interior: { eq: "${this.to_held_item.actor.scope.level}" }
+            - to_held_item.actor.interior: { eq: "${this.from_held_item.actor.scope.level}" }
       - name: route_stops_hold_flow_ends
-        message: the source and the destination of a flow on a route must both be stops of that route
+        message: the source actor and the destination actor of a flow on a route must both be stops of that route
         when: { route: { exists: true } }
-        each: ["${this.source}", "${this.destination}"]
+        each: ["${this.from_held_item.actor}", "${this.to_held_item.actor}"]
         exists: { schema: route_stop, with: { route: "${this.route}", actor: "${each}" } }
       - name: route_item_domain
         message: the domain of the item must be the domain of the type of the route
-        when:
-          and:
-            - route: { exists: true }
-            - item: { exists: true }
-        require: { item.type.domain: { eq: "${this.route.route_type.domain}" } }
+        when: { route: { exists: true } }
+        require: { from_held_item.item.type.domain: { eq: "${this.route.route_type.domain}" } }
       - name: flow_item_type_domain
         message: the domain of the item must be the domain of the flow type
-        when:
-          and:
-            - type: { exists: true }
-            - item: { exists: true }
-        require: { item.type.domain: { eq: "${this.type.domain}" } }
-      - name: flow_type_end_domain
-        message: the domain of the flow type must be among the domains of the types of both actors
         when: { type: { exists: true } }
-        require:
-          and:
-            - type.domain: { in: "${this.source.type.domains}" }
-            - type.domain: { in: "${this.destination.type.domains}" }
+        require: { from_held_item.item.type.domain: { eq: "${this.type.domain}" } }
       - name: route_flow_type_domain
         message: the domain of the flow type must be the domain of the type of the route
         when:
@@ -244,19 +213,20 @@ schemas:
         require: { type.domain: { eq: "${this.route.route_type.domain}" } }
     unique:
       - name: flow_unique
-        message: no two flows may have the same source, destination, item and route
-        properties: [source, destination, item, route]
+        message: no two flows may link the same two held items on the same route
+        properties: [from_held_item, to_held_item, route]
+        empty_counts: [route]
     properties:
       - name: description
         type: localized_markdown
-      - name: source
-        type: actor
+      - name: from_held_item
+        type: item_at_actor
         on_delete: confirm
         mandatory: true
         inverse_name: outgoing_flows
         inverse_is_array: true
-      - name: destination
-        type: actor
+      - name: to_held_item
+        type: item_at_actor
         on_delete: confirm
         mandatory: true
         inverse_name: incoming_flows
@@ -264,13 +234,6 @@ schemas:
       - name: type
         type: flow_type
         inverse_name: flows
-        inverse_is_array: true
-      - name: item
-        type: item
-        on_delete: confirm
-        set_once: true
-        updated_by: scflow/set_flow_item
-        inverse_name: carried_on
         inverse_is_array: true
       - name: bidirectional
         type: boolean
@@ -314,8 +277,8 @@ schemas:
         require: { item.type.domain: { in: "${this.actor.type.domains}" } }
     unique:
       - name: held_item_unique
-        message: an actor holds a given item once
-        properties: [actor, item]
+        message: an actor holds a given item once under a given name
+        properties: [actor, item, name]
     properties:
       - name: actor
         type: actor
@@ -330,6 +293,9 @@ schemas:
         constant: true
         inverse_name: held_at
         inverse_is_array: true
+      - name: name
+        type: string
+        description: Tells apart the held items of one item at one actor, such as available stock and quarantine, or the ports of an interior. Empty by default.
 
   - name: transformation_type
     description: A type of transformation
@@ -542,28 +508,64 @@ schemas:
         type: lead_time
 
   - name: scope
-    description: A flat grouping of actors, a swim lane of the graph
+    description: A node of the tree that structures the network, a lane of another scope or the interior of an actor
     crud:
       create: scflow/create_scope
       delete: scflow/delete_scope
     extends: annotable
     is_root: true
-    name_scope: []
+    name_scope: [parent_scope, owner_actor]
+    checks:
+      # A scope with a container has exactly one; the scope with none is the global scope (scope_has_container).
+      - name: scope_one_container
+        message: a scope must be a lane of one scope or the interior of one actor
+        when: { parent_scope: { exists: true } }
+        require: { owner_actor: { exists: false } }
+      - name: scope_has_container
+        message: a scope other than the global scope must be a lane of one scope or the interior of one actor
+        when:
+          and:
+            - parent_scope: { exists: false }
+            - owner_actor: { exists: false }
+        exists: { schema: global_scope, with: { id: "${this.id}" } }
+    unique:
+      - name: interior_unique
+        message: an actor owns at most one interior
+        properties: [owner_actor]
+    acyclic:
+      - name: container_acyclic
+        message: a scope cannot be inside itself, through lanes or through the interiors of actors
+        follow: [parent_scope, owner_actor.scope]
     properties:
       - name: name
         type: localized_string
         min_length: 1
       - name: description
         type: localized_markdown
-      # The group is the name the scopes of a group share; it is never shown, so it is not localized.
-      - name: group
-        type: string
-        default_value: ""
-      # Position in the group, from 1; scopes may share one.
-      - name: group_index
-        type: integer
-        minimum: 1
-        default_value: 1
+      - name: parent_scope
+        type: scope
+        on_delete: confirm
+        acyclic: true
+        inverse_name: lanes
+        inverse_is_array: true
+      - name: owner_actor
+        type: actor
+        on_delete: confirm
+        inverse_name: interior
+      # The global scope or the interior at the root of the lanes that lead to the scope.
+      - name: level
+        type: scope
+        chain_root: parent_scope
+
+  - name: global_scope
+    description: The root of the tree of scopes, the one scope with no container
+    extends: scope
+    singleton: true
+    properties:
+      - name: name
+        type: localized_string
+        min_length: 1
+        default_value: { en: Global }
 
   - name: location
     description: A geographic place or site where actors operate
