@@ -430,6 +430,7 @@ Most property constrains are described with:
 | `updated_by: string`  | the id of the action that updates this property, which the generated update leaves out. See [Action](#action). |
 | `set_once`            | a relation or a scalar set at most once: from no value to a value, by `create` or `update`. No value is a null relation, or a scalar equal to the default of its base type (`""`, `0`, `false`). Setting the same value again changes nothing, and any other change, or clearing it, is a `constraint_violation`. Not valid with `constant`, on an array or on a map. |
 | `acyclic`             | valid only on a single-valued relation whose target is its own schema or an ancestor of it: following the relation from an instance never leads back to that instance. See [Rules](#rules). |
+| `chain_root: string`  | valid only on a single-valued relation: the relation is **derived**, the root of the chain of the relation named, which must be an `acyclic` relation of the same schema whose target is the schema or an ancestor of it. Computed, never stored, and not writable. See [Derived relation](#derived-relation). |
 | `constant`            | the value is fixed at creation — from an explicit `input` value, a `default_value` (including one resolved from a [Placeholder](#placeholders)), or left unset if there is none. Any later `update` touching it is a `constraint_violation`. Applies to relations as well as scalar properties. |
 | `is_content`           | at most one per schema; the property's type must resolve to [`markdown`](#scalar-types). Marks the property a [persistent format](#persistent-formats) may treat as an instance's primary content instead of a discrete field — e.g. a note's body rather than its frontmatter. A format that doesn't interpret it stores the property as ordinary data. See the `getInstance` doc comment of `PersistenceInterface` in `@scfloworg/core`. |
 | `is_folder`            | at most one per schema; the property's type must resolve to a string-based scalar type. The property's value is a `/`-separated relative path a persistent format may use to place the instance. A format that doesn't interpret it stores the property as ordinary data. See the `getInstance` doc comment of `PersistenceInterface` in `@scfloworg/core`. |
@@ -630,6 +631,41 @@ properties:
     inverse_is_array:
 ```
 
+### Derived relation
+
+*Feature.*
+
+A relation can be defined by the chain of another relation. A path has a fixed length, while a chain such as parents of parents has a variable one, so no path reaches its end. The constraint `chain_root` names the relation to follow, and the value of the derived relation is the last instance of the chain.
+
+```yaml
+name: scope
+properties:
+  - name: parent_scope
+    type: scope
+    acyclic:
+  - name: level
+    type: scope
+    chain_root: parent_scope
+```
+
+| Scope | `parent_scope` | `level` |
+| --- | --- | --- |
+| Plant | null | Plant |
+| Workshop | Plant | Plant |
+| Line 1 | Workshop | Plant |
+
+**Value.** Following `parent_scope` from an instance until it is null gives the root, and an instance with no parent is its own root. The value is therefore never null.
+
+**Declaration.** The relation named by `chain_root` is a single-valued relation of the same schema, with `acyclic`, whose target is the schema or an ancestor of it; `acyclic` is what guarantees that the chain ends. The derived relation targets the same schema as the relation it follows. It carries no `mandatory`, `default_value`, `constant`, `set_once`, `owns`, `owner` or `on_delete`, and no inverse (`inverse_name`, `inverse_is_array`, `inverse_is_mandatory`). A declaration that breaks one of these is a `constraint_violation`.
+
+**Reading.** A derived relation is read like any single-valued relation: as a returned property, in the path of a [filter](model-command-language.md#filter), of a [rule](#rules) or of a [`name_scope`](#names-and-references) entry, and as the step of a path that continues (`scope.level.owner_actor`). Like a virtual relation, it is computed by the engine above the [Persistence Interface](typescript-reference-implementation.md#persistence-interface) when it is read, so a persistent format never sees it and needs no change.
+
+**Writing.** A `create` or an `update` that gives a value to a derived relation is a `constraint_violation`: its value follows from the relation it follows.
+
+**Changes.** Changing the followed relation of an instance changes the derived relation of the instance and of every instance whose chain goes through it. A rule that reads the derived relation in a path is re-evaluated for all of them, as when a path it reads changes (see [Rules](#rules)).
+
+**Scope of the mechanism.** The only derivation is the root of a chain. A derived relation is not an expression: no other function of the relation is available.
+
 ## Facet
 
 *Feature.*
@@ -715,7 +751,7 @@ checks:
 - `when` and `require` are [filters](model-command-language.md#filter) evaluated on one instance. A path on the right of an operator is a [placeholder](#placeholders) starting at `this`. The entry applies to the instances that satisfy `when`, and to every instance when it is absent.
 - `exists` gives a schema and the values an instance of it must have, and it holds when at least one such instance exists. It searches the instances of the dataset, imported ones included.
 - `each`, allowed only with `exists`, lists values, each tested in turn under the name `each`.
-- A path in `when` or `require` crosses single-valued relations only. It can end on an array property. A rule has no quantifier over instances, so that every rule stays translatable.
+- A path in `when` or `require` crosses single-valued relations only, [derived](#derived-relation) ones included. It can end on an array property. A rule has no quantifier over instances, so that every rule stays translatable.
 
 **`message`.** A text of a `checks` entry or a `unique` group saying in words what the rule requires. A refusal gives it, so that a person or an assistant knows what to fix.
 
