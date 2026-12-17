@@ -26,6 +26,14 @@ export async function pathReach(
   path: string,
   memo: PathMemo,
 ): Promise<Key | null> {
+  // a relation read straight on the instance needs no other instance, nor the types of the model
+  if (!path.includes(".")) {
+    const own = findProperty(schema, path);
+    if (own === undefined || !isDerivedRelation(own)) {
+      const direct = raw[path];
+      return typeof direct === "string" && direct !== "" ? direct : null;
+    }
+  }
   let currentSchema = schema;
   let current: TransientObject = raw;
   let value: TransientValue = null;
