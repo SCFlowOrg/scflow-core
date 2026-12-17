@@ -81,7 +81,6 @@ export type {
   DeleteFlowTypeParams,
   FlowSummary,
   FlowTypeSummary,
-  SetFlowItemParams,
   UpdateFlowParams,
 } from "./flows.js";
 export type { DeleteImpactResult, DeleteTargetSchema, InspectDeleteImpactParams } from "./inspect.js";

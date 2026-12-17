@@ -35,6 +35,7 @@ export interface UpdateItemParams {
 export interface HoldItemParams {
   actor: string;
   item: string;
+  name?: string;
   tags?: string[];
 }
 
@@ -75,6 +76,8 @@ export interface HeldItemSummary {
   id: string;
   actor: string;
   item: string;
+  /** The name that tells the held item apart from the others of the same item at the actor; empty when it has none. */
+  name: string;
 }
 
 /** Creates an item type; see `scflow/create_item_type` in the topic `scflow/actions`. */
@@ -209,19 +212,22 @@ export const holdItemAction: ScflowActionDefinition<HoldItemParams, HeldItemSumm
   title: "Hold an item at an actor",
   description:
     "Makes an actor hold an item (inventory, queue, cash or backlog) and returns the record. The domain of the item must be " +
-    "among the domains of the actor. When the actor already holds the item, the existing record is returned.",
+    "among the domains of the actor. An actor holds a given item once under a given name: the name tells apart two stocks of one item, " +
+    "such as available stock and quarantine, or the ports of an interior, and is empty by default. " +
+    "When the actor already holds the item under that name, the existing record is returned.",
   parameters: {
     type: "object",
     properties: {
       actor: refParam("actor", "Id or name of the actor."),
       item: refParam("item", "Id or name of the item."),
+      name: { type: "string", description: "Name of the held item among those of the same item at the actor, such as `quarantine`; empty when omitted." },
       tags: tagsParam("Tags of the record, when the action creates it."),
     },
     required: ["actor", "item"],
     additionalProperties: false,
   },
   async run(params, context) {
-    return summarizeHeld(await holdItem(context, params.actor, params.item, unique(params.tags)));
+    return summarizeHeld(await holdItem(context, params.actor, params.item, { name: params.name, tags: unique(params.tags) }));
   },
 };
 
@@ -311,14 +317,22 @@ export const ITEM_ACTIONS = [
 ] as const;
 
 /**
- * Returns the `item_at_actor` record of an actor and an item, and creates it when the
- * actor does not hold the item yet. The engine refuses a breach of the rules of the record.
+ * Returns the `item_at_actor` record of an actor, an item and a name (empty when absent), and
+ * creates it when the actor does not hold the item under that name yet. The engine refuses a
+ * breach of the rules of the record.
  */
-export async function holdItem(context: DatasetAccess, actor: string, item: string, tags?: string[]): Promise<Instance> {
+export async function holdItem(
+  context: DatasetAccess,
+  actor: string,
+  item: string,
+  options: { name?: string; tags?: string[] } = {},
+): Promise<Instance> {
+  const name = options.name ?? "";
+  const tags = options.tags;
   const existing = await context.runCommand(context.locator, {
     kind: "query",
     schema: "scflow.item_at_actor",
-    filters: { actor, item },
+    filters: { actor, item, name },
   });
   if (existing.after.length > 0) {
     return existing.after[0] as unknown as Instance;
@@ -326,11 +340,11 @@ export async function holdItem(context: DatasetAccess, actor: string, item: stri
   const { after } = await context.runCommand(context.locator, {
     kind: "create",
     schema: "scflow.item_at_actor",
-    input: { actor, item, ...(tags === undefined ? {} : { tags }) },
+    input: { actor, item, name, ...(tags === undefined ? {} : { tags }) },
   });
   return after[0] as unknown as Instance;
 }
 
 function summarizeHeld(record: Instance): HeldItemSummary {
-  return { id: record.id, actor: record.actor as string, item: record.item as string };
+  return { id: record.id, actor: record.actor as string, item: record.item as string, name: (record.name as string | undefined) ?? "" };
 }

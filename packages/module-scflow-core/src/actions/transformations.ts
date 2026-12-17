@@ -38,6 +38,10 @@ export interface DefineProcessParams {
   name: string;
   consumed_items?: string[];
   produced_items?: string[];
+  /** Names of the held items of the consumed items, in the order of `consumed_items`. */
+  consumed_names?: string[];
+  /** Names of the held items of the produced items, in the order of `produced_items`. */
+  produced_names?: string[];
 }
 
 /** Parameters of `scflow/delete_transformation`. */
@@ -193,10 +197,20 @@ export const defineProcessAction: ScflowActionDefinition<DefineProcessParams, De
         items: { type: "string", ref: "item" },
         description: "Items consumed, each an id or a name." + referenceHint("item"),
       },
+      consumed_names: {
+        type: "array",
+        items: { type: "string" },
+        description: "Names of the held items of the consumed items, in the order of consumed_items; an item with no entry, or an empty one, is held with no name.",
+      },
       produced_items: {
         type: "array",
         items: { type: "string", ref: "item" },
         description: "Items produced, each an id or a name." + referenceHint("item"),
+      },
+      produced_names: {
+        type: "array",
+        items: { type: "string" },
+        description: "Names of the held items of the produced items, in the order of produced_items; an item with no entry, or an empty one, is held with no name.",
       },
     },
     required: ["actor", "transformation_type", "name"],
@@ -207,12 +221,12 @@ export const defineProcessAction: ScflowActionDefinition<DefineProcessParams, De
     const consumed = unique(params.consumed_items) ?? [];
     const produced = unique(params.produced_items) ?? [];
     const lines: TransformationLineSummary[] = [];
-    for (const [role, items] of [
-      ["consumed", consumed],
-      ["produced", produced],
+    for (const [role, items, names] of [
+      ["consumed", consumed, params.consumed_names ?? []],
+      ["produced", produced, params.produced_names ?? []],
     ] as const) {
-      for (const item of items) {
-        const held = await holdItem(context, params.actor, item);
+      for (const [index, item] of items.entries()) {
+        const held = await holdItem(context, params.actor, item, { name: names[index] || undefined });
         lines.push(summarizeLine(await insertLine(context, transformation.id, held.id, role)));
       }
     }

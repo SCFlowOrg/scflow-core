@@ -13,16 +13,17 @@ export interface FlowEndsInput {
 
 /** The input of {@link createFlow}. */
 export interface CreateFlowInput extends FlowEndsInput {
-  /** Id of the flow type; none when absent. A carried item belongs to its domain. */
+  /** Id of the item the flow carries. */
+  item: string;
+  /** Name of the held item the flow leaves at the source; empty when absent. */
+  source_name?: string;
+  /** Name of the held item the flow reaches at the destination; empty when absent. */
+  destination_name?: string;
+  /** Id of the flow type; none when absent. The item belongs to its domain. */
   type?: string;
   /**
-   * Id of the item the flow carries. Required when the flow joins an actor and
-   * one of its child actors, in either direction.
-   */
-  item?: string;
-  /**
    * Whether the flow is bidirectional, that is carries items in both
-   * directions between the two actors. `false` when absent.
+   * directions between the two held items. `false` when absent.
    */
   bidirectional?: boolean;
   /**
@@ -34,14 +35,6 @@ export interface CreateFlowInput extends FlowEndsInput {
   description?: Record<string, string>;
   /** Tags of the flow. */
   tags?: string[];
-}
-
-/** The input of {@link setFlowItem}. */
-export interface SetFlowItemInput {
-  /** Id of the flow. */
-  flow: string;
-  /** Id of the item the flow carries. */
-  item: string;
 }
 
 /**
@@ -66,74 +59,47 @@ export async function getCommonFlowDomains(
 }
 
 /**
- * Creates one flow from `source` to `destination`.
+ * Creates one flow from the held item of `source` to the held item of `destination`.
  *
- * The flow takes `input.bidirectional` as its `bidirectional` flag, and
- * `input.description` and `input.tags` when they are given. Flows already linking the two actors are neither reused nor reported:
- * the flow is always created.
- *
- * When `input.item` is given, an `item_at_actor` is created for each end that
- * lacks one, as the rule `flow_ends_hold_item` requires. The engine refuses a
- * breach of the rules of a flow, such as `internal_flow_item`,
- * `carried_item_domain` and `flow_item_type_domain`.
+ * Each end is found by its actor, the item and its name (`source_name` or
+ * `destination_name`, empty when absent), and created when the actor does not
+ * hold the item under that name yet, as `scflow/add_source` does. The flow
+ * takes `input.bidirectional` as its `bidirectional` flag, and
+ * `input.description` and `input.tags` when they are given. The source and the
+ * destination of the flow are not stored: they are the actors of its held items.
+ * The engine refuses a breach of the rules of a flow, such as `flow_same_item`,
+ * `flow_stays_in_level`, `flow_unique` and `flow_item_type_domain`.
  *
  * @returns The created flow.
- * @throws When an actor or the item does not exist, or when a rule is broken.
+ * @throws When an actor, the item or a route does not exist, when the two held
+ *   items are the same one (a transfer of an item at one actor under one name),
+ *   or when a rule is broken.
  */
 export async function createFlow(
   mcl: MclAccess,
   locator: string,
   input: CreateFlowInput,
 ): Promise<Record<string, unknown>> {
-  const { source, destination, type, item, bidirectional = false, route, description, tags } = input;
+  const { source, destination, item, type, bidirectional = false, route, description, tags } = input;
 
-  if (item !== undefined) {
-    await holdItem(onDataset(mcl, locator), source, item);
-    await holdItem(onDataset(mcl, locator), destination, item);
+  const from = await holdItem(onDataset(mcl, locator), source, item, { name: input.source_name });
+  const to = await holdItem(onDataset(mcl, locator), destination, item, { name: input.destination_name });
+  if (from.id === to.id) {
+    throw new Error("a flow links two different held items: give a source_name or a destination_name that tells them apart");
   }
 
   const { after } = await mcl.runCommand(locator, {
     kind: "create",
     schema: "scflow.flow",
     input: {
-      source,
-      destination,
+      from_held_item: from.id,
+      to_held_item: to.id,
       bidirectional,
       ...(type === undefined ? {} : { type }),
-      ...(item === undefined ? {} : { item }),
       ...(route === undefined ? {} : { route }),
       ...(description === undefined ? {} : { description: { ...description } }),
       ...(tags === undefined ? {} : { tags: [...tags] }),
     },
-  });
-  return after[0] as unknown as Record<string, unknown>;
-}
-
-/**
- * Sets the item of a flow.
- *
- * An `item_at_actor` is created for each end that lacks one, as the rule
- * `flow_ends_hold_item` requires. The `item` of a flow is `set_once`, so another
- * item is refused and the same item changes nothing. The engine refuses a breach
- * of the rule `carried_item_domain`.
- *
- * @returns The flow.
- * @throws When the flow or the item does not exist, or when a rule is broken.
- */
-export async function setFlowItem(
-  mcl: MclAccess,
-  locator: string,
-  input: SetFlowItemInput,
-): Promise<Record<string, unknown>> {
-  const flow = await loadInstance(mcl, locator, "scflow.flow", input.flow);
-  await holdItem(onDataset(mcl, locator), flow.source as string, input.item);
-  await holdItem(onDataset(mcl, locator), flow.destination as string, input.item);
-
-  const { after } = await mcl.runCommand(locator, {
-    kind: "update",
-    schema: "scflow.flow",
-    filters: { id: flow.id },
-    input: { item: input.item },
   });
   return after[0] as unknown as Record<string, unknown>;
 }

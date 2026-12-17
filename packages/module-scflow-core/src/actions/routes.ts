@@ -16,7 +16,7 @@ import {
 import { localizedText } from "./text.js";
 import { DURATION_PATTERN, leadTimeOnRoute } from "../routes.js";
 import { deleteById } from "./delete-impact.js";
-import { type FlowSummary, summarizeFlow } from "./flows.js";
+import { flowEnds, type FlowSummary, summarizeFlow } from "./flows.js";
 
 /** Parameters of `scflow/create_route_type`. */
 export interface CreateRouteTypeParams {
@@ -142,7 +142,7 @@ export interface RouteFlowLeadTime {
   source: string;
   destination: string;
   bidirectional: boolean;
-  item?: string;
+  item: string;
   /** The lead time from the source to the destination; `null` when a leg of the path has none. */
   lead_time: string | null;
   /** For a bidirectional flow, the lead time from the destination back to the source. */
@@ -337,7 +337,8 @@ export const addRouteStopAction: ScflowActionDefinition<AddRouteStopParams, Rout
     "sequence is omitted, and returns it. The stops from that position on move one place down. An actor may have several stops on " +
     "one route, such as the start and the end of a round trip. lead_time is the ISO 8601 duration of the leg from the previous stop, " +
     "such as P2D or PT4H30M, and is ignored on the first stop; reverse_lead_time is the duration of the same leg backwards on a " +
-    "bidirectional route, equal to lead_time when omitted.",
+    "bidirectional route, equal to lead_time when omitted. Two consecutive stops, a leg, must be in the same level, or one of them must own an " +
+    "interior whose level is the level of the other (rule route_leg_in_level); a stop that breaks it is refused.",
   parameters: {
     type: "object",
     properties: {
@@ -353,6 +354,7 @@ export const addRouteStopAction: ScflowActionDefinition<AddRouteStopParams, Rout
   },
   async run(params, context) {
     const stop = await addRouteStop(context, params);
+    await checkRouteLegsInLevel(context, params.route);
     return summarizeStop(stop);
   },
 };
@@ -365,7 +367,7 @@ export const updateRouteStopAction: ScflowActionDefinition<UpdateRouteStopParams
   description:
     "Moves a stop of a route to another position, given by sequence, or changes its lead times or tags, and returns it. The other " +
     "stops keep their order. null clears a lead time. A move after which the route no longer serves one of its flows, a stop of the " +
-    "source before a stop of the destination, is refused.",
+    "source before a stop of the destination, is refused, and so is a move that makes a leg leave its level (rule route_leg_in_level).",
   parameters: {
     type: "object",
     properties: {
@@ -398,6 +400,7 @@ export const updateRouteStopAction: ScflowActionDefinition<UpdateRouteStopParams
       others.splice(params.sequence - 1, 0, stop);
       await renumber(context, others);
       await checkRouteServesFlows(context, routeId);
+      await checkRouteLegsInLevel(context, routeId);
     }
     return summarizeStop(await loadInstance(context, "scflow.route_stop", stop.id));
   },
@@ -412,7 +415,8 @@ export const removeRouteStopAction: ScflowActionDefinition<RemoveRouteStopParams
   description:
     "Removes a stop from its route and returns its id; the following stops move one place up. It is refused when a flow of the route " +
     "needs the stop: its source or destination would no longer be a stop, or no stop of its source would come before a stop of its " +
-    "destination. The cascade parameter is accepted for consistency with the other delete actions and changes nothing.",
+    "destination, or when the stops on each side of it, which become consecutive, are not in one level (rule route_leg_in_level). " +
+    "The cascade parameter is accepted for consistency with the other delete actions and changes nothing.",
   parameters: {
     type: "object",
     properties: {
@@ -428,6 +432,7 @@ export const removeRouteStopAction: ScflowActionDefinition<RemoveRouteStopParams
     await deleteById(context, "scflow.route_stop", stop.id);
     await renumber(context, await stopsOf(context, routeId));
     await checkRouteServesFlows(context, routeId);
+    await checkRouteLegsInLevel(context, routeId);
     return { id: params.id };
   },
 };
@@ -459,7 +464,7 @@ export const setFlowRouteAction: ScflowActionDefinition<SetFlowRouteParams, Flow
       input: { route: params.route },
     });
     if (params.route !== null) await checkRouteServesFlows(context, params.route, [params.id]);
-    return summarizeFlow(after[0] as unknown as Instance);
+    return summarizeFlow(context, after[0] as unknown as Instance);
   },
 };
 
@@ -492,9 +497,11 @@ export const createRouteFromFlowsAction: ScflowActionDefinition<CreateRouteFromF
   async run(params, context) {
     const flowIds = [...new Set(params.flows)];
     const flows = await Promise.all(flowIds.map((id) => loadInstance(context, "scflow.flow", id)));
+    const ends = await Promise.all(flows.map((flow) => flowEnds(context, flow)));
     const [first] = flows;
-    for (const flow of flows) {
-      if (flow.source !== first.source || flow.destination !== first.destination) {
+    const [firstEnds] = ends;
+    for (const [index, flow] of flows.entries()) {
+      if (ends[index].source !== firstEnds.source || ends[index].destination !== firstEnds.destination) {
         throw new Error(`flow "${flow.id}" does not share the source and the destination of flow "${first.id}"`);
       }
       if (flow.route) {
@@ -503,10 +510,10 @@ export const createRouteFromFlowsAction: ScflowActionDefinition<CreateRouteFromF
     }
     const bidirectional = params.bidirectional ?? flows.some((flow) => flow.bidirectional === true);
     const route = await createRoute(context, { ...params, bidirectional });
-    await addRouteStop(context, { route: route.id, actor: first.source as string });
+    await addRouteStop(context, { route: route.id, actor: firstEnds.source });
     await addRouteStop(context, {
       route: route.id,
-      actor: first.destination as string,
+      actor: firstEnds.destination,
       ...(params.lead_time === undefined ? {} : { lead_time: params.lead_time }),
       ...(params.reverse_lead_time === undefined ? {} : { reverse_lead_time: params.reverse_lead_time }),
     });
@@ -514,6 +521,7 @@ export const createRouteFromFlowsAction: ScflowActionDefinition<CreateRouteFromF
       await context.runCommand(context.locator, { kind: "update", schema: "scflow.flow", filters: { id }, input: { route: route.id } });
     }
     await checkRouteServesFlows(context, route.id);
+    await checkRouteLegsInLevel(context, route.id);
     return summarizeRoute(context, route);
   },
 };
@@ -546,20 +554,21 @@ export const inspectRouteAction: ScflowActionDefinition<InspectRouteParams, Insp
     const bidirectional = route.bidirectional === true;
     const leadTime = (from: string, to: string) => leadTimeOnRoute(stopInputs(stops), from, to, bidirectional)?.lead_time ?? null;
 
-    const lead_times = flows.map((flow): RouteFlowLeadTime => {
-      const source = flow.source as string;
-      const destination = flow.destination as string;
-      return {
+    const lead_times: RouteFlowLeadTime[] = [];
+    const ends = new Set<string>();
+    for (const flow of flows) {
+      const { source, destination, item } = await flowEnds(context, flow);
+      ends.add(source).add(destination);
+      lead_times.push({
         id: flow.id,
         source,
         destination,
         bidirectional: flow.bidirectional === true,
-        ...(flow.item ? { item: flow.item as string } : {}),
+        item,
         lead_time: leadTime(source, destination),
         ...(flow.bidirectional === true ? { reverse_lead_time: leadTime(destination, source) } : {}),
-      };
-    });
-    const ends = new Set(flows.flatMap((flow) => [flow.source as string, flow.destination as string]));
+      });
+    }
     const stops_without_flow = stops.filter((stop) => !ends.has(stop.actor as string)).map((stop) => stop.id);
     return { ...summary, domain: routeType.domain as string, lead_times, stops_without_flow };
   },
@@ -596,8 +605,7 @@ export async function checkRouteServesFlows(context: ActionAccess, routeId: stri
   const bidirectional = route.bidirectional === true;
   const flows = (await query(context, "scflow.flow", { route: routeId })).filter((flow) => !flowIds || flowIds.includes(flow.id));
   for (const flow of flows) {
-    const source = flow.source as string;
-    const destination = flow.destination as string;
+    const { source, destination } = await flowEnds(context, flow);
     if (!actors.has(source) || !actors.has(destination)) continue;
     const served =
       leadTimeOnRoute(stops, source, destination, bidirectional) !== undefined &&
@@ -607,6 +615,53 @@ export async function checkRouteServesFlows(context: ActionAccess, routeId: stri
       throw new Error(`rule route_serves_flow: route "${labelOf(route)}" does not serve flow "${flow.id}" ${direction}`);
     }
   }
+}
+
+/**
+ * Whether the actors `a` and `b` are in the same level, or one of them owns an interior whose level
+ * is the level of the other: what a flow and a leg of a route require (`flow_stays_in_level`,
+ * `route_leg_in_level`). `levels` maps a scope to its level and `owners` a level to the owner of its
+ * interior, as the scopes give them.
+ */
+function sameLevel(
+  a: Instance,
+  b: Instance,
+  scopes: ReadonlyMap<string, Instance>,
+): boolean {
+  const levelA = scopes.get(a.scope as string)?.level as string | undefined;
+  const levelB = scopes.get(b.scope as string)?.level as string | undefined;
+  if (levelA === undefined || levelB === undefined) return false;
+  return levelA === levelB || scopes.get(levelA)?.owner_actor === b.id || scopes.get(levelB)?.owner_actor === a.id;
+}
+
+/**
+ * Refuses the legs of a route whose two stops are not in one level (rule `route_leg_in_level`): the
+ * actors of two consecutive stops are in the same level, or one of them owns an interior whose level is
+ * the level of the other. The rule compares two stops, so the actions that write the stops check it.
+ *
+ * @throws When a leg leaves its level, naming the rule, the route and the two stops.
+ */
+export async function checkRouteLegsInLevel(context: ActionAccess, routeId: string): Promise<void> {
+  const stops = await stopsOf(context, routeId);
+  if (stops.length < 2) return;
+  const route = await loadInstance(context, "scflow.route", routeId);
+  const scopes = new Map((await query(context, "scflow.scope")).map((scope) => [scope.id, scope]));
+  const actors = new Map((await query(context, "scflow.actor")).map((actor) => [actor.id, actor]));
+  for (let i = 1; i < stops.length; i += 1) {
+    const from = actors.get(stops[i - 1].actor as string);
+    const to = actors.get(stops[i].actor as string);
+    if (from && to && !sameLevel(from, to, scopes)) {
+      throw new Error(
+        `rule route_leg_in_level: route "${labelOf(route)}" has a leg from stop ${stops[i - 1].sequence} ("${labelOf(from)}") to stop ${stops[i].sequence} ("${labelOf(to)}") that leaves its level`,
+      );
+    }
+  }
+}
+
+/** Checks the legs of every route that stops at the actor, as `scflow/update_actor` does after a move to another scope. */
+export async function checkRouteLegsAtActor(context: ActionAccess, actorId: string): Promise<void> {
+  const routes = new Set((await query(context, "scflow.route_stop", { actor: actorId })).map((stop) => stop.route as string));
+  for (const routeId of routes) await checkRouteLegsInLevel(context, routeId);
 }
 
 /** The stops of a route, in the order of their sequence. */

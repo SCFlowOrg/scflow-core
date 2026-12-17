@@ -1,5 +1,6 @@
-import { type Instance } from "./refs.js";
+import { loadInstance, type Instance } from "./refs.js";
 import {
+  type ActionAccess,
   cascadeParam,
   FLOW_DOMAINS,
   localizedTextParam,
@@ -10,7 +11,7 @@ import {
   unique,
 } from "./params.js";
 import { deleteById } from "./delete-impact.js";
-import { createFlow, setFlowItem } from "../flows.js";
+import { createFlow } from "../flows.js";
 import { localizedText } from "./text.js";
 import { checkRouteServesFlows } from "./routes.js";
 
@@ -44,18 +45,14 @@ export interface FlowTypeSummary {
 export interface CreateFlowParams {
   source: string;
   destination: string;
+  item: string;
+  source_name?: string;
+  destination_name?: string;
   type?: string;
-  item?: string;
   bidirectional?: boolean;
   route?: string;
   description?: string | Record<string, string>;
   tags?: string[];
-}
-
-/** Parameters of `scflow/set_flow_item`. */
-export interface SetFlowItemParams {
-  id: string;
-  item: string;
 }
 
 /** Parameters of `scflow/update_flow`. */
@@ -74,15 +71,23 @@ export interface DeleteFlowParams {
 }
 
 /**
- * A flow as `scflow/create_flow` returns it; `type` is absent when it has none, `item` when it carries none and
- * `route` when it travels on none. A flow has no name: its source, destination, item and route identify it.
+ * A flow as `scflow/create_flow` returns it; `type` is absent when it has none and `route` when it travels on none.
+ * A flow has no name: its two held items and its route identify it. Its `source`, `destination` and `item` are
+ * derived, never stored: the actors of its held items and the item they carry.
  */
 export interface FlowSummary {
   id: string;
+  /** The held item the flow leaves. */
+  from_held_item: string;
+  /** The held item the flow reaches. */
+  to_held_item: string;
+  /** The actor of `from_held_item`. */
   source: string;
+  /** The actor of `to_held_item`. */
   destination: string;
+  /** The item of the two held items. */
+  item: string;
   type?: string;
-  item?: string;
   bidirectional: boolean;
   route?: string;
 }
@@ -164,22 +169,25 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
   writes: ["flow", "item_at_actor"],
   title: "Create a flow",
   description:
-    "Creates a flow from a source actor to a destination actor and returns it. " +
+    "Creates a flow that carries an item from a source actor to a destination actor and returns it. A flow links two held items: " +
+    "the held item of the item at the source, found by source_name (empty by default), and the one at the destination, found by destination_name; " +
+    "the actor that does not hold the item under that name yet holds it afterwards, and the domain of the item must be among the domains of both actors. " +
+    "The same held item twice is refused: to transfer an item between two stocks of one actor, such as available stock and quarantine, give a source_name or a destination_name that differs. " +
     "Set bidirectional to true so that the flow carries items in both directions; it is one-way otherwise. " +
-    "A flow has no name: its source, destination, item and route identify it, and the description holds what else there is to say. " +
-    "A flow carries at most one item, given by item. A flow between an actor and one of its child actors, in either direction, " +
-    "must carry an item, otherwise the action fails. The domain of the item must be among the domains of both actors, " +
-    "and the actors that do not hold the item yet hold it afterwards. " +
-    "Give type to say what the flow means: its domain must be among the domains of both actors and is the domain of the item; " +
-    "a flow without an item takes its domain from its type. " +
+    "A flow has no name: its two held items and its route identify it, and the description holds what else there is to say. " +
+    "A flow stays in its level: the two actors are in the same level, or one of them owns an interior that is the level of the other, " +
+    "and the held item of the owner of an interior is its port. " +
+    "Give type to say what the flow means: its domain must be the domain of the item. " +
     "Give route to make the flow travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route.",
   parameters: {
     type: "object",
     properties: {
       source: refParam("actor", "Id or name of the actor the flow starts from."),
       destination: refParam("actor", "Id or name of the actor the flow arrives at."),
+      item: refParam("item", "Id or name of the item the flow carries."),
+      source_name: { type: "string", description: "Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted." },
+      destination_name: { type: "string", description: "Name of the held item the flow reaches at the destination, such as the name of a port of an interior; empty when omitted." },
       type: refParam("flow_type", "Id or name of the flow type; none when omitted."),
-      item: refParam("item", "Id or name of the item the flow carries; required between an actor and its child."),
       bidirectional: {
         type: "boolean",
         description: "Whether the flow carries items in both directions; false when omitted.",
@@ -188,7 +196,7 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
       description: localizedTextParam("Markdown description of the flow."),
       tags: tagsParam("Tags of the flow."),
     },
-    required: ["source", "destination"],
+    required: ["source", "destination", "item"],
     additionalProperties: false,
   },
   async run(params, context) {
@@ -199,39 +207,17 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
     const flow = await createFlow(context, context.locator, {
       source: params.source,
       destination: params.destination,
+      item: params.item,
+      ...(params.source_name === undefined ? {} : { source_name: params.source_name }),
+      ...(params.destination_name === undefined ? {} : { destination_name: params.destination_name }),
       ...(params.type === undefined ? {} : { type: params.type }),
-      ...(params.item === undefined ? {} : { item: params.item }),
       ...(bidirectional === undefined ? {} : { bidirectional }),
       ...(params.route === undefined ? {} : { route: params.route }),
       ...(description === undefined ? {} : { description }),
       ...(tags === undefined ? {} : { tags }),
     });
     if (params.route !== undefined) await checkRouteServesFlows(context, params.route, [flow.id as string]);
-    return summarizeFlow(flow as unknown as Instance);
-  },
-};
-
-/** Sets the item of a flow; see `scflow/set_flow_item` in the topic `scflow/actions`. */
-export const setFlowItemAction: ScflowActionDefinition<SetFlowItemParams, FlowSummary> = {
-  id: "scflow/set_flow_item",
-  writes: ["flow", "item_at_actor"],
-  title: "Set the item of a flow",
-  description:
-    "Sets the item carried by a flow that carries none, and returns the flow. The item of a flow never changes and is never removed: " +
-    "the action fails when the flow carries another item, and changes nothing when it already carries this one. " +
-    "The domain of the item must be among the domains of both the source and the destination, and is the domain of the flow type " +
-    "when the flow has one. The actors that do not hold the item yet hold it afterwards.",
-  parameters: {
-    type: "object",
-    properties: {
-      id: refParam("flow", "Id of the flow."),
-      item: refParam("item", "Id or name of the item."),
-    },
-    required: ["id", "item"],
-    additionalProperties: false,
-  },
-  async run(params, context) {
-    return summarizeFlow((await setFlowItem(context, context.locator, { flow: params.id, item: params.item })) as unknown as Instance);
+    return summarizeFlow(context, flow as unknown as Instance);
   },
 };
 
@@ -242,9 +228,8 @@ export const updateFlowAction: ScflowActionDefinition<UpdateFlowParams, FlowSumm
   title: "Update a flow",
   description:
     "Changes the type, bidirectional flag, description or tags of a flow and returns it. Only the given properties change; " +
-    "type accepts null to remove it. A type whose domain differs from the item or the route of the flow, or is not among the " +
-    "domains of both its ends, is refused. " +
-    "The source and the destination of a flow never change: delete the flow and create it again. " +
+    "type accepts null to remove it. A type whose domain differs from the item or the route of the flow is refused. " +
+    "The held items of a flow, so its source, its destination and its item, never change: delete the flow and create it again. " +
     "Making a flow bidirectional is refused when its route does not serve the other direction. Its route changes with scflow/set_flow_route.",
   parameters: {
     type: "object",
@@ -288,7 +273,7 @@ export const updateFlowAction: ScflowActionDefinition<UpdateFlowParams, FlowSumm
     });
     const flow = after[0] as unknown as Instance;
     if (bidirectional === true && flow.route) await checkRouteServesFlows(context, flow.route as string, [flow.id]);
-    return summarizeFlow(flow);
+    return summarizeFlow(context, flow);
   },
 };
 
@@ -315,21 +300,32 @@ export const deleteFlowAction: ScflowActionDefinition<DeleteFlowParams, { id: st
 };
 
 /** The actions of the lot flows and connectivity, in catalog order. */
-export const FLOW_ACTIONS = [createFlowTypeAction, deleteFlowTypeAction, createFlowAction, updateFlowAction, setFlowItemAction, deleteFlowAction] as const;
+export const FLOW_ACTIONS = [createFlowTypeAction, deleteFlowTypeAction, createFlowAction, updateFlowAction, deleteFlowAction] as const;
+
+/** The two held items of a flow, with their actors and the item they carry: what its source, destination and item are. */
+export async function flowEnds(
+  context: ActionAccess,
+  flow: Instance,
+): Promise<{ from: Instance; to: Instance; source: string; destination: string; item: string }> {
+  const from = await loadInstance(context, "scflow.item_at_actor", flow.from_held_item);
+  const to = await loadInstance(context, "scflow.item_at_actor", flow.to_held_item);
+  return { from, to, source: from.actor as string, destination: to.actor as string, item: from.item as string };
+}
 
 /** The summary of a flow that the flow actions return. */
-export function summarizeFlow(flow: Instance): FlowSummary {
+export async function summarizeFlow(context: ActionAccess, flow: Instance): Promise<FlowSummary> {
+  const ends = await flowEnds(context, flow);
   const summary: FlowSummary = {
     id: flow.id,
-    source: flow.source as string,
-    destination: flow.destination as string,
+    from_held_item: flow.from_held_item as string,
+    to_held_item: flow.to_held_item as string,
+    source: ends.source,
+    destination: ends.destination,
+    item: ends.item,
     bidirectional: flow.bidirectional as boolean,
   };
   if (flow.type) {
     summary.type = flow.type as string;
-  }
-  if (flow.item) {
-    summary.item = flow.item as string;
   }
   if (flow.route) {
     summary.route = flow.route as string;

@@ -2,8 +2,8 @@ import { SCALAR_TYPES, SCHEMA_LIST } from "./schemas.generated.js";
 
 export { createActor } from "./actors.js";
 export type { CreateActorInput } from "./actors.js";
-export { createFlow, getCommonFlowDomains, setFlowItem } from "./flows.js";
-export type { CreateFlowInput, FlowEndsInput, SetFlowItemInput } from "./flows.js";
+export { createFlow, getCommonFlowDomains } from "./flows.js";
+export type { CreateFlowInput, FlowEndsInput } from "./flows.js";
 export { addDurations, DURATION_PATTERN, leadTimeOnRoute } from "./routes.js";
 export type { RoutePath, StopInput } from "./routes.js";
 export { balanceOf, hintFor } from "./balance.js";
@@ -85,7 +85,6 @@ export type {
   RemoveNoteParams,
   ScflowAction,
   ScopeSummary,
-  SetFlowItemParams,
   TransformationLineSummary,
   TransformationSummary,
   TransformationTypeSummary,
