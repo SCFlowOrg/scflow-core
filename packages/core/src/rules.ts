@@ -1,19 +1,21 @@
 import { clone, collectExtendingSchemas, isSchemaOrDescendant, keyOf, resolveVirtualProperties } from "./command.js";
 import { modelError } from "./errors.js";
 import { isFacet } from "./facets.js";
+import { pathCrosses, pathReach } from "./paths.js";
 import { matchFilter, operandPath, valueOnPath } from "./filter.js";
 import type { FilterEvalContext } from "./filter.js";
 import { isModelSchema } from "./modelUpgrade.js";
-import { checksOf, uniqueGroupsOf } from "./ruleDeclarations.js";
+import { acyclicGroupsOf, checksOf, uniqueGroupsOf } from "./ruleDeclarations.js";
 import type { CheckRule } from "./ruleDeclarations.js";
 import { subjectOf } from "./ruleLabels.js";
 import type { LabelSource } from "./ruleLabels.js";
 import { EACH, hasRules, thisPath } from "./ruleValidation.js";
 import type { Resolvers } from "./resolvers.js";
 import { importNamespaceOf } from "./resolvers.js";
-import { loadNamedInstances, nameBreaches, namedSchemas } from "./names.js";
+import { loadNamedInstances, nameBreaches, namedSchemas, scopeLoops } from "./names.js";
 import type { NamedInstances } from "./names.js";
-import { findProperty, keyPropertyName } from "./schema.js";
+import type { PathMemo } from "./paths.js";
+import { findProperty, keyPropertyName, nameScopeOf } from "./schema.js";
 import { derivePropertyRoles, resolveType } from "./schemaProcessing.js";
 import type { Key, NormalizedSchema, PersistenceInterface, TransientObject, TransientValue } from "./types.js";
 
@@ -186,6 +188,26 @@ export async function evaluateRules(
     return out;
   };
 
+  // whether a sequence of hops, each along one of the paths, leads from the instance back to itself
+  const hopMemo: PathMemo = new Map();
+  const leadsBack = async (follow: string[], schema: NormalizedSchema, start: TransientObject, startKey: Key): Promise<boolean> => {
+    const seen = new Set<Key>();
+    const frontier: TransientObject[] = [start];
+    while (frontier.length > 0) {
+      const node = frontier.pop() as TransientObject;
+      for (const path of follow) {
+        const next = await pathReach(impl, rest, resolvers, schema, node, path, hopMemo);
+        if (next === null) continue;
+        if (next === startKey) return true;
+        if (seen.has(next)) continue;
+        seen.add(next);
+        const found = await impl.getInstance(rest, schema.name, next, derivePropertyRoles(schema));
+        if (found !== null && typeof found === "object" && !Array.isArray(found)) frontier.push(found as TransientObject);
+      }
+    }
+    return false;
+  };
+
   let namedIndex: Promise<NamedInstances> | undefined;
   const loadNamed = () => (namedIndex ??= loadNamedInstances(impl, rest, resolvers));
   const labels: LabelSource = { resolvers, named: loadNamed, listFamily };
@@ -194,8 +216,11 @@ export async function evaluateRules(
     const checks = checksOf(schema.constraints);
     const groups = uniqueGroupsOf(schema.constraints);
     const acyclic = schema.properties.filter((p) => p.constraints.acyclic === true);
+    const hopGroups = acyclicGroupsOf(schema.constraints);
+    // a hop reads other instances: when one of them changed, any instance may now lead back to itself without being written
+    const hopsChanged = hopGroups.some((g) => g.follow.some((path) => pathCrosses(schema, path, resolvers).some(touches)));
     const all = scope === "all";
-    const everyInstance = all || checks.some((check) => dependencies(schema, check, resolvers).some(touches));
+    const everyInstance = all || hopsChanged || checks.some((check) => dependencies(schema, check, resolvers).some(touches));
     const writtenHere = written.get(schema.name) ?? new Set<Key>();
     if (!everyInstance && writtenHere.size === 0) continue;
 
@@ -225,6 +250,11 @@ export async function evaluateRules(
         }
       }
 
+      for (const group of hopGroups) {
+        if (!isWritten && !hopsChanged) continue;
+        if (await leadsBack(group.follow, schema, raw, key)) await breach(group.name, group.message ?? `following ${group.follow.map((p) => `"${p}"`).join(" or ")} leads back to it`);
+      }
+
       if (!isWritten) continue;
       for (const group of groups) {
         const values = group.properties.map((p) => instance[p]);
@@ -232,8 +262,8 @@ export async function evaluateRules(
           const prop = findProperty(schema, p);
           return prop !== undefined && resolveType(prop.type, resolvers.ctx).kind === "relation";
         };
-        // a group with a null relation does not count
-        if (group.properties.some((p, i) => relation(p) && (values[i] === null || values[i] === undefined))) continue;
+        // a group with a null relation does not count, unless `empty_counts` makes the null a value
+        if (group.properties.some((p, i) => relation(p) && !(group.empty_counts ?? []).includes(p) && (values[i] === null || values[i] === undefined))) continue;
         const root = uniqueRoot(schema, group.name, resolvers);
         for (const other of await listFamily(root)) {
           if (other.schema.name === schema.name && keyOf(other.schema, other.instance) === key) continue;
@@ -268,9 +298,13 @@ export async function evaluateRules(
   if (named.length > 0) {
     const writtenNamed = new Set<Key>();
     for (const schema of named) for (const key of written.get(schema.name) ?? []) writtenNamed.add(key);
-    if (scope === "all" || writtenNamed.size > 0) {
-      const breaches = nameBreaches(await loadNamed(), scope === "all" ? "all" : writtenNamed);
-      for (const b of breaches) violations.push({ rule: "name_scope", schema: b.schema, key: b.key, message: b.message });
+    // The scope of an instance may be read through other instances, by a path: when one of them changed, any instance of the
+    // family may have changed scope without being written, so every instance can be at fault.
+    const pathChanged = named.some((s) => nameScopeOf(s).some((entry) => pathCrosses(s, entry, resolvers).some(touches)));
+    if (scope === "all" || pathChanged || writtenNamed.size > 0) {
+      const at = scope === "all" || pathChanged ? "all" : writtenNamed;
+      const index = await loadNamed();
+      for (const b of [...scopeLoops(index, at), ...nameBreaches(index, at)]) violations.push({ rule: "name_scope", schema: b.schema, key: b.key, message: b.message });
     }
   }
   return violations;

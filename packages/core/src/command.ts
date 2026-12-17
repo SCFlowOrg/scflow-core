@@ -11,6 +11,7 @@ import {
   writeFacetValues,
 } from "./facets.js";
 import { validateLanguages } from "./languages.js";
+import { chainRoot, isDerivedRelation } from "./derivedRelation.js";
 import { resolveCreateId } from "./ids.js";
 import { checkFilter, checkFilterOnCandidates, matchFilter, valueOnPath } from "./filter.js";
 import type { Filter as CommandFilter } from "./types.js";
@@ -395,6 +396,11 @@ function computePropertyValue(
   schema: NormalizedSchema,
   datasetValue: TransientValue,
 ): TransientValue {
+  if (isDerivedRelation(prop)) {
+    // its value follows from the relation it follows, so it is never given (see Derived relation)
+    if (hasProvided) throw modelError("constraint_violation", `"${prop.name}" is derived from "${prop.constraints.chain_root}" on "${schema.name}" and cannot be written`);
+    return null;
+  }
   const isArray = prop.constraints.is_array === true;
   if (resolved.kind === "map") {
     if (!hasProvided && prop.default_value !== null) {
@@ -853,6 +859,10 @@ async function resolveInverseRelations(
 ): Promise<TransientObject> {
   const key = keyOf(schema, instance);
   for (const prop of schema.properties) {
+    if (isDerivedRelation(prop)) {
+      instance[prop.name] = await chainRoot(impl, rest, resolvers.ctx, schema, instance, prop);
+      continue;
+    }
     if (prop.constraints.__generated !== true) continue;
     const inv = findInverseProperty(resolvers, schema, prop.name);
     if (!inv) continue;
@@ -871,7 +881,7 @@ async function resolveInverseRelations(
 function withoutVirtualRelations(schema: NormalizedSchema, instance: TransientObject): TransientObject {
   const stripped: TransientObject = { ...instance };
   for (const prop of schema.properties) {
-    if (prop.constraints.__generated === true || facetOfProperty(prop) !== undefined) {
+    if (prop.constraints.__generated === true || isDerivedRelation(prop) || facetOfProperty(prop) !== undefined) {
       delete stripped[prop.name];
     }
   }

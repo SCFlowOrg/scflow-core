@@ -28,6 +28,17 @@ export interface CheckRule {
 export interface UniqueGroup {
   name: string;
   properties: string[];
+  /** The relations of `properties` whose null counts as a value: two instances that share every value, those being null on both, break the rule. */
+  empty_counts?: string[];
+  /** What the group requires, in words, given by a refusal. */
+  message?: string;
+}
+
+/** A group of `acyclic`: no sequence of hops, each along one of the paths of `follow`, leads back to the instance it started from. */
+export interface AcyclicGroup {
+  name: string;
+  /** Paths of single-valued relations, each from an instance of the schema to an instance of the schema or of an ancestor of it. */
+  follow: string[];
   /** What the group requires, in words, given by a refusal. */
   message?: string;
 }
@@ -57,6 +68,24 @@ export function checksOf(constraints: Record<string, TransientValue>): CheckRule
 /** The `unique` groups of a schema's constraints, as stored. */
 export function uniqueGroupsOf(constraints: Record<string, TransientValue>): UniqueGroup[] {
   return Array.isArray(constraints.unique) ? (constraints.unique as unknown as UniqueGroup[]) : [];
+}
+
+/** The `acyclic` groups of a schema's constraints, as stored. */
+export function acyclicGroupsOf(constraints: Record<string, TransientValue>): AcyclicGroup[] {
+  return Array.isArray(constraints.acyclic) ? (constraints.acyclic as unknown as AcyclicGroup[]) : [];
+}
+
+function readAcyclicGroup(schemaName: string, raw: TransientValue, i: number): AcyclicGroup {
+  if (!isMapping(raw)) fail(schemaName, `acyclic[${i}] must be a mapping`);
+  const extra = Object.keys(raw).filter((k) => k !== "name" && k !== "follow" && k !== "message");
+  if (extra.length > 0) fail(schemaName, `acyclic[${i}] takes "name", "follow" and "message" only`);
+  if (typeof raw.name !== "string" || !IDENTIFIER.test(raw.name)) fail(schemaName, `acyclic[${i}] needs a "name" that is an identifier`);
+  const follow = raw.follow;
+  const isPath = (p: unknown) => typeof p === "string" && p.split(".").every((step) => IDENTIFIER.test(step));
+  if (!Array.isArray(follow) || follow.length === 0 || !follow.every(isPath)) {
+    fail(schemaName, `the acyclic group "${raw.name}" lists in "follow" paths of relations separated by dots`);
+  }
+  return { name: raw.name, follow: [...(follow as string[])], ...readMessage(schemaName, raw.message, `the acyclic group "${raw.name}"`) };
 }
 
 function readCheck(schemaName: string, raw: TransientValue, i: number): CheckRule {
@@ -93,8 +122,8 @@ function readCheck(schemaName: string, raw: TransientValue, i: number): CheckRul
 
 function readUniqueGroup(schemaName: string, raw: TransientValue, i: number, properties: NormalizedProperty[]): UniqueGroup {
   if (!isMapping(raw)) fail(schemaName, `unique[${i}] must be a mapping`);
-  const extra = Object.keys(raw).filter((k) => k !== "name" && k !== "properties" && k !== "message");
-  if (extra.length > 0) fail(schemaName, `unique[${i}] takes "name", "properties" and "message" only`);
+  const extra = Object.keys(raw).filter((k) => k !== "name" && k !== "properties" && k !== "empty_counts" && k !== "message");
+  if (extra.length > 0) fail(schemaName, `unique[${i}] takes "name", "properties", "empty_counts" and "message" only`);
   if (typeof raw.name !== "string" || !IDENTIFIER.test(raw.name)) fail(schemaName, `unique[${i}] needs a "name" that is an identifier`);
   const props = raw.properties;
   if (!Array.isArray(props) || props.length === 0 || props.some((p) => typeof p !== "string")) {
@@ -107,7 +136,18 @@ function readUniqueGroup(schemaName: string, raw: TransientValue, i: number, pro
       fail(schemaName, `the unique group "${raw.name}" names "${name}", which is not a scalar nor a single-valued relation`);
     }
   }
-  return { name: raw.name, properties: [...(props as string[])], ...readMessage(schemaName, raw.message, `the unique group "${raw.name}"`) };
+  const group: UniqueGroup = { name: raw.name, properties: [...(props as string[])], ...readMessage(schemaName, raw.message, `the unique group "${raw.name}"`) };
+  if (raw.empty_counts !== undefined) {
+    const counted = raw.empty_counts;
+    if (!Array.isArray(counted) || counted.length === 0 || counted.some((p) => typeof p !== "string")) {
+      fail(schemaName, `the "empty_counts" of the unique group "${raw.name}" lists relations of the group`);
+    }
+    for (const name of counted as string[]) {
+      if (!group.properties.includes(name)) fail(schemaName, `the unique group "${raw.name}" counts the null of "${name}", which is not one of its properties`);
+    }
+    group.empty_counts = [...(counted as string[])];
+  }
+  return group;
 }
 
 /**
@@ -124,15 +164,18 @@ export function processRuleDeclarations(
   own: Record<string, TransientValue>,
   parent: Record<string, TransientValue> | undefined,
   properties: NormalizedProperty[],
-): { checks?: TransientValue; unique?: TransientValue } {
+): { checks?: TransientValue; unique?: TransientValue; acyclic?: TransientValue } {
   if (own.checks !== undefined && !Array.isArray(own.checks)) fail(schemaName, `"checks" is a list of named rules`);
   if (own.unique !== undefined && !Array.isArray(own.unique)) fail(schemaName, `"unique" is a list of named groups`);
+  if (own.acyclic !== undefined && !Array.isArray(own.acyclic)) fail(schemaName, `"acyclic" is a list of named groups`);
   const ownChecks = ((own.checks as TransientValue[] | undefined) ?? []).map((c, i) => readCheck(schemaName, c, i));
   const ownGroups = ((own.unique as TransientValue[] | undefined) ?? []).map((g, i) => readUniqueGroup(schemaName, g, i, properties));
+  const ownAcyclic = ((own.acyclic as TransientValue[] | undefined) ?? []).map((g, i) => readAcyclicGroup(schemaName, g, i));
+  const acyclic = [...acyclicGroupsOf(parent ?? {}), ...ownAcyclic];
   const checks = [...checksOf(parent ?? {}), ...ownChecks];
   const unique = [...uniqueGroupsOf(parent ?? {}), ...ownGroups];
   const names = new Set<string>();
-  for (const rule of [...checks, ...unique]) {
+  for (const rule of [...checks, ...unique, ...acyclic]) {
     if (names.has(rule.name)) fail(schemaName, `the rule "${rule.name}" is declared twice`);
     names.add(rule.name);
   }
@@ -145,7 +188,8 @@ export function processRuleDeclarations(
       fail(schemaName, `"${prop.name}" is acyclic, which only a single-valued relation can be`);
     }
   }
-  const out: { checks?: TransientValue; unique?: TransientValue } = {};
+  const out: { checks?: TransientValue; unique?: TransientValue; acyclic?: TransientValue } = {};
+  if (acyclic.length > 0) out.acyclic = acyclic as unknown as TransientValue;
   if (checks.length > 0) out.checks = checks as unknown as TransientValue;
   if (unique.length > 0) out.unique = unique as unknown as TransientValue;
   return out;

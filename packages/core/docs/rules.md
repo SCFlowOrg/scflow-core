@@ -10,6 +10,7 @@ it never writes. The normative text is
 | An instance that must exist | `checks` entry with `exists` | at the end of the transaction |
 | No two instances share values | `unique` group | at the end of the transaction |
 | No cycle in a relation | `acyclic` on the relation | at the end of the transaction |
+| No cycle through several relations | `acyclic` groups on the schema | at the end of the transaction |
 | A value set once | `set_once` on the property | by the command |
 | Consent to a delete | `on_delete: confirm` on the relation | by the `delete` (see [authoring.md](authoring.md), Deleting the target) |
 
@@ -55,14 +56,47 @@ unique:
 ## `unique`, `acyclic`, `set_once`
 
 - A `unique` group lists direct scalars or single-valued relations. A group with
-  a null relation does not count. With `extends`, a group declared on a base
-  schema covers its descendants together.
+  a null relation does not count, unless `empty_counts` lists it: the null of
+  a relation named there is a value like another, so two flows between the
+  same two items, both with no route, break `properties: [source, destination,
+  route]` with `empty_counts: [route]`. `empty_counts` names relations of the
+  group only. With `extends`, a group declared on a base schema covers its
+  descendants together.
 - `acyclic` goes on a single-valued relation to its own schema or an ancestor:
   following it from an instance never leads back to that instance. The rule of a
   breach is named after the property.
+- `acyclic` can also be a list of named groups on the schema, for a cycle that
+  alternates between schemas. Each group has a `follow`, a list of paths of
+  single-valued relations (derived ones included) that start at an instance of
+  the schema and reach an instance of the schema or of an ancestor: a hop
+  follows one of them, and no sequence of hops leads back to the instance it
+  started from. A path that meets a null relation stops that hop. The rule of a
+  breach is named after the group. The `acyclic` of one relation is the group
+  `follow: [relation]`.
+
+  ```yaml
+  name: scope
+  acyclic:
+    - name: scope_containment
+      follow: [parent_scope, holder.scope]
+      message: a scope cannot contain itself, directly or through an actor
+  ```
 - `set_once` lets a value go from no value (a null relation, or `""`, `0`,
   `false`) to a value once. Setting the same value again is accepted; any other
   change or clearing it fails with `constraint_violation` at once.
+
+## Derived relation
+
+`chain_root: relation` on a relation makes it the root of the chain of an
+`acyclic` relation of the same schema: `level` with `chain_root: parent_scope`
+is the scope at the top of the parents of a scope, the scope itself when it has
+none. It is computed when read, never stored, and a path of a filter or a rule
+crosses it like any relation. Giving it a value on `create` or `update` fails
+with `constraint_violation`, as does a declaration that follows a relation that
+is not `acyclic`, or that carries `mandatory`, `default_value`, `constant`,
+`set_once`, `owns`, `owner`, `on_delete` or an inverse. The engine reads it in
+`derivedRelation.ts`; the specification is Derived relation in
+`spec/meta-model.md`.
 
 A schema extending another keeps the `checks` and `unique` groups of its parent
 and adds its own.

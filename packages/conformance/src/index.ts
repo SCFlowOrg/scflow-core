@@ -9,6 +9,7 @@ import { addModuleCases } from "./addModule.js";
 import { moduleUpgradeCases } from "./moduleUpgrade.js";
 import { procedureCases } from "./procedures.js";
 import { ruleCases } from "./rules.js";
+import { mechanismCases } from "./mechanisms.js";
 import { languageCases } from "./languages.js";
 import { writeCases } from "./writes.js";
 
@@ -2101,6 +2102,7 @@ ${skill}
   });
 
   ruleCases(formatPrefix, newLocator);
+  mechanismCases(formatPrefix, newLocator);
   writeCases(impl, formatPrefix);
   languageCases(impl, formatPrefix);
   procedureCases(formatPrefix, newLocator);

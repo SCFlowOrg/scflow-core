@@ -1,5 +1,6 @@
 import { modelError } from "./errors.js";
 import { facetNamesOf, facetOfProperty, mergeFacetValues, resolvePathSegment } from "./facets.js";
+import { chainRoot, isDerivedRelation } from "./derivedRelation.js";
 import { findProperty, isEmbedded } from "./schema.js";
 import type { TypeResolutionContext } from "./schemaProcessing.js";
 import { derivePropertyRoles, resolveType } from "./schemaProcessing.js";
@@ -166,7 +167,11 @@ async function getPathValue(
       throw modelError("unknown_property", `"${segment}" does not resolve on schema "${currentSchema?.name}"`);
     }
     if (prop && facetOfProperty(prop) !== undefined && (obj[segment] === undefined || obj[segment] === null)) return UNSET;
-    const value = obj[segment] ?? null;
+    // a derived relation of an instance read on the way is not stored, so its value is computed here
+    const value =
+      prop && currentSchema && isDerivedRelation(prop) && obj[segment] === undefined
+        ? await chainRoot(ctx.impl, ctx.rest, ctx, currentSchema, obj, prop)
+        : (obj[segment] ?? null);
     if (isLast) return value;
 
     // descending further requires this segment to be a relation
