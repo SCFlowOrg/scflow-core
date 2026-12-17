@@ -262,8 +262,8 @@ export async function evaluateRules(
           const prop = findProperty(schema, p);
           return prop !== undefined && resolveType(prop.type, resolvers.ctx).kind === "relation";
         };
-        // a group with a null relation does not count
-        if (group.properties.some((p, i) => relation(p) && (values[i] === null || values[i] === undefined))) continue;
+        // a group with a null relation does not count, unless `empty_counts` makes the null a value
+        if (group.properties.some((p, i) => relation(p) && !(group.empty_counts ?? []).includes(p) && (values[i] === null || values[i] === undefined))) continue;
         const root = uniqueRoot(schema, group.name, resolvers);
         for (const other of await listFamily(root)) {
           if (other.schema.name === schema.name && keyOf(other.schema, other.instance) === key) continue;

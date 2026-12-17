@@ -56,8 +56,12 @@ unique:
 ## `unique`, `acyclic`, `set_once`
 
 - A `unique` group lists direct scalars or single-valued relations. A group with
-  a null relation does not count. With `extends`, a group declared on a base
-  schema covers its descendants together.
+  a null relation does not count, unless `empty_counts` lists it: the null of
+  a relation named there is a value like another, so two flows between the
+  same two items, both with no route, break `properties: [source, destination,
+  route]` with `empty_counts: [route]`. `empty_counts` names relations of the
+  group only. With `extends`, a group declared on a base schema covers its
+  descendants together.
 - `acyclic` goes on a single-valued relation to its own schema or an ancestor:
   following it from an instance never leads back to that instance. The rule of a
   breach is named after the property.

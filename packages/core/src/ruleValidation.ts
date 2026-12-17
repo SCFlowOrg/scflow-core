@@ -108,6 +108,10 @@ export function validateRules(schemas: ReadonlyMap<string, NormalizedSchema>, ct
         if (!prop || prop.constraints.__generated === true) return fail(`the unique group "${group.name}" names "${name}", which is not a direct property of the schema`);
         if (resolveType(prop.type, ctx).kind === "map") fail(`the unique group "${group.name}" names "${name}", a map`);
       }
+      for (const name of group.empty_counts ?? []) {
+        const prop = findProperty(schema, name);
+        if (!prop || resolveType(prop.type, ctx).kind !== "relation") fail(`the unique group "${group.name}" counts the null of "${name}", which is not a single-valued relation`);
+      }
     }
     for (const group of acyclicGroupsOf(schema.constraints)) {
       for (const path of group.follow) {

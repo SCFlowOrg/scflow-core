@@ -28,6 +28,8 @@ export interface CheckRule {
 export interface UniqueGroup {
   name: string;
   properties: string[];
+  /** The relations of `properties` whose null counts as a value: two instances that share every value, those being null on both, break the rule. */
+  empty_counts?: string[];
   /** What the group requires, in words, given by a refusal. */
   message?: string;
 }
@@ -120,8 +122,8 @@ function readCheck(schemaName: string, raw: TransientValue, i: number): CheckRul
 
 function readUniqueGroup(schemaName: string, raw: TransientValue, i: number, properties: NormalizedProperty[]): UniqueGroup {
   if (!isMapping(raw)) fail(schemaName, `unique[${i}] must be a mapping`);
-  const extra = Object.keys(raw).filter((k) => k !== "name" && k !== "properties" && k !== "message");
-  if (extra.length > 0) fail(schemaName, `unique[${i}] takes "name", "properties" and "message" only`);
+  const extra = Object.keys(raw).filter((k) => k !== "name" && k !== "properties" && k !== "empty_counts" && k !== "message");
+  if (extra.length > 0) fail(schemaName, `unique[${i}] takes "name", "properties", "empty_counts" and "message" only`);
   if (typeof raw.name !== "string" || !IDENTIFIER.test(raw.name)) fail(schemaName, `unique[${i}] needs a "name" that is an identifier`);
   const props = raw.properties;
   if (!Array.isArray(props) || props.length === 0 || props.some((p) => typeof p !== "string")) {
@@ -134,7 +136,18 @@ function readUniqueGroup(schemaName: string, raw: TransientValue, i: number, pro
       fail(schemaName, `the unique group "${raw.name}" names "${name}", which is not a scalar nor a single-valued relation`);
     }
   }
-  return { name: raw.name, properties: [...(props as string[])], ...readMessage(schemaName, raw.message, `the unique group "${raw.name}"`) };
+  const group: UniqueGroup = { name: raw.name, properties: [...(props as string[])], ...readMessage(schemaName, raw.message, `the unique group "${raw.name}"`) };
+  if (raw.empty_counts !== undefined) {
+    const counted = raw.empty_counts;
+    if (!Array.isArray(counted) || counted.length === 0 || counted.some((p) => typeof p !== "string")) {
+      fail(schemaName, `the "empty_counts" of the unique group "${raw.name}" lists relations of the group`);
+    }
+    for (const name of counted as string[]) {
+      if (!group.properties.includes(name)) fail(schemaName, `the unique group "${raw.name}" counts the null of "${name}", which is not one of its properties`);
+    }
+    group.empty_counts = [...(counted as string[])];
+  }
+  return group;
 }
 
 /**
