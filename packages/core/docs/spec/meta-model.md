@@ -1325,11 +1325,24 @@ properties:
     type: scope
 ```
 
-**The declaration.** `name_scope` is a list of names of single-valued relations of the schema, each targeting a schema that has itself a `name_scope`; the empty list, `name_scope: []`, says the scope is the dataset. The schema declares a property `name` of type `string` or `localized_string`, which the constraint makes mandatory and not empty: a `create` or an `update` that leaves it empty, or a map with an empty text, is a `constraint_violation`. A `string` name is a map with one text in everything that follows. `name_scope` is incompatible with `shared_by_name`, `embedded` and `facet_of`. A `name_scope` that is not a list of names is refused with `constraint_violation`.
+**The declaration.** `name_scope` is a list of entries, each a name of a single-valued relation of the schema or a [path](#scope-paths) of such relations, and each reaching a schema that has itself a `name_scope`; the empty list, `name_scope: []`, says the scope is the dataset. The schema declares a property `name` of type `string` or `localized_string`, which the constraint makes mandatory and not empty: a `create` or an `update` that leaves it empty, or a map with an empty text, is a `constraint_violation`. A `string` name is a map with one text in everything that follows. `name_scope` is incompatible with `shared_by_name`, `embedded` and `facet_of`. A `name_scope` that is not a list of names or paths is refused with `constraint_violation`.
 
 **With `extends`.** A schema extending one that declares `name_scope` inherits it, with its property `name`, and cannot declare another list: a family of schemas has one scope rule, so one comparison of names. Repeating the same list is accepted. A schema that extends a schema without `name_scope` may declare it, and becomes the root of a family.
 
-**The scope.** The first relation of the list that an instance has set gives its **scope**, an instance. When none is set, or the list is empty, the scope is the dataset. A list of two relations lets an instance be under a parent or, failing that, directly under a scope.
+**The scope.** The first entry of the list that reaches an instance gives its **scope**, an instance. When none does, or the list is empty, the scope is the dataset. A list of two entries lets an instance be under a parent or, failing that, directly under a scope.
+
+<a id="scope-paths"></a>**Paths.** An entry may be a path: single-valued relations separated by dots, each read from the instance the previous one reaches, as in a path of a [rule](#rules) or a [filter](model-command-language.md#filter). A [derived relation](#derived-relation) is a step like another.
+
+```yaml
+name: actor
+name_scope: [parent_actor, scope.level.owner_actor]
+```
+
+- The path starts at the instance, and its last step reaches an instance of a schema that has a `name_scope`. A step that crosses an array, or a last step that reaches a schema without `name_scope`, is refused with `constraint_violation`.
+- A path that meets a null relation reaches nothing, and the next entry is tried, as for a relation that is not set. Entries and paths can be mixed in one list.
+- The scope of an instance depends on every instance its paths cross. When a relation of a path changes, the instance, and each instance whose path crosses the changed one, may change scope, and so change its qualified name and be checked for [unique names](#names-and-references) again, at the end of the transaction.
+- A scope that leads back to the instance, directly or by its own scope, is refused with a `rule_violation` named `name_scope`: the chain of scopes always ends at the dataset, so a qualified name is finite. No `acyclic` is needed for this.
+- With `extends`, the family has the list of its root, paths included.
 
 **Unique names.** No two instances of a family, the schema declaring `name_scope` and its descendants through `extends`, have the same name in the same scope. The check compares every text of the map, in every language, exactly and case-sensitively after trimming the spaces around each text, so `Lyon` in French and `Lyon` in English are the same name. Two instances of schemas not related by `extends` can share a name and a scope. It is a rule like those of [Rules](#rules): it is checked at the end of the outermost transaction, on the instances the transaction wrote, and a breach is a `rule_violation` named `name_scope`, which gives the schema and the key of the instance at fault, and whose message names the schema, the instances and the scope. An imported instance counts as a sibling and is never at fault.
 
