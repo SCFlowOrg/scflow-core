@@ -102,10 +102,11 @@ describe("the module scflow:core", () => {
   });
 
   describe("crud", () => {
-    type Schema = { name: string; extends?: string; crud?: Record<string, string>; properties: { name: string }[] };
+    type Schema = { name: string; extends?: string; crud?: Record<string, string>; properties: { name: string; chain_root?: string }[] };
     const schemas = manifest.schemas as unknown as Schema[];
+    // a derived relation is never written, so no action takes it
     const propertiesOf = (schema: Schema): string[] => [
-      ...schema.properties.map((p) => p.name),
+      ...schema.properties.filter((p) => p.chain_root === undefined).map((p) => p.name),
       ...(schema.extends ? propertiesOf(schemas.find((s) => s.name === schema.extends) as Schema) : []),
     ];
     const parametersOf = (id: string) =>
@@ -135,7 +136,12 @@ describe("the module scflow:core", () => {
       for (const schema of schemas) {
         const { create, update, delete: remove } = schema.crud ?? {};
         const properties = propertiesOf(schema);
-        if (create) expect(parametersOf(create).sort(), create).toEqual([...properties].sort());
+        // a flow links two held items, which the action finds or creates from the actors and the item
+        const expected =
+          schema.name === "flow"
+            ? [...properties.filter((p) => !p.endsWith("_held_item")), "source", "destination", "item", "source_name", "destination_name"]
+            : properties;
+        if (create) expect(parametersOf(create).sort(), create).toEqual([...expected].sort());
         if (update) {
           const [first, ...rest] = parametersOf(update);
           expect(first, update).toBe("id");
@@ -145,11 +151,12 @@ describe("the module scflow:core", () => {
       }
     });
 
-    it("declares the item of a flow as updated by scflow/set_flow_item", () => {
+    it("declares the route of a flow as updated by scflow/set_flow_route, and gives it no item", () => {
       const flow = schemas.find((s) => s.name === "flow") as unknown as {
         properties: { name: string; updated_by?: string }[];
       };
-      expect(flow.properties.find((p) => p.name === "item")?.updated_by).toBe("scflow/set_flow_item");
+      expect(flow.properties.find((p) => p.name === "route")?.updated_by).toBe("scflow/set_flow_route");
+      expect(flow.properties.map((p) => p.name)).not.toContain("item");
     });
 
     it("generates no action for the abstract base annotable", () => {

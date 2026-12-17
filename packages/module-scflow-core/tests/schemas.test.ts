@@ -6,6 +6,27 @@ async function setup() {
   return setupActions();
 }
 
+
+/** Holds `item` at both actors and creates a flow between the two held items; extra properties go to the flow. */
+async function flowBetween(mcl: any, locator: string, source: string, destination: string, item: string, extra: Record<string, unknown> = {}) {
+  const held = async (actor: string) => {
+    const found = await mcl.runCommand(locator, { kind: "query", schema: "item_at_actor", filters: { actor, item } });
+    if (found.after.length > 0) return found.after[0].id;
+    return (await mcl.runCommand(locator, { kind: "create", schema: "item_at_actor", input: { actor, item } })).after[0].id;
+  };
+  return mcl.runCommand(locator, {
+    kind: "create",
+    schema: "flow",
+    input: { from_held_item: await held(source), to_held_item: await held(destination), ...extra },
+  });
+}
+
+/** An item type and an item of the physical domain. */
+async function createBolt(mcl: any, locator: string): Promise<string> {
+  const itemType = await mcl.runCommand(locator, { kind: "create", schema: "item_type", input: { name: { en: "Part" }, domain: "physical" } });
+  return (await mcl.runCommand(locator, { kind: "create", schema: "item", input: { name: "Bolt", type: itemType.after[0].id } })).after[0].id;
+}
+
 describe("SCFLOW schemas", () => {
   it("exports the scalar types and the schemas of the model", () => {
     expect(SCHEMAS.scalar_types.map((t) => t.name)).toEqual([
@@ -39,57 +60,37 @@ describe("SCFLOW schemas", () => {
       "route",
       "route_stop",
       "scope",
+      "global_scope",
       "location",
       "document_note",
     ]);
   });
 
-  it("gives a flow one optional item, listed by the generated carried_on relation of the item", async () => {
+  it("gives a flow two held items, and an item that is read through the first one", async () => {
     const { mcl, locator } = await setup();
-    const type = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "actor_type",
-      input: { name: { en: "Site" }, domains: ["physical"] },
-    });
-    const itemType = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "item_type",
-      input: { name: { en: "Part" }, domain: "physical" },
-    });
-    const item = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "item",
-      input: { name: "Bolt", type: itemType.after[0].id },
-    });
-    const a = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "actor",
-      input: { name: "A", type: type.after[0].id },
-    });
-    const b = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "actor",
-      input: { name: "B", type: type.after[0].id },
-    });
+    const type = await mcl.runCommand(locator, { kind: "create", schema: "actor_type", input: { name: { en: "Site" }, domains: ["physical"] } });
+    const item = await createBolt(mcl, locator);
+    const [a, b] = (
+      await mcl.runCommand(locator, {
+        kind: "create",
+        schema: "actor",
+        input: [
+          { name: "A", type: type.after[0].id },
+          { name: "B", type: type.after[0].id },
+        ],
+      })
+    ).after.map((actor: any) => actor.id);
 
-    const without = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "flow",
-      input: { source: a.after[0].id, destination: b.after[0].id },
-    });
-    for (const actor of [a.after[0].id, b.after[0].id]) {
-      await mcl.runCommand(locator, { kind: "create", schema: "item_at_actor", input: { actor, item: item.after[0].id } });
-    }
-    const carrying = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "flow",
-      input: { source: a.after[0].id, destination: b.after[0].id, item: item.after[0].id },
-    });
+    const flow = await flowBetween(mcl, locator, a, b, item);
+    const held = (await mcl.runCommand(locator, { kind: "query", schema: "item_at_actor" })).after;
+    const from = held.find((record: any) => record.actor === a);
+    const to = held.find((record: any) => record.actor === b);
 
-    expect(without.after[0].item ?? null).toBeNull();
-    expect(carrying.after[0].item).toBe(item.after[0].id);
-    const stored = await mcl.runCommand(locator, { kind: "query", schema: "item", filters: { id: item.after[0].id } });
-    expect(stored.after[0].carried_on).toEqual([carrying.after[0].id]);
+    expect(flow.after[0]).toMatchObject({ from_held_item: from.id, to_held_item: to.id });
+    for (const derived of ["source", "destination", "item"]) expect(flow.after[0]).not.toHaveProperty(derived);
+    expect(from.outgoing_flows).toEqual([flow.after[0].id]);
+    expect(to.incoming_flows).toEqual([flow.after[0].id]);
+    expect((await mcl.runCommand(locator, { kind: "query", schema: "item", filters: { id: item } })).after[0].held_at).toHaveLength(2);
   });
 
   it("keys no schema by name: shared_by_name is reserved to the meta-model", () => {
@@ -101,7 +102,7 @@ describe("SCFLOW schemas", () => {
   it("gives a name of the right type and a name_scope to every schema referred to by name, and a name to no other", () => {
     type Schema = { name: string; name_scope?: string[]; properties?: { name: string; type: string; default_value?: unknown; mandatory?: boolean }[] };
     const expected: Record<string, { type: string; scope: string[] }> = {
-      actor: { type: "string", scope: ["parent_actor", "scope"] },
+      actor: { type: "string", scope: ["scope.level.owner_actor"] },
       transformation: { type: "string", scope: ["actor"] },
       item: { type: "string", scope: [] },
       route: { type: "string", scope: [] },
@@ -111,11 +112,23 @@ describe("SCFLOW schemas", () => {
       flow_type: { type: "localized_string", scope: [] },
       route_type: { type: "localized_string", scope: [] },
       transformation_type: { type: "localized_string", scope: [] },
-      scope: { type: "localized_string", scope: [] },
+      scope: { type: "localized_string", scope: ["parent_scope", "owner_actor"] },
     };
     for (const schema of SCHEMAS.schemas as unknown as Schema[]) {
       const name = schema.properties?.find((p) => p.name === "name");
       const want = expected[schema.name];
+      if (schema.name === "global_scope") {
+        // it extends scope, so it keeps its name_scope, and gives its name a default
+        expect(name).toMatchObject({ type: "localized_string", default_value: { en: "Global" } });
+        expect(schema.name_scope).toBeUndefined();
+        continue;
+      }
+      if (schema.name === "item_at_actor") {
+        // its name tells apart the held items of one item at one actor: it may be empty, and it is no name scope
+        expect(name).toMatchObject({ type: "string" });
+        expect(schema.name_scope).toBeUndefined();
+        continue;
+      }
       if (want === undefined) {
         expect(name, `${schema.name} has no name`).toBeUndefined();
         expect(schema.name_scope, `${schema.name} is not referred to by name`).toBeUndefined();
@@ -231,12 +244,9 @@ describe("SCFLOW schemas", () => {
   it("creates a flow with no domain, and no type unless given", async () => {
     const { mcl, locator } = await setup();
     const { source, destination } = await createActors(mcl, locator);
-    const { after } = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "flow",
-      input: { source, destination },
-    });
-    expect(after[0]).toMatchObject({ source, destination });
+    const item = await createBolt(mcl, locator);
+    const { after } = await flowBetween(mcl, locator, source, destination, item);
+    expect(after[0]).toHaveProperty("from_held_item");
     expect(after[0]).not.toHaveProperty("domain");
     expect(after[0].type ?? null).toBeNull();
   });
@@ -260,15 +270,13 @@ describe("SCFLOW schemas", () => {
     expect(names).not.toContain("name");
   });
 
-  it("refuses a flow without source or destination", async () => {
+  it("refuses a flow without one of its held items", async () => {
     const { mcl, locator } = await setup();
     const { source, destination } = await createActors(mcl, locator);
-    await expect(
-      mcl.runCommand(locator, { kind: "create", schema: "flow", input: { destination } }),
-    ).rejects.toThrow();
-    await expect(
-      mcl.runCommand(locator, { kind: "create", schema: "flow", input: { source } }),
-    ).rejects.toThrow();
+    const item = await createBolt(mcl, locator);
+    const held = (await flowBetween(mcl, locator, source, destination, item)).after[0];
+    await expect(mcl.runCommand(locator, { kind: "create", schema: "flow", input: { from_held_item: held.from_held_item } })).rejects.toThrow(/to_held_item/);
+    await expect(mcl.runCommand(locator, { kind: "create", schema: "flow", input: { to_held_item: held.to_held_item } })).rejects.toThrow(/from_held_item/);
   });
 
   it("changes the type of an actor and of an item", async () => {
@@ -337,19 +345,20 @@ describe("SCFLOW schemas", () => {
     expect(SCHEMAS.schemas.map((s) => s.name)).not.toContain("flow_network");
   });
 
-  it("keeps a scope flat, with a name, a description and its place in a group", () => {
+  it("keeps a scope to a name, a description, a container and its level", () => {
     const scope = SCHEMAS.schemas.find((s) => s.name === "scope") as { properties: { name: string }[] };
-    expect(scope.properties.map((p) => p.name)).toEqual(["name", "description", "group", "group_index"]);
+    expect(scope.properties.map((p) => p.name)).toEqual(["name", "description", "parent_scope", "owner_actor", "level"]);
   });
 
-  it("creates a scope with no owner", async () => {
+  it("creates a scope as a lane of the global scope", async () => {
     const { mcl, locator } = await setup();
     const { after } = await mcl.runCommand(locator, {
       kind: "create",
       schema: "scope",
       input: { name: { en: "Make" } },
     });
-    expect(after[0]).toMatchObject({ name: { en: "Make" } });
+    const global = (await mcl.runCommand(locator, { kind: "query", schema: "global_scope" })).after[0];
+    expect(after[0]).toMatchObject({ name: { en: "Make" }, parent_scope: global.id, level: global.id });
     expect(typeof after[0].id).toBe("string");
   });
 
@@ -364,41 +373,19 @@ describe("SCFLOW schemas", () => {
     ).rejects.toThrow();
   });
 
-  it("creates an actor_type without a default_scope", async () => {
+  it("gives an actor_type no scope", async () => {
     const { mcl, locator } = await setup();
     const { after } = await mcl.runCommand(locator, {
       kind: "create",
       schema: "actor_type",
       input: { name: { en: "Warehouse" }, domains: ["physical"] },
     });
-    expect(after[0].default_scope ?? null).toBeNull();
+    expect(after[0]).not.toHaveProperty("default_scope");
+    const type = SCHEMAS.schemas.find((s) => s.name === "actor_type") as { properties: { name: string }[] };
+    expect(type.properties.map((p) => p.name)).not.toContain("default_scope");
   });
 
-  it("gives an actor_type a default_scope", async () => {
-    const { mcl, locator } = await setup();
-    const scope = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "scope",
-      input: { name: { en: "Deliver" } },
-    });
-    const { after } = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "actor_type",
-      input: { name: { en: "Warehouse" }, domains: ["physical"], default_scope: scope.after[0].id },
-    });
-    expect(after[0].default_scope).toBe(scope.after[0].id);
-  });
 
-  it("refuses a default_scope that is not an existing scope", async () => {
-    const { mcl, locator } = await setup();
-    await expect(
-      mcl.runCommand(locator, {
-        kind: "create",
-        schema: "actor_type",
-        input: { name: { en: "Warehouse" }, domains: ["physical"], default_scope: "missing" },
-      }),
-    ).rejects.toThrow();
-  });
 
   it("refuses to delete an item that an actor holds, and deletes it once released", async () => {
     const { mcl, locator } = await setup();
@@ -718,11 +705,7 @@ describe("SCFLOW schemas", () => {
       schema: "actor_type",
       input: { name: { en: "Site" }, domains: ["physical"] },
     });
-    const itemType = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "item_type",
-      input: { name: { en: "Pallet" }, domain: "physical" },
-    });
+    const bolt = await createBolt(mcl, locator);
     const bare = await mcl.runCommand(locator, {
       kind: "create",
       schema: "actor",
@@ -737,13 +720,10 @@ describe("SCFLOW schemas", () => {
     });
     expect(tagged.after[0].tags).toEqual(["north", "key account"]);
 
-    const flow = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "flow",
-      input: { source: bare.after[0].id, destination: tagged.after[0].id, tags: ["express"] },
-    });
+    const flow = await flowBetween(mcl, locator, bare.after[0].id, tagged.after[0].id, bolt, { tags: ["express"] });
     expect(flow.after[0].tags).toEqual(["express"]);
 
+    const itemType = await mcl.runCommand(locator, { kind: "query", schema: "item_type" });
     const item = await mcl.runCommand(locator, {
       kind: "create",
       schema: "item",
@@ -788,9 +768,10 @@ describe("SCFLOW schemas", () => {
     expect(schema.properties.find((p) => p.name === "bidirectional")).toMatchObject({ type: "boolean" });
   });
 
-  it("holds two flows with the same source, destination, item and route: they are not merged by the model", async () => {
+  it("refuses two flows between the same two held items with no route, and keeps a flow with no name", async () => {
     const { mcl, locator } = await setup();
     const type = await createSiteType(mcl, locator);
+    const bolt = await createBolt(mcl, locator);
     const actors = await mcl.runCommand(locator, {
       kind: "create",
       schema: "actor",
@@ -799,21 +780,13 @@ describe("SCFLOW schemas", () => {
         { name: "B", type },
       ],
     });
-    const [a, b] = actors.after.map((actor) => actor.id);
+    const [a, b] = actors.after.map((actor: any) => actor.id);
 
-    const plain = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "flow",
-      input: { source: a, destination: b },
-    });
+    const plain = await flowBetween(mcl, locator, a, b, bolt);
     expect(plain.after[0]).not.toHaveProperty("name");
-
-    const second = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "flow",
-      input: { source: a, destination: b },
-    });
-    expect(second.after[0].id).not.toBe(plain.after[0].id);
+    await expect(flowBetween(mcl, locator, a, b, bolt)).rejects.toMatchObject({ code: "rule_violation", details: { rule: "flow_unique" } });
+    // the other direction links the same two held items the other way round: another flow
+    await flowBetween(mcl, locator, b, a, bolt);
   });
 
   it("holds a flow that is not bidirectional by default and can be made bidirectional", async () => {
@@ -823,28 +796,22 @@ describe("SCFLOW schemas", () => {
       schema: "actor_type",
       input: { name: { en: "Site" }, domains: ["physical"] },
     });
+    const bolt = await createBolt(mcl, locator);
     const actors = await mcl.runCommand(locator, {
       kind: "create",
       schema: "actor",
       input: [
         { name: "A", type: actorType.after[0].id },
         { name: "B", type: actorType.after[0].id },
+        { name: "C", type: actorType.after[0].id },
       ],
     });
-    const [a, b] = actors.after.map((actor) => actor.id);
+    const [a, b, c] = actors.after.map((actor: any) => actor.id);
 
-    const plain = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "flow",
-      input: { source: a, destination: b },
-    });
+    const plain = await flowBetween(mcl, locator, a, b, bolt);
     expect(plain.after[0].bidirectional).toBe(false);
 
-    const both = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "flow",
-      input: { source: a, destination: b, bidirectional: true },
-    });
+    const both = await flowBetween(mcl, locator, a, c, bolt, { bidirectional: true });
     expect(both.after[0].bidirectional).toBe(true);
 
     const changed = await mcl.runCommand(locator, {
@@ -865,78 +832,36 @@ describe("SCFLOW schemas", () => {
     return actorType.after[0].id;
   }
 
-  it("gives an actor no parent_actor by default", async () => {
-    const { mcl, locator } = await setup();
-    const type = await createSiteType(mcl, locator);
-    const { after } = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "actor",
-      input: { name: "Plant", type },
-    });
-    expect(after[0].parent_actor ?? null).toBeNull();
-  });
-
-  it("gives an actor a parent_actor, lists it in child_actors, and lets it change", async () => {
-    const { mcl, locator } = await setup();
-    const type = await createSiteType(mcl, locator);
-    const plants = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "actor",
-      input: [
-        { name: "Plant A", type },
-        { name: "Plant B", type },
-      ],
-    });
-    const [plantA, plantB] = [plants.after[0].id, plants.after[1].id];
-    const workshop = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "actor",
-      input: { name: "Workshop", type, parent_actor: plantA },
-    });
-    const workshopId = workshop.after[0].id;
-    expect(workshop.after[0].parent_actor).toBe(plantA);
-
-    const parentA = await mcl.runCommand(locator, { kind: "query", schema: "actor", filters: { id: plantA } });
-    expect(parentA.after[0].child_actors).toEqual([workshopId]);
-
-    const moved = await mcl.runCommand(locator, {
-      kind: "update",
-      schema: "actor",
-      filters: { id: workshopId },
-      input: { parent_actor: plantB },
-    });
-    expect(moved.after[0].parent_actor).toBe(plantB);
-
-    const cleared = await mcl.runCommand(locator, {
-      kind: "update",
-      schema: "actor",
-      filters: { id: workshopId },
-      input: { parent_actor: null },
-    });
-    expect(cleared.after[0].parent_actor ?? null).toBeNull();
-  });
-
-  it("refuses a parent_actor that is not an existing actor", async () => {
-    const { mcl, locator } = await setup();
-    const type = await createSiteType(mcl, locator);
-    await expect(
-      mcl.runCommand(locator, {
-        kind: "create",
-        schema: "actor",
-        input: { name: "Workshop", type, parent_actor: "missing" },
-      }),
-    ).rejects.toThrow();
-  });
-
-  it("declares parent_actor as an optional, non-constant relation to actor", () => {
+  it("gives an actor no parent_actor, and a mandatory scope that its type does not default", () => {
     const actor = SCHEMAS.schemas.find((s) => s.name === "actor") as {
-      properties: { name: string; type: string; mandatory?: boolean; constant?: boolean; inverse_name?: string }[];
+      properties: { name: string; mandatory?: boolean; default_value?: unknown }[];
     };
-    const parent = actor.properties.find((p) => p.name === "parent_actor");
-    expect(parent).toMatchObject({ type: "actor", inverse_name: "child_actors" });
-    expect(parent?.mandatory).toBeUndefined();
-    expect(parent?.constant).toBeUndefined();
+    expect(actor.properties.map((p) => p.name)).not.toContain("parent_actor");
+    expect(actor.properties.find((p) => p.name === "scope")).toMatchObject({ mandatory: true });
+    expect(actor.properties.find((p) => p.name === "scope")?.default_value).toBeUndefined();
   });
+
+  it("holds the actors of a scope in actors, its lanes in lanes, and the interior of an actor in interior", async () => {
+    const { mcl, locator } = await setup();
+    const type = await createSiteType(mcl, locator);
+    const global = (await mcl.runCommand(locator, { kind: "query", schema: "global_scope" })).after[0];
+    const plant = (await mcl.runCommand(locator, { kind: "create", schema: "actor", input: { name: "Plant", type } })).after[0];
+    const interior = (await mcl.runCommand(locator, { kind: "create", schema: "scope", input: { name: { en: "Lines" }, owner_actor: plant.id } })).after[0];
+    const lane = (await mcl.runCommand(locator, { kind: "create", schema: "scope", input: { name: { en: "Cell" }, parent_scope: interior.id } })).after[0];
+    const line = (await mcl.runCommand(locator, { kind: "create", schema: "actor", input: { name: "Line 1", type, scope: lane.id } })).after[0];
+
+    const read = async (schema: string, id: string) => (await mcl.runCommand(locator, { kind: "query", schema, filters: { id } })).after[0];
+    expect((await read("actor", plant.id)).interior).toBe(interior.id);
+    expect((await read("scope", interior.id)).lanes).toEqual([lane.id]);
+    expect((await read("scope", lane.id)).actors).toEqual([line.id]);
+    expect((await read("global_scope", global.id)).actors).toEqual([plant.id]);
+    // the level of a lane is the interior it sits in, the level of the interior is itself
+    expect((await read("scope", lane.id)).level).toBe(interior.id);
+    expect((await read("scope", interior.id)).level).toBe(interior.id);
+  });
+
+
+
 
   it("keeps a transformation_type to a name and a description, with no domain", () => {
     const type = SCHEMAS.schemas.find((s) => s.name === "transformation_type") as { properties: { name: string }[] };

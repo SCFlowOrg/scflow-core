@@ -48,8 +48,30 @@ export async function setupActions(options: { languages?: string[] } = {}) {
   const locator = `js:actions${counter}`;
   const dataset = await env.datasets.create({ locator, modules: ["scflow:core"], ...(options.languages ? { languages: options.languages } : {}) });
 
+  /**
+   * The global scope is the container that a test that says nothing of it means: an actor with no scope
+   * is in it, and a scope with no container is a lane of it. `create` below writes nothing it was not given.
+   */
+  async function withGlobalScope(command: AuthoredCommand): Promise<AuthoredCommand> {
+    const form = command as unknown as Record<string, unknown>;
+    const kind = ["schema", "query", "create"].map((k) => form[k]).find((v) => typeof v === "string") as string | undefined;
+    if (form.create === undefined && form.kind !== "create") return command;
+    const schema = qualified(kind ?? "");
+    if (schema !== "scflow.actor" && schema !== "scflow.scope") return command;
+    const { after } = await belowActions.runCommand(locator, { query: "scflow.global_scope" } as unknown as AuthoredCommand);
+    const global = (after[0] as { id: string }).id;
+    const fill = (entry: Record<string, unknown>) =>
+      schema === "scflow.actor"
+        ? { scope: global, ...entry }
+        : entry.parent_scope === undefined && entry.owner_actor === undefined
+          ? { parent_scope: global, ...entry }
+          : entry;
+    const input = form.input;
+    return { ...form, input: Array.isArray(input) ? input.map(fill) : fill(input as Record<string, unknown>) } as unknown as AuthoredCommand;
+  }
+
   const mcl = {
-    runCommand: (_locator: string, command: AuthoredCommand): Promise<CommandResult> => belowActions.runCommand(locator, qualify(command)),
+    runCommand: async (_locator: string, command: AuthoredCommand): Promise<CommandResult> => belowActions.runCommand(locator, qualify(await withGlobalScope(command))),
     runScript: (): Promise<CommandResult> => {
       throw new Error("no script in these tests");
     },
