@@ -31,6 +31,13 @@ await runCommand(upgradeLocator, {
 - The schema declares a `name` of type `string` or `localized_string`. It is
   mandatory, not empty, and cannot contain `/`.
 - `shared_by_name` is reserved to the meta-model and refused on these schemas.
+- An entry may be a path of single-valued relations, derived ones included:
+  `name_scope: [scope.level.holder]` takes the scope from the `holder` of the
+  `level` of the `scope` of the instance. A path that meets a null relation
+  reaches nothing, and the next entry is tried, then the dataset. When a relation
+  a path crosses changes, the names are checked again at the end of the
+  transaction. A scope that leads back to its instance is refused with a
+  `rule_violation` named `name_scope`.
 - A schema extending one with `name_scope` inherits it and cannot change it.
 
 ## The same name in two parents

@@ -90,12 +90,17 @@ export function validateRules(schemas: ReadonlyMap<string, NormalizedSchema>, ct
         }
       }
     }
-    for (const relation of nameScopeOf(schema)) {
-      const prop = findProperty(schema, relation);
-      if (!prop || prop.constraints.__generated === true) return fail(`the name_scope names "${relation}", which is not a direct property of the schema`);
-      const resolved = resolveType(prop.type, ctx);
-      if (resolved.kind !== "relation" || prop.constraints.is_array === true) return fail(`the name_scope names "${relation}", which is not a single-valued relation`);
-      if (!hasNameScope(resolved.schema)) fail(`the name_scope names "${relation}", which targets "${resolved.schema.name}", a schema with no name_scope: a scope is itself referred to by name`);
+    for (const entry of nameScopeOf(schema)) {
+      let current = schema;
+      for (const [i, step] of entry.split(".").entries()) {
+        const prop = findProperty(current, step);
+        const where = i === 0 ? "a direct property of the schema" : `a property of "${current.name}"`;
+        if (!prop || prop.constraints.__generated === true) return fail(`the name_scope names "${entry}", but "${step}" is not ${where}`);
+        const resolved = resolveType(prop.type, ctx);
+        if (resolved.kind !== "relation" || prop.constraints.is_array === true) return fail(`the name_scope names "${entry}", but "${step}" is not a single-valued relation`);
+        current = resolved.schema;
+      }
+      if (!hasNameScope(current)) fail(`the name_scope names "${entry}", which reaches "${current.name}", a schema with no name_scope: a scope is itself referred to by name`);
     }
     for (const group of uniqueGroupsOf(schema.constraints)) {
       for (const name of group.properties) {

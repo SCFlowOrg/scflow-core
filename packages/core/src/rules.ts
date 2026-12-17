@@ -1,6 +1,7 @@
 import { clone, collectExtendingSchemas, isSchemaOrDescendant, keyOf, resolveVirtualProperties } from "./command.js";
 import { modelError } from "./errors.js";
 import { isFacet } from "./facets.js";
+import { isDerivedRelation } from "./derivedRelation.js";
 import { matchFilter, operandPath, valueOnPath } from "./filter.js";
 import type { FilterEvalContext } from "./filter.js";
 import { isModelSchema } from "./modelUpgrade.js";
@@ -11,9 +12,9 @@ import type { LabelSource } from "./ruleLabels.js";
 import { EACH, hasRules, thisPath } from "./ruleValidation.js";
 import type { Resolvers } from "./resolvers.js";
 import { importNamespaceOf } from "./resolvers.js";
-import { loadNamedInstances, nameBreaches, namedSchemas } from "./names.js";
+import { loadNamedInstances, nameBreaches, namedSchemas, scopeLoops } from "./names.js";
 import type { NamedInstances } from "./names.js";
-import { findProperty, keyPropertyName } from "./schema.js";
+import { findProperty, keyPropertyName, nameScopeOf } from "./schema.js";
 import { derivePropertyRoles, resolveType } from "./schemaProcessing.js";
 import type { Key, NormalizedSchema, PersistenceInterface, TransientObject, TransientValue } from "./types.js";
 
@@ -268,12 +269,38 @@ export async function evaluateRules(
   if (named.length > 0) {
     const writtenNamed = new Set<Key>();
     for (const schema of named) for (const key of written.get(schema.name) ?? []) writtenNamed.add(key);
-    if (scope === "all" || writtenNamed.size > 0) {
-      const breaches = nameBreaches(await loadNamed(), scope === "all" ? "all" : writtenNamed);
-      for (const b of breaches) violations.push({ rule: "name_scope", schema: b.schema, key: b.key, message: b.message });
+    // The scope of an instance may be read through other instances, by a path: when one of them changed, any instance of the
+    // family may have changed scope without being written, so every instance can be at fault.
+    const pathChanged = named.some((s) => crossedBy(s, resolvers).some(touches));
+    if (scope === "all" || pathChanged || writtenNamed.size > 0) {
+      const at = scope === "all" || pathChanged ? "all" : writtenNamed;
+      const index = await loadNamed();
+      for (const b of [...scopeLoops(index, at), ...nameBreaches(index, at)]) violations.push({ rule: "name_scope", schema: b.schema, key: b.key, message: b.message });
     }
   }
   return violations;
+}
+
+/**
+ * The schemas whose instances the scope of an instance of `schema` is read
+ * through: those a path crosses before its last step, and those a derived
+ * relation walks. A relation read straight on the instance crosses none.
+ */
+function crossedBy(schema: NormalizedSchema, resolvers: Resolvers): string[] {
+  const found = new Set<string>();
+  for (const entry of nameScopeOf(schema)) {
+    let current: NormalizedSchema | undefined = schema;
+    const steps = entry.split(".");
+    for (const step of steps) {
+      const prop = current ? findProperty(current, step) : undefined;
+      if (!prop) break;
+      const resolved = resolveType(prop.type, resolvers.ctx);
+      if (resolved.kind !== "relation") break;
+      current = resolved.schema;
+      if (step !== steps[steps.length - 1] || isDerivedRelation(prop)) found.add(current.name);
+    }
+  }
+  return [...found];
 }
 
 /** The topmost schema of the `extends` chain of `schema` that declares the unique group `name`: the group covers its descendants together. */

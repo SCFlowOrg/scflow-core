@@ -40,7 +40,7 @@ Create a scalar type before the schemas that name it.
 
 | Constraint | Effect |
 | --- | --- |
-| `name_scope: [relation]` | Instances are referred to by their `name`, unique in a scope: the first relation of the list an instance has set, or the dataset when the list is empty (see [references.md](references.md)) |
+| `name_scope: [relation or path]` | Instances are referred to by their `name`, unique in a scope: the first entry of the list that reaches an instance (a relation, or a path such as `scope.level.holder`), or the dataset when none does or the list is empty (see [references.md](references.md)) |
 | `shared_by_name` | Reserved to the schemas of the meta-model: instances keyed by their `name`. A module or a dataset that declares it is refused |
 | `is_root` | Instances are not owned; the dataset owns them |
 | `embedded` | Instances live inside their owner and are not shared |

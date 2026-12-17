@@ -211,10 +211,10 @@ ${properties}
       await create(locator, "paths.unit", [{ name: "u1" }]);
       await create(locator, "paths.box", [{ name: "b1", owner_unit: "u1" }, { name: "b2" }]);
       // `x` under `u1`, and `x` in the dataset: two scopes
-      await create(locator, "paths.unit", [{ name: "x", box: "b1" }, { name: "x" }]);
+      await create(locator, "paths.unit", [{ name: "x", box: "b1" }, { name: "x", id: uid("x2") }]);
       // a box with no owner reaches nothing: the scope is the dataset, where `x` exists
-      expect(await codeOf(create(locator, "paths.unit", [{ name: "x", box: "b2" }]))).toBe("rule_violation");
-      expect(await codeOf(create(locator, "paths.unit", [{ name: "x", box: "b1" }]))).toBe("rule_violation");
+      expect(await codeOf(create(locator, "paths.unit", [{ name: "x", id: uid("x3"), box: "b2" }]))).toBe("rule_violation");
+      expect(await codeOf(create(locator, "paths.unit", [{ name: "x", id: uid("x4"), box: "b1" }]))).toBe("rule_violation");
       await create(locator, "paths.unit", [{ name: "y", box: "b2" }]);
       expect(await query(locator, "paths.unit", { name: "x" })).toHaveLength(2);
     });
@@ -224,7 +224,7 @@ ${properties}
       await create(locator, "paths.unit", [{ name: "u1" }]);
       await create(locator, "paths.box", [{ name: "b1", owner_unit: "u1" }]);
       await create(locator, "paths.unit", [{ name: "x", box: "b1" }]);
-      const error = await create(locator, "paths.unit", [{ name: "x", box: "b1" }]).catch((e) => e);
+      const error = await create(locator, "paths.unit", [{ name: "x", id: uid("x2"), box: "b1" }]).catch((e) => e);
       expect(error).toMatchObject({ code: "rule_violation", details: { rule: "name_scope", schema: "paths.unit" } });
     });
 
@@ -232,17 +232,17 @@ ${properties}
       const locator = await plants("names");
       await create(locator, "paths.member", [{ name: "x", scope: "workshop" }]);
       // `plant` and `workshop` have the same level, so the same holder, `a1`
-      expect(await codeOf(create(locator, "paths.member", [{ name: "x", scope: "plant" }]))).toBe("rule_violation");
-      expect(await codeOf(create(locator, "paths.member", [{ name: "x", scope: "line" }]))).toBe("rule_violation");
+      expect(await codeOf(create(locator, "paths.member", [{ name: "x", id: uid("x2"), scope: "plant" }]))).toBe("rule_violation");
+      expect(await codeOf(create(locator, "paths.member", [{ name: "x", id: uid("x3"), scope: "line" }]))).toBe("rule_violation");
       // another level, another holder; and a level with no holder reaches nothing, so the dataset
-      await create(locator, "paths.member", [{ name: "x", scope: "other" }, { name: "x", scope: "bare" }]);
-      expect(await codeOf(create(locator, "paths.member", [{ name: "x", scope: "bare" }]))).toBe("rule_violation");
+      await create(locator, "paths.member", [{ name: "x", id: uid("x4"), scope: "other" }, { name: "x", id: uid("x5"), scope: "bare" }]);
+      expect(await codeOf(create(locator, "paths.member", [{ name: "x", id: uid("x6"), scope: "bare" }]))).toBe("rule_violation");
       expect(await query(locator, "paths.member", { name: "x" })).toHaveLength(3);
     });
 
     it("checks the names again when a relation of a path changes the scope of an instance, and writes nothing when it refuses", async () => {
       const locator = await plants("names");
-      await create(locator, "paths.member", [{ name: "x", scope: "workshop" }, { name: "x", scope: "other" }]);
+      await create(locator, "paths.member", [{ name: "x", scope: "workshop" }, { name: "x", id: uid("x2"), scope: "other" }]);
       const error = await update(locator, "paths.scope", { name: "other" }, { parent_scope: "plant" }).catch((e) => e);
       expect(error).toMatchObject({ code: "rule_violation", details: { rule: "name_scope", schema: "paths.member" } });
       expect((await query(locator, "paths.scope", { name: "other" }))[0].parent_scope).toBeNull();
@@ -262,6 +262,11 @@ ${properties}
 
     it("refuses a path that is not made of single-valued relations or does not end on a schema with name_scope", async () => {
       const bad = (nameScope: string) => `
+  - name: plain
+    is_root:
+    properties:
+      - name: name
+        type: string
   - name: lost
     name_scope: ${nameScope}
     is_root:
@@ -270,13 +275,13 @@ ${properties}
         type: string
       - name: box
         type: box
-      - name: link
-        type: link
+      - name: other
+        type: plain
 `;
-      expect(await refused(bad("[box.name]"), "names", "links")).toBe("constraint_violation");
-      expect(await refused(bad("[link]"), "names", "links")).toBe("constraint_violation");
-      expect(await refused(bad("[box.missing]"), "names", "links")).toBe("constraint_violation");
-      expect(await refused(bad("[box.owner_unit]"), "names", "links")).toBe("ok");
+      expect(await refused(bad("[box.name]"), "names")).toBe("constraint_violation");
+      expect(await refused(bad("[other]"), "names")).toBe("constraint_violation");
+      expect(await refused(bad("[box.missing]"), "names")).toBe("constraint_violation");
+      expect(await refused(bad("[box.owner_unit]"), "names")).toBe("ok");
     });
   });
 

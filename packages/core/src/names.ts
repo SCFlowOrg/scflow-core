@@ -5,8 +5,9 @@ import { isUuid } from "./ids.js";
 import { resolveLocalizedText } from "./languages.js";
 import type { Resolvers } from "./resolvers.js";
 import { importNamespaceOf } from "./resolvers.js";
-import { NAME_SEPARATOR, hasNameScope, isEmbedded, nameScopeOf } from "./schema.js";
-import { derivePropertyRoles } from "./schemaProcessing.js";
+import { chainRoot, isDerivedRelation } from "./derivedRelation.js";
+import { NAME_SEPARATOR, findProperty, hasNameScope, isEmbedded, nameScopeOf } from "./schema.js";
+import { derivePropertyRoles, resolveType } from "./schemaProcessing.js";
 import type { Key, NormalizedSchema, PersistenceInterface, TransientObject, TransientValue } from "./types.js";
 
 /**
@@ -75,23 +76,61 @@ export function namedSchemas(resolvers: Resolvers): NormalizedSchema[] {
   return [...resolvers.schemas.values()].filter((s) => hasNameScope(s) && !isEmbedded(s) && !isFacet(s) && s.constraints.abstract !== true);
 }
 
+/**
+ * The key an entry of `name_scope` reaches from `raw`: the value of a relation,
+ * or the end of a path of single-valued relations, a derived one included
+ * (see Names and References, Paths). `null` when a step has no value: the
+ * entry reaches nothing and the next one is tried. `memo` holds the
+ * instances read on the way.
+ */
+async function scopeOfEntry(
+  impl: PersistenceInterface,
+  rest: string,
+  resolvers: Resolvers,
+  schema: NormalizedSchema,
+  raw: TransientObject,
+  entry: string,
+  memo: Map<string, TransientObject | null>,
+): Promise<Key | null> {
+  let currentSchema = schema;
+  let current: TransientObject = raw;
+  let value: TransientValue = null;
+  const steps = entry.split(".");
+  for (const [i, step] of steps.entries()) {
+    const prop = findProperty(currentSchema, step);
+    if (!prop) return null;
+    const resolved = resolveType(prop.type, resolvers.ctx);
+    if (resolved.kind !== "relation") return null;
+    value = isDerivedRelation(prop) ? await chainRoot(impl, rest, resolvers.ctx, currentSchema, current, prop) : (current[step] ?? null);
+    if (typeof value !== "string" || value === "") return null;
+    currentSchema = resolved.schema;
+    const id = `${currentSchema.name}\u0000${value}`;
+    if (!memo.has(id)) {
+      const found = await impl.getInstance(rest, currentSchema.name, value, derivePropertyRoles(currentSchema));
+      memo.set(id, found !== null && typeof found === "object" && !Array.isArray(found) ? (found as TransientObject) : null);
+    }
+    const next = memo.get(id) as TransientObject | null;
+    if (next === null) return i === steps.length - 1 ? value : null;
+    current = next;
+  }
+  return typeof value === "string" ? value : null;
+}
+
 /** Reads every instance of every schema with `name_scope`. Reads only. */
 export async function loadNamedInstances(impl: PersistenceInterface, rest: string, resolvers: Resolvers): Promise<NamedInstances> {
   const all: NamedInstances = new Map();
+  const memo = new Map<string, TransientObject | null>();
   const namespaces = resolvers.importNamespaces ?? [];
   for (const schema of namedSchemas(resolvers)) {
     const family = familyOf(schema, resolvers);
-    const relations = nameScopeOf(schema);
+    const entries = nameScopeOf(schema);
     for (const raw of (await impl.listInstances(rest, schema.name, derivePropertyRoles(schema))) as TransientObject[]) {
       const key = raw.id;
       if (typeof key !== "string") continue;
       let scope: Key | null = null;
-      for (const relation of relations) {
-        const value = raw[relation];
-        if (typeof value === "string" && value !== "") {
-          scope = value;
-          break;
-        }
+      for (const entry of entries) {
+        scope = await scopeOfEntry(impl, rest, resolvers, schema, raw, entry, memo);
+        if (scope !== null) break;
       }
       all.set(key, { schema: schema.name, key, family, names: textsOfName(raw.name), name: raw.name, scope, imported: importNamespaceOf(key, namespaces) !== undefined });
     }
@@ -248,6 +287,31 @@ export function nameBreaches(all: NamedInstances, written: ReadonlySet<Key> | "a
       const who = [...new Set(others.map((o) => `"${o.schema}"`))].join(", ");
       breaches.push({ schema: instance.schema, key: instance.key, message: `"${qualifiedName(instance, all, languages)}" of "${instance.schema}" breaks the rule "name_scope": the name "${shared}" is also used in the scope ${scope} by ${others.length === 1 ? "another instance" : `${others.length} other instances`} of ${who}` });
     }
+  }
+  return breaches;
+}
+
+/**
+ * The instances whose scope leads back to themselves, directly or by the
+ * scopes of their scopes: a qualified name would never end. Like
+ * `nameBreaches`, `written` restricts the instances at fault.
+ */
+export function scopeLoops(all: NamedInstances, written: ReadonlySet<Key> | "all", languages: readonly string[] = []): NameBreach[] {
+  const breaches: NameBreach[] = [];
+  for (const instance of all.values()) {
+    if (instance.imported || (written !== "all" && !written.has(instance.key))) continue;
+    const seen = new Set<Key>();
+    let scope = instance.scope;
+    while (scope !== null && !seen.has(scope) && scope !== instance.key) {
+      seen.add(scope);
+      scope = all.get(scope)?.scope ?? null;
+    }
+    if (scope !== instance.key) continue;
+    breaches.push({
+      schema: instance.schema,
+      key: instance.key,
+      message: `"${labelOfName(instance.name, languages)}" of "${instance.schema}" breaks the rule "name_scope": its scope leads back to it, so it has no qualified name`,
+    });
   }
   return breaches;
 }
