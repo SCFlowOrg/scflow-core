@@ -30,8 +30,8 @@ describe("the module scflow:core", () => {
   });
 
   it("has the version of the package, without its pre-release suffix", () => {
-    // A manifest version is `major.minor.patch`: the package `2.0.0-next.6` is a
-    // pre-release of the module version `2.0.0`.
+    // A manifest version is `major.minor.patch`: the package `3.0.0-next.0` is a
+    // pre-release of the module version `3.0.0`.
     expect(manifest.version).toBe(packageJson.version.replace(/-.*$/, ""));
   });
 

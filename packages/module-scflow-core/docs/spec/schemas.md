@@ -294,7 +294,7 @@ Each schema names the business action that takes the place of a generated CRUD o
 | `global_scope` | created with the dataset | generated | none |
 | `document_note` | `scflow/add_document_note` | `scflow/update_document_note` | `scflow/remove_document_note` |
 
-The generated create of a `source` or a `demand` takes the id of the `held_item`. `scflow/add_source` and `scflow/add_demand` take an actor and an item by name instead, hold the item when the actor does not hold it yet, and add the source or the demand, so a caller declares a boundary in one call. `scflow/create_flow` takes a source actor, a destination actor and an item, and holds what is missing at each end, as `scflow/add_source` does; the item of a flow is the item of its held items, so no action sets it. The `route` of a `flow` is `updated_by` `scflow/set_flow_route`, which checks that the route serves the flow (see [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions)). The actions of `route_stop` number the stops of a route from 1, with no gap. Deleting an actor deletes its stops and may leave a gap, which the next action on the stops of the route closes; a gap changes no order. The actions of `document_note` number the document notes from 1, with no gap.
+The generated create of a `source` or a `demand` takes the id of the `held_item`. `scflow/add_source` and `scflow/add_demand` take an actor and an item by name instead, hold the item when the actor does not hold it yet, and add the source or the demand, so a caller declares a boundary in one call. `scflow/create_flow` takes a source actor, a destination actor and an item, with `source_name` and `destination_name` for named held items, and holds what is missing at each end, as `scflow/add_source` does; it takes as well `from_held_item` and `to_held_item`, two held items that exist, which is how a sheet writes a flow, and the two forms are never mixed. The item of a flow is the item of its held items, so no action sets it. `scflow/create_scope` takes a `parent_scope` or an `owner_actor`, never both, and makes a lane of the global scope when it takes neither. `scflow/define_process` takes `consumed_names` and `produced_names`, aligned with `consumed_items` and `produced_items`, for the name of the held item of each line. `scflow/create_conversion` takes no name: a conversion has no held item, and it counts for every held item of its two items at its actor. The `route` of a `flow` is `updated_by` `scflow/set_flow_route`, which checks that the route serves the flow (see [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions)). The actions of `route_stop` number the stops of a route from 1, with no gap. Deleting an actor deletes its stops and may leave a gap, which the next action on the stops of the route closes; a gap changes no order. The actions of `document_note` number the document notes from 1, with no gap.
 
 ## Deletion
 
@@ -887,20 +887,26 @@ description: A node of the tree that structures the network, a lane of another s
 is_root:
 name_scope: [parent_scope, owner_actor]
 checks:
+  # A scope with a lane container has no interior container; the scope with none is the global scope.
   - name: scope_one_container
     message: a scope must be a lane of one scope or the interior of one actor
-    require:
-      or:
-        - and:
-            - parent_scope: { exists: true }
-            - owner_actor: { exists: false }
-        - and:
-            - parent_scope: { exists: false }
-            - owner_actor: { exists: true }
+    when: { parent_scope: { exists: true } }
+    require: { owner_actor: { exists: false } }
+  - name: scope_has_container
+    message: a scope other than the global scope must be a lane of one scope or the interior of one actor
+    when:
+      and:
+        - parent_scope: { exists: false }
+        - owner_actor: { exists: false }
+    exists: { schema: global_scope, with: { id: "${this.id}" } }
 unique:
   - name: interior_unique
     message: an actor owns at most one interior
     properties: [owner_actor]
+acyclic:
+  - name: container_acyclic
+    message: a scope cannot be inside itself, through lanes or through the interiors of actors
+    follow: [parent_scope, owner_actor.scope]
 properties:
   - name: name
     type: localized_string
@@ -916,9 +922,12 @@ properties:
     type: actor
     on_delete: confirm
     inverse_name: interior
+  - name: level
+    type: scope
+    chain_root: parent_scope
 ```
 
-Per [Scope](flow-model.md#scope). `actors` is generated from `actor`'s `scope` relation, `lanes` from `parent_scope`, and `interior` on `actor` from `owner_actor`. A scope has no owner among the instances: it is in the dataset, never in a type library. `scope_one_container` exempts the global scope, which has neither relation; the form of the exemption is the manifest's. A scope has a derived relation `level`: the scope at the root of the chain of `parent_scope` that leads to it, which is the global scope or an interior, and the scope itself for these. `container_acyclic` says that following `parent_scope`, `owner_actor` and the `scope` of that actor never comes back to the scope; its declaration is given in [Needs Of The Language](implementation.md#needs-of-the-language).
+Per [Scope](flow-model.md#scope). `actors` is generated from `actor`'s `scope` relation, `lanes` from `parent_scope`, and `interior` on `actor` from `owner_actor`. A scope has no owner among the instances: it is in the dataset, never in a type library. A scope has exactly one container, which two rules say: `scope_one_container` refuses a scope that is a lane and an interior at once, and `scope_has_container` refuses a scope with neither unless it is the global scope. The filter language has no test of the schema of an instance, so the exemption is a `exists` of a `global_scope` that has the scope's id; so the model has nineteen rules. A scope has a derived relation `level`: the scope at the root of the chain of `parent_scope` that leads to it, which is the global scope or an interior, and the scope itself for these. `container_acyclic` says that following `parent_scope`, `owner_actor` and the `scope` of that actor never comes back to the scope; the language features it uses are listed in [Needs Of The Language](implementation.md#needs-of-the-language).
 
 ## global_scope
 
@@ -929,9 +938,14 @@ name: global_scope
 extends: scope
 description: The root of the tree of scopes, the one scope with no container
 singleton:
+properties:
+  - name: name
+    type: localized_string
+    min_length: 1
+    default_value: { en: Global }
 ```
 
-Per [Scope](flow-model.md#scope). The engine creates the one instance of this singleton with the dataset, from its default values, so the global scope exists from the first transaction and is the one scope with neither `parent_scope` nor `owner_actor`; its `name` defaults to `Global`. A singleton has no create and no delete action, so the global scope is never deleted. It extends `scope`, so an actor or a lane references it through the ordinary `scope` and `parent_scope` relations, and its qualified name is the root of the chain of names, `Global / Sourcing` for a lane of it, which a reference shortens to `Sourcing`.
+Per [Scope](flow-model.md#scope). The engine creates the one instance of this singleton with the dataset, from its default values, so the global scope exists from the first transaction and is the one scope with neither `parent_scope` nor `owner_actor`; its `name` defaults to `Global`, a localized default being a mapping. A singleton has no create and no delete action, so the global scope is never deleted. It extends `scope`, so an actor or a lane references it through the ordinary `scope` and `parent_scope` relations, and its qualified name is the root of the chain of names, `Global / Sourcing` for a lane of it, which a reference shortens to `Sourcing`.
 
 ## location
 

@@ -43,8 +43,8 @@ function nextVersion(): Manifest {
   location.properties.find((property: Manifest) => property.name === "timezone").name = "time_zone";
   return {
     ...manifest,
-    version: "3.0.0",
-    migrations: [{ to: "3.0.0", rename_property: { schema: "location", from: "timezone", to: "time_zone" } }],
+    version: "4.0.0",
+    migrations: [{ to: "4.0.0", rename_property: { schema: "location", from: "timezone", to: "time_zone" } }],
   };
 }
 
@@ -117,8 +117,8 @@ describe("phase C", () => {
 
     const reopened = await environmentWith(nextVersion()).datasets.restore("js:upgraded", dump, "json");
 
-    expect(reopened.upgrades).toMatchObject([{ module: "scflow:core", to: "3.0.0" }]);
-    expect(reopened.modules).toMatchObject([{ module: "scflow:core", version: "3.0.0", state: "current" }]);
+    expect(reopened.upgrades).toMatchObject([{ module: "scflow:core", to: "4.0.0" }]);
+    expect(reopened.modules).toMatchObject([{ module: "scflow:core", version: "4.0.0", state: "current" }]);
     const [location] = (await reopened.query({ query: "scflow.location" })).after as TransientObject[];
     expect(location).toMatchObject({ time_zone: "Europe/Paris" });
     expect(location).not.toHaveProperty("timezone");
