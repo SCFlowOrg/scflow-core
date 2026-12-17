@@ -1,5 +1,6 @@
 import {
   buildDatasetModel,
+  createQueryReader,
   facetOfProperty,
   hasNameScope,
   isEmbedded,
@@ -8,9 +9,6 @@ import {
   type ModuleManifest,
   type NamedInstances,
   type NormalizedSchema,
-  type PersistenceInterface,
-  type TransientObject,
-  type AuthoredCommand,
 } from "@scfloworg/core";
 import type { SpreadsheetDataset } from "./types.js";
 
@@ -87,10 +85,6 @@ export function sheetNames(schemas: readonly NormalizedSchema[]): Map<string, st
 
 /** Reads every named instance through `query`, as the engine's own resolver does. */
 export async function loadIndex(dataset: SpreadsheetDataset, model: DatasetModel): Promise<NamedInstances> {
-  const resolvers = { schemas: model.schemas, importNamespaces: [] } as never;
-  const impl = {
-    listInstances: async (_rest: string, schema: string) =>
-      (await dataset.query({ query: schema } as AuthoredCommand)).after as TransientObject[],
-  } as unknown as PersistenceInterface;
+  const { resolvers, impl } = createQueryReader(model, (command) => dataset.query(command));
   return loadNamedInstances(impl, "", resolvers);
 }

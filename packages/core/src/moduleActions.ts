@@ -382,7 +382,7 @@ export function createRefResolver(
   model: DatasetModel,
   query: (command: AuthoredCommand) => Promise<CommandResult>,
 ): EngineRefResolver {
-  const { resolvers, impl } = namedAccess(model, query);
+  const { resolvers, impl } = createQueryReader(model, query);
   return async (name, value) => {
     const schema = model.schemas.get(name);
     if (!schema) return { id: null, names: [] };
@@ -399,12 +399,30 @@ export function createRefResolver(
   };
 }
 
-/** What reads the instances of the schemas with `name_scope` through `query`, for `loadNamedInstances`. */
-function namedAccess(model: DatasetModel, query: (command: AuthoredCommand) => Promise<CommandResult>) {
-  const resolvers = { schemas: model.schemas } as unknown as Resolvers;
+/**
+ * What reads the instances of a model through `query` alone, for
+ * `loadNamedInstances`: the resolvers of the model, and the two reads of a
+ * persistence interface a name needs, `listInstances` and `getInstance`. A
+ * `name_scope` that is a path reads the instances it crosses with the second.
+ * An instance comes back as `query` gives it, derived relations included.
+ */
+export function createQueryReader(model: DatasetModel, query: (command: AuthoredCommand) => Promise<CommandResult>) {
+  const resolvers: Resolvers = {
+    ctx: { resolveSchema: (name) => model.schemas.get(name), resolveScalarType: (name) => model.scalarTypes.get(name) },
+    schemas: model.schemas,
+    scalarTypes: model.scalarTypes,
+    importNamespaces: [],
+  };
   const impl = {
     listInstances: async (_rest: string, schemaName: string) =>
       (await query({ query: schemaName } as AuthoredCommand)).after as TransientObject[],
+    getInstance: async (_rest: string, schemaName: string, key: string) => {
+      const schema = model.schemas.get(schemaName);
+      const keyName = schema ? keyPropertyName(schema) : null;
+      if (keyName === null) return null;
+      const found = (await query({ query: schemaName, filters: { [keyName]: key } } as AuthoredCommand)).after as TransientObject[];
+      return found[0] ?? null;
+    },
   } as unknown as PersistenceInterface;
   return { resolvers, impl };
 }
@@ -422,7 +440,7 @@ export function createReferenceOf(
   model: DatasetModel,
   query: (command: AuthoredCommand) => Promise<CommandResult>,
 ): EngineReferenceOf {
-  const { resolvers, impl } = namedAccess(model, query);
+  const { resolvers, impl } = createQueryReader(model, query);
   return async (name, key, languages = []) => {
     const schema = model.schemas.get(name);
     if (!schema || !hasNameScope(schema)) return key;
