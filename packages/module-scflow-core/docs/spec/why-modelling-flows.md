@@ -54,7 +54,7 @@ Finer detail remains reachable where a decision needs it, through [Hierarchical 
 
 A network is read at several levels. An actor that is a single box at one level — a plant, a distribution centre, an IT landscape — opens into a finer network of its own at the next level: production lines, storage zones, applications.
 
-The detail of an actor is a network of another dataset, which the actor references. The schemas of this model do not include that reference. Within a network, [scopes](flow-model.md#scope) group actors into flat swim lanes, each readable on its own.
+The detail of an actor is the [interior](flow-model.md#interior-and-port) of the actor, a scope of the same dataset that holds the actors inside it, and the held item of the actor is the port between the two levels. Within a level, lanes of the same [scope](flow-model.md#scope) group actors into swim lanes, each readable on its own.
 
 ## Typed Vocabulary
 
