@@ -142,3 +142,199 @@ describe("flow_stays_in_level", () => {
     void plant;
   });
 });
+
+describe("flow_unique", () => {
+  /** A road route that stops at both actors. */
+  async function road(w: Awaited<ReturnType<typeof bolts>>, name: string) {
+    const type = (await w.query("route_type"))[0]?.id ?? (await w.create("route_type", { name: { en: "Road" }, domain: "physical" }));
+    const route = await w.create("route", { name, route_type: type });
+    await w.create("route_stop", { route, actor: w.plant, sequence: 1 });
+    await w.create("route_stop", { route, actor: w.depot, sequence: 2 });
+    return route;
+  }
+
+  it("refuses a second flow between the same two held items with no route, and with the same route", async () => {
+    const w = await bolts();
+    const shuttle = await road(w, "Shuttle");
+    await w.flow(w.from, w.to);
+    await expect(w.flow(w.from, w.to)).rejects.toMatchObject(refusedBy("flow_unique"));
+    await w.flow(w.from, w.to, { route: shuttle });
+    await expect(w.flow(w.from, w.to, { route: shuttle })).rejects.toMatchObject(refusedBy("flow_unique"));
+    expect(await w.query("flow")).toHaveLength(2);
+  });
+
+  it("accepts the same held items on another route, and the reverse flow", async () => {
+    const w = await bolts();
+    const first = await road(w, "Shuttle");
+    const second = await road(w, "Truck");
+    await w.flow(w.from, w.to, { route: first });
+    await w.flow(w.from, w.to, { route: second });
+    await w.flow(w.to, w.from);
+    expect(await w.query("flow")).toHaveLength(3);
+  });
+});
+
+describe("flow_item_type_domain", () => {
+  it("refuses a flow type of another domain than the item of the flow", async () => {
+    const { from, to, flow, create } = await bolts();
+    const payment = await create("flow_type", { name: { en: "Payment" }, domain: "financial" });
+    await expect(flow(from, to, { type: payment })).rejects.toMatchObject(refusedBy("flow_item_type_domain"));
+  });
+
+  it("accepts a flow type of the domain of the item", async () => {
+    const { from, to, flow, create, query } = await bolts();
+    const delivery = await create("flow_type", { name: { en: "Delivery" }, domain: "physical" });
+    await flow(from, to, { type: delivery });
+    expect(await query("flow")).toHaveLength(1);
+  });
+});
+
+describe("the rules on routes", () => {
+  async function onRoute(domain: "physical" | "financial" = "physical") {
+    const w = await bolts();
+    const type = await w.create("route_type", { name: { en: "Carrier" }, domain });
+    const route = await w.create("route", { name: "Shuttle", route_type: type });
+    return { ...w, route };
+  }
+  const violated = (error: any) => (error.details.violations as { rule: string }[]).map((v) => v.rule);
+
+  it("route_stops_hold_flow_ends: refuses a flow on a route that does not stop at both ends, and accepts one that does", async () => {
+    const { plant, depot, from, to, flow, create, route, query } = await onRoute();
+    await create("route_stop", { route, actor: plant, sequence: 1 });
+    await expect(flow(from, to, { route })).rejects.toMatchObject(refusedBy("route_stops_hold_flow_ends"));
+    await create("route_stop", { route, actor: depot, sequence: 2 });
+    await flow(from, to, { route });
+    expect(await query("flow")).toHaveLength(1);
+  });
+
+  it("route_item_domain: refuses an item of another domain than the route type, and accepts the same domain", async () => {
+    const wire = await onRoute("financial");
+    await wire.create("route_stop", { route: wire.route, actor: wire.plant, sequence: 1 });
+    await wire.create("route_stop", { route: wire.route, actor: wire.depot, sequence: 2 });
+    await expect(wire.flow(wire.from, wire.to, { route: wire.route })).rejects.toMatchObject(refusedBy("route_item_domain"));
+
+    const road = await onRoute();
+    await road.create("route_stop", { route: road.route, actor: road.plant, sequence: 1 });
+    await road.create("route_stop", { route: road.route, actor: road.depot, sequence: 2 });
+    await road.flow(road.from, road.to, { route: road.route });
+    expect(await road.query("flow")).toHaveLength(1);
+  });
+
+  it("route_flow_type_domain: refuses a flow type of another domain than the route type, and accepts the same domain", async () => {
+    const wire = await onRoute("financial");
+    await wire.create("route_stop", { route: wire.route, actor: wire.plant, sequence: 1 });
+    await wire.create("route_stop", { route: wire.route, actor: wire.depot, sequence: 2 });
+    const delivery = await wire.create("flow_type", { name: { en: "Delivery" }, domain: "physical" });
+    const error = await wire.flow(wire.from, wire.to, { route: wire.route, type: delivery }).catch((e) => e);
+    expect(error).toMatchObject({ code: "rule_violation" });
+    expect(violated(error)).toContain("route_flow_type_domain");
+
+    const road = await onRoute();
+    await road.create("route_stop", { route: road.route, actor: road.plant, sequence: 1 });
+    await road.create("route_stop", { route: road.route, actor: road.depot, sequence: 2 });
+    const physical = await road.create("flow_type", { name: { en: "Delivery" }, domain: "physical" });
+    await road.flow(road.from, road.to, { route: road.route, type: physical });
+    expect(await road.query("flow")).toHaveLength(1);
+  });
+
+  it("route_stop_sequence_unique: refuses two stops with one sequence, and accepts two sequences", async () => {
+    const { plant, depot, create, route, query } = await onRoute();
+    await create("route_stop", { route, actor: plant, sequence: 1 });
+    await expect(create("route_stop", { route, actor: depot, sequence: 1 })).rejects.toMatchObject(refusedBy("route_stop_sequence_unique"));
+    await create("route_stop", { route, actor: depot, sequence: 2 });
+    expect(await query("route_stop")).toHaveLength(2);
+  });
+});
+
+describe("the rules on transformations and conversions", () => {
+  it("transformation_line_unique and transformation_line_actor", async () => {
+    const { actor, held, bolt, create, query } = await world();
+    const plant = await actor("Plant");
+    const depot = await actor("Depot");
+    const type = await create("transformation_type", { name: { en: "Assembly" } });
+    const assembly = await create("transformation", { name: "Assemble", type, actor: plant });
+    const own = await held(plant, bolt);
+    const foreign = await held(depot, bolt);
+    await create("transformation_line", { transformation: assembly, held_item: own, role: "consumed" });
+    await expect(create("transformation_line", { transformation: assembly, held_item: own, role: "consumed" })).rejects.toMatchObject(refusedBy("transformation_line_unique"));
+    await create("transformation_line", { transformation: assembly, held_item: own, role: "produced" });
+    await expect(create("transformation_line", { transformation: assembly, held_item: foreign, role: "consumed" })).rejects.toMatchObject(refusedBy("transformation_line_actor"));
+    expect(await query("transformation_line")).toHaveLength(2);
+  });
+
+  it("conversion_unique and conversion_item_domain", async () => {
+    const { actor, bolt, nut, euro, create, query } = await world();
+    const plant = await actor("Plant");
+    await create("conversion", { actor: plant, from_item: bolt, to_item: nut });
+    await expect(create("conversion", { actor: plant, from_item: bolt, to_item: nut })).rejects.toMatchObject(refusedBy("conversion_unique"));
+    await create("conversion", { actor: plant, from_item: nut, to_item: bolt });
+    await expect(create("conversion", { actor: plant, from_item: bolt, to_item: euro })).rejects.toMatchObject(refusedBy("conversion_item_domain"));
+    expect(await query("conversion")).toHaveLength(2);
+  });
+});
+
+describe("the tree of scopes", () => {
+  it("creates the global scope with the dataset, named Global, and gives it itself as level", async () => {
+    const { query, global } = await world();
+    const [scope] = await query("global_scope");
+    expect(scope).toMatchObject({ id: global, name: { en: "Global" }, parent_scope: null, owner_actor: null, level: global });
+  });
+
+  it("scope_one_container: refuses a scope with two containers or with none, and accepts a lane and an interior", async () => {
+    const { actor, global, create, query } = await world();
+    const plant = await actor("Plant");
+    await expect(create("scope", { name: { en: "Both" }, parent_scope: global, owner_actor: plant })).rejects.toMatchObject(refusedBy("scope_one_container"));
+    await expect(create("scope", { name: { en: "None" } })).rejects.toMatchObject(refusedBy("scope_has_container"));
+    await create("scope", { name: { en: "Lane" }, parent_scope: global });
+    await create("scope", { name: { en: "Interior" }, owner_actor: plant });
+    expect(await query("scope")).toHaveLength(3);
+  });
+
+  it("interior_unique: refuses a second interior of one actor, and accepts the interior of another actor", async () => {
+    const { actor, create, query } = await world();
+    const plant = await actor("Plant");
+    const depot = await actor("Depot");
+    await create("scope", { name: { en: "Interior" }, owner_actor: plant });
+    await expect(create("scope", { name: { en: "Again" }, owner_actor: plant })).rejects.toMatchObject(refusedBy("interior_unique"));
+    await create("scope", { name: { en: "Interior" }, owner_actor: depot });
+    expect(await query("scope")).toHaveLength(3);
+  });
+
+  it("container_acyclic: refuses a scope inside itself through lanes or through the interior of an actor of it", async () => {
+    const { actor, global, create, update } = await world();
+    const lane = await create("scope", { name: { en: "Lane" }, parent_scope: global });
+    const sub = await create("scope", { name: { en: "Sub" }, parent_scope: lane });
+    await expect(update("scope", lane, { parent_scope: sub })).rejects.toMatchObject(refusedBy("container_acyclic"));
+    // an actor of the lane that owns an interior holding the lane
+    const holder = await actor("Holder", lane);
+    await create("scope", { name: { en: "Inside" }, owner_actor: holder });
+    await expect(update("scope", lane, { parent_scope: null, owner_actor: holder })).rejects.toMatchObject({ code: "rule_violation" });
+  });
+
+  it("names an actor in its level: lanes of one level share the names, two interiors do not", async () => {
+    const { actor, global, create, query } = await world();
+    const lane = await create("scope", { name: { en: "Lane" }, parent_scope: global });
+    await actor("Line", global);
+    await expect(actor("Line", lane)).rejects.toMatchObject(refusedBy("name_scope"));
+    const first = await actor("Plant 1");
+    const second = await actor("Plant 2");
+    const a = await create("scope", { name: { en: "Interior" }, owner_actor: first });
+    const b = await create("scope", { name: { en: "Interior" }, owner_actor: second });
+    await actor("Line", a);
+    await actor("Line", b);
+    expect(await query("actor", { name: "Line" })).toHaveLength(3);
+  });
+});
+
+describe("the defaults declared on the schemas", () => {
+  it("gives a transformation no default name, below the actions too", async () => {
+    const { actor, create } = await world();
+    const type = await create("transformation_type", { name: { en: "Assembly" } });
+    await expect(create("transformation", { actor: await actor("Plant"), type })).rejects.toThrow(/"name" is mandatory/);
+  });
+
+  it("makes the scope of an actor mandatory", async () => {
+    const { site, create } = await world();
+    await expect(create("actor", { name: "Plant", type: site })).rejects.toThrow(/"scope" is mandatory/);
+  });
+});

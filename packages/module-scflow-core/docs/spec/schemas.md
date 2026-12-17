@@ -500,8 +500,8 @@ checks:
     require:
       or:
         - from_held_item.actor.scope.level: { eq: "${this.to_held_item.actor.scope.level}" }
-        - from_held_item.actor.interior: { eq: "${this.to_held_item.actor.scope.level}" }
-        - to_held_item.actor.interior: { eq: "${this.from_held_item.actor.scope.level}" }
+        - to_held_item.actor.scope.level.owner_actor: { eq: "${this.from_held_item.actor}" }
+        - from_held_item.actor.scope.level.owner_actor: { eq: "${this.to_held_item.actor}" }
   - name: route_stops_hold_flow_ends
     message: the source actor and the destination actor of a flow on a route must both be stops of that route
     when: { route: { exists: true } }
@@ -554,7 +554,7 @@ properties:
     inverse_is_array:
 ```
 
-Per [Flow](flow-model.md#flow). A flow has no name (see [Names](#names)); `flow_unique` identifies it, and being a rule of the network it is stated in [Network Rules](implementation.md#network-rules). The source actor, the destination actor and the item of a flow are derived and never stored: they are the paths `from_held_item.actor`, `to_held_item.actor` and `from_held_item.item`. A flow has no `item` property of its own. `route` is optional and is cleared when its route is deleted. The seven `checks` are the [network rules](implementation.md#network-rules) of a flow. `flow_stays_in_level` reads the relations `level` of a scope and `interior` of an actor, see [Needs Of The Language](implementation.md#needs-of-the-language).
+Per [Flow](flow-model.md#flow). A flow has no name (see [Names](#names)); `flow_unique` identifies it, and being a rule of the network it is stated in [Network Rules](implementation.md#network-rules). The source actor, the destination actor and the item of a flow are derived and never stored: they are the paths `from_held_item.actor`, `to_held_item.actor` and `from_held_item.item`. A flow has no `item` property of its own. `route` is optional and is cleared when its route is deleted. The seven `checks` are the [network rules](implementation.md#network-rules) of a flow. `flow_stays_in_level` reads the relation `level` of a scope and the `owner_actor` of that level, see [Needs Of The Language](implementation.md#needs-of-the-language): an actor owns the interior that is the level of another actor when the `owner_actor` of that level is the actor, a path made of stored relations only.
 
 ## item
 

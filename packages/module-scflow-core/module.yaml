@@ -189,8 +189,8 @@ schemas:
         require:
           or:
             - from_held_item.actor.scope.level: { eq: "${this.to_held_item.actor.scope.level}" }
-            - from_held_item.actor.interior: { eq: "${this.to_held_item.actor.scope.level}" }
-            - to_held_item.actor.interior: { eq: "${this.from_held_item.actor.scope.level}" }
+            - to_held_item.actor.scope.level.owner_actor: { eq: "${this.from_held_item.actor}" }
+            - from_held_item.actor.scope.level.owner_actor: { eq: "${this.to_held_item.actor}" }
       - name: route_stops_hold_flow_ends
         message: the source actor and the destination actor of a flow on a route must both be stops of that route
         when: { route: { exists: true } }
