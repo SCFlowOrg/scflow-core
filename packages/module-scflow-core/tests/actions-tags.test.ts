@@ -14,6 +14,7 @@ async function withEntities() {
   const flow = await ctx.run<Record<string, any>>("scflow/create_flow", {
     source: "Plant",
     destination: "Depot",
+    item: "Bolt",
   });
   const actorType = (await ctx.query("actor_type"))[0];
   const itemType = (await ctx.query("item_type"))[0];
