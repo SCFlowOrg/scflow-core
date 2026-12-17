@@ -281,10 +281,10 @@ describe("the tree of scopes", () => {
   });
 
   it("scope_one_container: refuses a scope with two containers or with none, and accepts a lane and an interior", async () => {
-    const { actor, global, create, query } = await world();
+    const { actor, global, create, createRaw, query } = await world();
     const plant = await actor("Plant");
     await expect(create("scope", { name: { en: "Both" }, parent_scope: global, owner_actor: plant })).rejects.toMatchObject(refusedBy("scope_one_container"));
-    await expect(create("scope", { name: { en: "None" } })).rejects.toMatchObject(refusedBy("scope_has_container"));
+    await expect(createRaw("scope", { name: { en: "None" } })).rejects.toMatchObject(refusedBy("scope_has_container"));
     await create("scope", { name: { en: "Lane" }, parent_scope: global });
     await create("scope", { name: { en: "Interior" }, owner_actor: plant });
     expect(await query("scope")).toHaveLength(3);
@@ -334,7 +334,7 @@ describe("the defaults declared on the schemas", () => {
   });
 
   it("makes the scope of an actor mandatory", async () => {
-    const { site, create } = await world();
-    await expect(create("actor", { name: "Plant", type: site })).rejects.toThrow(/"scope" is mandatory/);
+    const { site, createRaw } = await world();
+    await expect(createRaw("actor", { name: "Plant", type: site })).rejects.toThrow(/"scope" is mandatory/);
   });
 });

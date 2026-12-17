@@ -86,13 +86,19 @@ export async function setupActions(options: { languages?: string[] } = {}) {
     } as AuthoredCommand);
     return after as unknown as Record<string, any>[];
   };
-  const create = async (schema: string, input: Record<string, unknown>): Promise<string> => {
+  /** Creates an instance below the actions, with exactly the input given. */
+  const createRaw = async (schema: string, input: Record<string, unknown>): Promise<string> => {
     const { after } = await belowActions.runCommand(locator, { create: qualified(schema), input } as unknown as AuthoredCommand);
     return (after[0] as Record<string, unknown>).id as string;
+  };
+  /** Creates an instance below the actions; an actor with no scope is in the global scope, and a scope with no container is a lane of it. */
+  const create = async (schema: string, input: Record<string, unknown>): Promise<string> => {
+    const { input: filled } = (await withGlobalScope({ create: qualified(schema), input } as unknown as AuthoredCommand)) as unknown as { input: Record<string, unknown> };
+    return createRaw(schema, filled);
   };
   /** Patches an instance below the actions. */
   const update = async (schema: string, id: string, input: Record<string, unknown>): Promise<void> => {
     await belowActions.runCommand(locator, { update: qualified(schema), filters: { id }, input } as unknown as AuthoredCommand);
   };
-  return { env, dataset, mcl, locator, run, query, create, update };
+  return { env, dataset, mcl, locator, run, query, create, createRaw, update };
 }
