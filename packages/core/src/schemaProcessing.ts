@@ -219,6 +219,7 @@ export function processSchemaDescription(raw: TransientValue, ctx: TypeResolutio
   const rules = processRuleDeclarations(obj.name, ownConstraints, parent?.constraints, properties);
   delete constraints.checks;
   delete constraints.unique;
+  delete constraints.acyclic;
   Object.assign(constraints, rules);
 
   // Inherited properties count toward "at most one per role" too — a subclass

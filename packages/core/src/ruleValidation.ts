@@ -1,7 +1,7 @@
 import { modelError } from "./errors.js";
 import { isFacet } from "./facets.js";
 import { checkPath, checkRuleFilter } from "./filter.js";
-import { checksOf, uniqueGroupsOf } from "./ruleDeclarations.js";
+import { acyclicGroupsOf, checksOf, uniqueGroupsOf } from "./ruleDeclarations.js";
 import { findProperty, hasNameScope, nameScopeOf } from "./schema.js";
 import { resolveType } from "./schemaProcessing.js";
 import type { TypeResolutionContext } from "./schemaProcessing.js";
@@ -21,7 +21,7 @@ export const EACH = /^\$\{\s*each\s*\}$/;
 
 /** Whether a schema declares a rule: `checks`, `unique` or an `acyclic` relation. */
 export function hasRules(schema: NormalizedSchema): boolean {
-  return checksOf(schema.constraints).length > 0 || uniqueGroupsOf(schema.constraints).length > 0 || schema.properties.some((p) => p.constraints.acyclic === true);
+  return checksOf(schema.constraints).length > 0 || uniqueGroupsOf(schema.constraints).length > 0 || acyclicGroupsOf(schema.constraints).length > 0 || schema.properties.some((p) => p.constraints.acyclic === true);
 }
 
 /** What a derived relation (`chain_root`) must be: see Derived relation in `meta-model.md`. */
@@ -107,6 +107,25 @@ export function validateRules(schemas: ReadonlyMap<string, NormalizedSchema>, ct
         const prop = findProperty(schema, name);
         if (!prop || prop.constraints.__generated === true) return fail(`the unique group "${group.name}" names "${name}", which is not a direct property of the schema`);
         if (resolveType(prop.type, ctx).kind === "map") fail(`the unique group "${group.name}" names "${name}", a map`);
+      }
+    }
+    for (const group of acyclicGroupsOf(schema.constraints)) {
+      for (const path of group.follow) {
+        let current = schema;
+        for (const step of path.split(".")) {
+          const prop = findProperty(current, step);
+          if (!prop || prop.constraints.__generated === true) return fail(`the acyclic group "${group.name}" follows "${path}", but "${step}" is not a property of "${current.name}"`);
+          const resolved = resolveType(prop.type, ctx);
+          if (resolved.kind !== "relation" || prop.constraints.is_array === true) return fail(`the acyclic group "${group.name}" follows "${path}", but "${step}" is not a single-valued relation`);
+          current = resolved.schema;
+        }
+        let ancestor: string | null = schema.name;
+        let reached = false;
+        while (ancestor) {
+          if (ancestor === current.name) reached = true;
+          ancestor = ctx.resolveSchema(ancestor)?.extends ?? null;
+        }
+        if (!reached) fail(`the acyclic group "${group.name}" follows "${path}", which reaches "${current.name}", neither the schema nor one of its ancestors`);
       }
     }
     for (const prop of schema.properties) {
