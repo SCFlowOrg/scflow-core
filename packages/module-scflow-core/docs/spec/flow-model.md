@@ -8,7 +8,7 @@ A **flow network** describes a supply chain through four entities: [items](#item
 
 The same entities describe every [flow domain](#flow-domain) — a plant shipping products, an ERP system sending orders, a bank transferring payments, a service provider delivering interventions — so one network holds all four domains and the links between them, per [All Flow Domains](why-modelling-flows.md#all-flow-domains).
 
-Every actor, flow and item has a [type](#typing) that gives it its business meaning. [Scopes](#scope) form a tree that structures the network: every actor is in one scope, and a scope is either a lane of a larger scope or the interior of an actor.
+Every actor, flow and item has a [type](#typing) that gives it its business meaning. [Scopes](#scope) form a tree that structures the network: every actor is in one scope, and a scope is either a lane of a larger scope, which has a type, or the interior of an actor.
 
 A dataset describes one flow network: its actors, flows, items, transformations and scopes are instances of the dataset, and no instance stands for the network itself.
 
@@ -282,6 +282,7 @@ flowchart TB
     TRANSFORMATION_TYPE["TRANSFORMATION_TYPE"]
     FLOW_TYPE["FLOW_TYPE"]
     ROUTE_TYPE["ROUTE_TYPE"]
+    SCOPE_TYPE["SCOPE_TYPE"]
     LOCATION["LOCATION"]
     SCOPE["SCOPE"]
     ACTOR["ACTOR"]
@@ -302,6 +303,7 @@ flowchart TB
     FLOW_TYPE -->|"0..1 types 0..*"| FLOW
     ROUTE_TYPE -->|"1 categorizes 0..*"| ROUTE
     LOCATION -->|"0..1 locates 0..*"| ACTOR
+    SCOPE_TYPE -->|"0..1 types lanes 0..*"| SCOPE
     SCOPE -->|"1 holds 0..*"| ACTOR
     SCOPE -->|"0..1 contains lanes 0..*"| SCOPE
     ACTOR -->|"0..1 owns interior 0..1"| SCOPE
