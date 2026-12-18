@@ -262,13 +262,20 @@ describe("the rules on transformations and conversions", () => {
     expect(await query("transformation_line")).toHaveLength(2);
   });
 
-  it("conversion_unique and conversion_item_domain", async () => {
-    const { actor, bolt, nut, euro, create, query } = await world();
+  it("conversion_unique, conversion_distinct_held_items, conversion_same_actor and conversion_item_domain", async () => {
+    const { actor, held, bolt, nut, euro, create, query } = await world();
     const plant = await actor("Plant");
-    await create("conversion", { actor: plant, from_item: bolt, to_item: nut });
-    await expect(create("conversion", { actor: plant, from_item: bolt, to_item: nut })).rejects.toMatchObject(refusedBy("conversion_unique"));
-    await create("conversion", { actor: plant, from_item: nut, to_item: bolt });
-    await expect(create("conversion", { actor: plant, from_item: bolt, to_item: euro })).rejects.toMatchObject(refusedBy("conversion_item_domain"));
+    const depot = await actor("Depot");
+    const boltAtPlant = await held(plant, bolt);
+    const nutAtPlant = await held(plant, nut);
+    await create("conversion", { from_held_item: boltAtPlant, to_held_item: nutAtPlant });
+    await expect(create("conversion", { from_held_item: boltAtPlant, to_held_item: nutAtPlant })).rejects.toMatchObject(refusedBy("conversion_unique"));
+    await create("conversion", { from_held_item: nutAtPlant, to_held_item: boltAtPlant });
+    await expect(create("conversion", { from_held_item: boltAtPlant, to_held_item: boltAtPlant })).rejects.toMatchObject(refusedBy("conversion_distinct_held_items"));
+    await expect(create("conversion", { from_held_item: boltAtPlant, to_held_item: await held(depot, nut) })).rejects.toMatchObject(refusedBy("conversion_same_actor"));
+    const both = await create("actor_type", { name: { en: "Both" }, domains: ["physical", "financial"] });
+    const hub = await actor("Hub", undefined, both);
+    await expect(create("conversion", { from_held_item: await held(hub, bolt), to_held_item: await held(hub, euro) })).rejects.toMatchObject(refusedBy("conversion_item_domain"));
     expect(await query("conversion")).toHaveLength(2);
   });
 });

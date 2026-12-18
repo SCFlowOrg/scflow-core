@@ -71,11 +71,11 @@ describe("balanceOf", () => {
     ]);
   });
 
-  it("counts the target of a conversion as an entry and its origin as an exit, at its actor only", () => {
+  it("counts the target of a conversion as an entry and its origin as an exit, for these two held items only", () => {
     const network: BalanceNetwork = {
       ...empty,
       heldItems: [held("A", "X"), held("A", "Y"), held("B", "X")],
-      conversions: [{ actor: "A", from_item: "X", to_item: "Y" }],
+      conversions: [{ from_held_item: "ax", to_held_item: "ay" }],
     };
 
     expect(balanceOf(network)).toEqual([
@@ -166,6 +166,20 @@ describe("balanceOf", () => {
     ]);
   });
 
+  it("counts a conversion for the held item it links and not for the other held items of the same item", () => {
+    const stock = (name: string) => ({ id: `plant${name}`, actor: "Plant", item: "X", name });
+    const network: BalanceNetwork = {
+      ...empty,
+      heldItems: [stock("available"), stock("quarantine"), held("Supplier", "X")],
+      flows: [{ from_held_item: "supplierx", to_held_item: "plantavailable" }],
+      conversions: [{ from_held_item: "plantavailable", to_held_item: "plantquarantine" }],
+      sources: [{ held_item: "supplierx" }],
+    };
+
+    // the available stock is left by the conversion and reached by the flow; the quarantine is reached, and never left
+    expect(balanceOf(network)).toEqual([{ id: "plantquarantine", actor: "Plant", item: "X", missing: ["exit"] }]);
+  });
+
   it("closes the two held items of a plant once a conversion turns the one into the other", () => {
     const at = (item: string) => ({ id: `plant${item}`.toLowerCase(), actor: "Plant", item });
     const network: BalanceNetwork = {
@@ -175,7 +189,7 @@ describe("balanceOf", () => {
         { from_held_item: "supplierx", to_held_item: "plantx" },
         { from_held_item: "planty", to_held_item: "clienty" },
       ],
-      conversions: [{ actor: "Plant", from_item: "X", to_item: "Y" }],
+      conversions: [{ from_held_item: "plantx", to_held_item: "planty" }],
       sources: [{ held_item: "supplierx" }],
       demands: [{ held_item: "clienty" }],
     };

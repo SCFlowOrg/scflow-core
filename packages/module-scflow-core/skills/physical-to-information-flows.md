@@ -134,7 +134,7 @@ unless the user asks for them.
   `destination_name` points at a named held item. The item's domain must be among the domains of both ends: check the
   actor types before creating the flow.
 - **Conversions and transformations.** A one-to-one change of an order is a
-  conversion with `scflow/create_conversion`: a customer order turned into a
+  conversion with `scflow/create_conversion`, between two held items of one actor: a customer order turned into a
   production order at the order desk. A step that combines several inputs is a
   transformation: the supply planner consuming a forecast and a stock status and
   producing replenishment orders, or the S&OP committee consuming the demand and

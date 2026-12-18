@@ -139,9 +139,8 @@ erDiagram
     ACTOR ||--o{ TRANSFORMATION : "owns (transformations)"
     TRANSFORMATION ||--|{ TRANSFORMATION_LINE : "owns (lines)"
     ITEM_AT_ACTOR ||--o{ TRANSFORMATION_LINE : "held_item"
-    ACTOR ||--o{ CONVERSION : "owns (conversions)"
-    ITEM ||--o{ CONVERSION : "from_item"
-    ITEM ||--o{ CONVERSION : "to_item"
+    ITEM_AT_ACTOR ||--o{ CONVERSION : "from_held_item"
+    ITEM_AT_ACTOR ||--o{ CONVERSION : "to_held_item"
     ITEM_AT_ACTOR ||--o{ SOURCE : "owns (sources)"
     ITEM_AT_ACTOR ||--o{ DEMAND : "owns (demands)"
     SCOPE ||--o{ ACTOR : "scope (actors)"
@@ -294,7 +293,7 @@ Each schema names the business action that takes the place of a generated CRUD o
 | `global_scope` | created with the dataset | generated | none |
 | `document_note` | `scflow/add_document_note` | `scflow/update_document_note` | `scflow/remove_document_note` |
 
-The generated create of a `source` or a `demand` takes the id of the `held_item`. `scflow/add_source` and `scflow/add_demand` take an actor and an item by name instead, hold the item when the actor does not hold it yet, and add the source or the demand, so a caller declares a boundary in one call. `scflow/create_flow` takes a source actor, a destination actor and an item, with `source_name` and `destination_name` for named held items, and holds what is missing at each end, as `scflow/add_source` does; it takes as well `from_held_item` and `to_held_item`, two held items that exist, which is how a sheet writes a flow, and the two forms are never mixed. The item of a flow is the item of its held items, so no action sets it. `scflow/create_scope` takes a `parent_scope` or an `owner_actor`, never both, and makes a lane of the global scope when it takes neither. `scflow/define_process` takes `consumed_names` and `produced_names`, aligned with `consumed_items` and `produced_items`, for the name of the held item of each line. `scflow/create_conversion` takes no name: a conversion has no held item, and it counts for every held item of its two items at its actor. The `route` of a `flow` is `updated_by` `scflow/set_flow_route`, which checks that the route serves the flow (see [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions)). The actions of `route_stop` number the stops of a route from 1, with no gap. Deleting an actor deletes its stops and may leave a gap, which the next action on the stops of the route closes; a gap changes no order. The actions of `document_note` number the document notes from 1, with no gap.
+The generated create of a `source` or a `demand` takes the id of the `held_item`. `scflow/add_source` and `scflow/add_demand` take an actor and an item by name instead, hold the item when the actor does not hold it yet, and add the source or the demand, so a caller declares a boundary in one call. `scflow/create_flow` takes a source actor, a destination actor and an item, with `source_name` and `destination_name` for named held items, and holds what is missing at each end, as `scflow/add_source` does; it takes as well `from_held_item` and `to_held_item`, two held items that exist, which is how a sheet writes a flow, and the two forms are never mixed. The item of a flow is the item of its held items, so no action sets it. `scflow/create_scope` takes a `parent_scope` or an `owner_actor`, never both, and makes a lane of the global scope when it takes neither. `scflow/define_process` takes `consumed_names` and `produced_names`, aligned with `consumed_items` and `produced_items`, for the name of the held item of each line. `scflow/create_conversion` takes an actor, a source item and a target item, with `from_name` and `to_name` for named held items, and holds what is missing at the actor, as `scflow/create_flow` does; it takes as well `from_held_item` and `to_held_item`, two held items that exist, which is how a sheet writes a conversion, and the two forms are never mixed. The item and the actor of a conversion are the item and the actor of its held items, so no action sets them. The `route` of a `flow` is `updated_by` `scflow/set_flow_route`, which checks that the route serves the flow (see [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions)). The actions of `route_stop` number the stops of a route from 1, with no gap. Deleting an actor deletes its stops and may leave a gap, which the next action on the stops of the route closes; a gap changes no order. The actions of `document_note` number the document notes from 1, with no gap.
 
 ## Deletion
 
@@ -321,7 +320,7 @@ An instance has a generated id that no interface shows; a person, a script or an
 - **Descriptions** stay `localized_markdown`.
 - **The same name may repeat** where the real world repeats it: two plants each have a `Line 1`, two actors each have an `Assembly`. The qualified name is `France / Lyon / Line 1`, where `France` and `Lyon` are actors that own interiors; a reference is its shortest unambiguous end, `Line 1` or `Lyon / Line 1`. A name cannot contain `/`. The lanes of a level are not in the qualified name of an actor, and an actor's name is unique in its whole level, lanes included: two lanes of one level never hold two actors of the same name.
 - **A flow has no name.** Its two held items and its route identify it, through the `unique` group `flow_unique`. What else there is to say goes in its description. A group with an empty relation does not count, so the rule refuses a second flow between the same two held items on the same route only when the route is set; see [Needs Of The Language](implementation.md#needs-of-the-language).
-- **A conversion has no name.** Its actor, `from_item` and `to_item` identify it, through the `unique` group `conversion_unique`, and what else there is to say goes in its description.
+- **A conversion has no name.** Its `from_held_item` and `to_held_item` identify it, through the `unique` group `conversion_unique`, and what else there is to say goes in its description.
 - **A transformation has a name that its author writes**, with no default: two transformations of one type would otherwise share a name, and a localized text would flow into a name that is not localized.
 - **A source and a demand have no name and no `unique` group**, because a held item may carry several of each. They are reached by id, and a tool that reads or writes the whole dataset finds one by its id.
 - **`item_at_actor`, `route_stop`, `transformation_line` and `note`** have no `name_scope`. They are reached through their owner and the properties of their `unique` group, or by id. The optional `name` of an `item_at_actor` is one of these properties: it may be empty, and it is not a name in the sense of this section. A note has no `unique` group: its annotated entity and its content are what tell two notes apart.
@@ -617,7 +616,7 @@ properties:
     description: Tells apart the held items of one item at one actor, such as available stock and quarantine, or the held items of the owner of an interior. Empty by default.
 ```
 
-Per [Item At Actor](flow-model.md#item-at-actor). Shared with an id key. `transformation_lines` is generated from `transformation_line`, `sources` from `source`, `demands` from `demand`, and `outgoing_flows` and `incoming_flows` from the two relations of `flow`. `checks` and `unique` state the [network rules](implementation.md#network-rules) `held_item_domain` and `held_item_unique`. `name` is a plain string, empty when unset, so an unnamed held item is the one of its actor and its item that `held_item_unique` allows. It is not a `name_scope`: it may be empty, and the held item is reached through its actor.
+Per [Item At Actor](flow-model.md#item-at-actor). Shared with an id key. `transformation_lines` is generated from `transformation_line`, `sources` from `source`, `demands` from `demand`, `outgoing_flows` and `incoming_flows` from the two relations of `flow`, and `outgoing_conversions` and `incoming_conversions` from the two relations of `conversion`. `checks` and `unique` state the [network rules](implementation.md#network-rules) `held_item_domain` and `held_item_unique`. `name` is a plain string, empty when unset, so an unnamed held item is the one of its actor and its item that `held_item_unique` allows. It is not a `name_scope`: it may be empty, and the held item is reached through its actor.
 
 ## transformation_type
 
@@ -713,37 +712,41 @@ Per [Transformation](flow-model.md#transformation). Shared with an id key. `held
 ```yaml
 name: conversion
 extends: annotable
-description: A conversion of one item into another item at an actor
+description: A conversion of one held item into another held item of the same actor
 checks:
+  - name: conversion_same_actor
+    message: the two held items of a conversion must belong to the same actor
+    require: { from_held_item.actor: { eq: "${this.to_held_item.actor}" } }
+  - name: conversion_distinct_held_items
+    message: a conversion must link two different held items
+    require: { from_held_item: { ne: "${this.to_held_item}" } }
   - name: conversion_item_domain
     message: the two items of a conversion must be in the same domain
-    require: { from_item.type.domain: { eq: "${this.to_item.type.domain}" } }
+    require: { from_held_item.item.type.domain: { eq: "${this.to_held_item.item.type.domain}" } }
 unique:
   - name: conversion_unique
-    message: an actor has one conversion from a given item to a given item
-    properties: [actor, from_item, to_item]
+    message: two held items have at most one conversion between them
+    properties: [from_held_item, to_held_item]
 properties:
   - name: description
     type: localized_markdown
-  - name: actor
-    type: actor
+  - name: from_held_item
+    type: item_at_actor
     on_delete: confirm
-    owner:
-    inverse_name: conversions
+    mandatory:
+    constant:
+    inverse_name: outgoing_conversions
     inverse_is_array:
-  - name: from_item
-    type: item
+  - name: to_held_item
+    type: item_at_actor
     on_delete: confirm
     mandatory:
     constant:
-  - name: to_item
-    type: item
-    on_delete: confirm
-    mandatory:
-    constant:
+    inverse_name: incoming_conversions
+    inverse_is_array:
 ```
 
-Per [Conversion](flow-model.md#conversion). A conversion has no name (see [Names](#names)); `conversion_unique` identifies it. `from_item` and `to_item` have no inverse relation. The identical domains of the two items are the rule `conversion_item_domain` of [Network Rules](implementation.md#network-rules).
+Per [Conversion](flow-model.md#conversion). A conversion has no name (see [Names](#names)); `conversion_unique` identifies it. The actor of a conversion is the actor of its held items, `from_held_item.actor`, the item it consumes is `from_held_item.item` and the item it produces is `to_held_item.item`; none is stored, and a rule, a filter or a query reads them as a path. `conversion_same_actor` says the two held items are the held items of one actor, `conversion_distinct_held_items` that they are two, and `conversion_item_domain` that the two items have the same domain. A conversion has no owner among the instances: it is deleted with either of its held items.
 
 ## source
 
@@ -927,7 +930,7 @@ properties:
     chain_root: parent_scope
 ```
 
-Per [Scope](flow-model.md#scope). `actors` is generated from `actor`'s `scope` relation, `lanes` from `parent_scope`, and `interior` on `actor` from `owner_actor`. A scope has no owner among the instances: it is in the dataset, never in a type library. A scope has exactly one container, which two rules say: `scope_one_container` refuses a scope that is a lane and an interior at once, and `scope_has_container` refuses a scope with neither unless it is the global scope. The filter language has no test of the schema of an instance, so the exemption is a `exists` of a `global_scope` that has the scope's id; so the model has nineteen rules. A scope has a derived relation `level`: the scope at the root of the chain of `parent_scope` that leads to it, which is the global scope or an interior, and the scope itself for these. `container_acyclic` says that following `parent_scope`, `owner_actor` and the `scope` of that actor never comes back to the scope; the language features it uses are listed in [Needs Of The Language](implementation.md#needs-of-the-language).
+Per [Scope](flow-model.md#scope). `actors` is generated from `actor`'s `scope` relation, `lanes` from `parent_scope`, and `interior` on `actor` from `owner_actor`. A scope has no owner among the instances: it is in the dataset, never in a type library. A scope has exactly one container, which two rules say: `scope_one_container` refuses a scope that is a lane and an interior at once, and `scope_has_container` refuses a scope with neither unless it is the global scope. The filter language has no test of the schema of an instance, so the exemption is a `exists` of a `global_scope` that has the scope's id; so the model has twenty-one rules. A scope has a derived relation `level`: the scope at the root of the chain of `parent_scope` that leads to it, which is the global scope or an interior, and the scope itself for these. `container_acyclic` says that following `parent_scope`, `owner_actor` and the `scope` of that actor never comes back to the scope; the language features it uses are listed in [Needs Of The Language](implementation.md#needs-of-the-language).
 
 ## global_scope
 

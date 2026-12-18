@@ -216,9 +216,13 @@ function labelFlow(snapshot: Snapshot, flow: Instance): string {
   return `${from ? labelIn(snapshot.actors, from.actor) : String(flow.from_held_item)} → ${to ? labelIn(snapshot.actors, to.actor) : String(flow.to_held_item)}${item}`;
 }
 
-/** The label of a conversion: its name, or its two items when it has none. */
+/** The label of a conversion: its name, or its actor and its two items when it has none. */
 function labelConversion(snapshot: Snapshot, conversion: Instance): string {
-  return namesOf(conversion)[0] ?? `${labelIn(snapshot.items, conversion.from_item)} → ${labelIn(snapshot.items, conversion.to_item)}`;
+  const end = (id: unknown): Instance | undefined => snapshot.held.find((record) => record.id === id);
+  const from = end(conversion.from_held_item);
+  const to = end(conversion.to_held_item);
+  const items = `${from ? labelIn(snapshot.items, from.item) : String(conversion.from_held_item)} → ${to ? labelIn(snapshot.items, to.item) : String(conversion.to_held_item)}`;
+  return namesOf(conversion)[0] ?? (from ? `${labelIn(snapshot.actors, from.actor)}: ${items}` : items);
 }
 
 /** The label of the instance with the given id, or the id itself when it is not in the list. */

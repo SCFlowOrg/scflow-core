@@ -70,8 +70,10 @@ Map the diagram to the simplest supported model:
   is the held item of the owner of the plant. A flow between two interiors, or between an actor and an
   actor two interiors down, is refused: route it through the held item of the owner of each plant.
   The item's domain must be supported by both actor types.
-- A simple item A-to-B change within one actor is a conversion. Its two items
-  must have the same domain. Use transformations and transformation lines for
+- A simple item A-to-B change within one actor is a conversion, a shortcut for a
+  transformation, between two held items of that actor: its two items must have
+  the same domain, and `from_name` and `to_name` tell the held items apart when
+  the actor holds an item several times, such as available stock and quarantine. Use transformations and transformation lines for
   explicitly shown processes with multiple inputs or outputs; do not infer
   quantities, rates or process lines that the image does not establish.
 - Where an item enters the network at an actor with nothing behind it, or leaves

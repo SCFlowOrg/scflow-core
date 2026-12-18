@@ -369,39 +369,44 @@ schemas:
         inverse_is_array: true
 
   - name: conversion
-    description: A conversion of one item into another item at an actor
+    description: A conversion of one held item into another held item of the same actor
     crud:
       create: scflow/create_conversion
       update: scflow/update_conversion
       delete: scflow/delete_conversion
     extends: annotable
+    is_root: true
     checks:
+      - name: conversion_same_actor
+        message: the two held items of a conversion must belong to the same actor
+        require: { from_held_item.actor: { eq: "${this.to_held_item.actor}" } }
+      - name: conversion_distinct_held_items
+        message: a conversion must link two different held items
+        require: { from_held_item: { ne: "${this.to_held_item}" } }
       - name: conversion_item_domain
         message: the two items of a conversion must be in the same domain
-        require: { from_item.type.domain: { eq: "${this.to_item.type.domain}" } }
+        require: { from_held_item.item.type.domain: { eq: "${this.to_held_item.item.type.domain}" } }
     unique:
       - name: conversion_unique
-        message: an actor has one conversion from a given item to a given item
-        properties: [actor, from_item, to_item]
+        message: two held items have at most one conversion between them
+        properties: [from_held_item, to_held_item]
     properties:
       - name: description
         type: localized_markdown
-      - name: actor
-        type: actor
+      - name: from_held_item
+        type: item_at_actor
         on_delete: confirm
-        owner: true
-        inverse_name: conversions
+        mandatory: true
+        constant: true
+        inverse_name: outgoing_conversions
         inverse_is_array: true
-      - name: from_item
-        type: item
+      - name: to_held_item
+        type: item_at_actor
         on_delete: confirm
         mandatory: true
         constant: true
-      - name: to_item
-        type: item
-        on_delete: confirm
-        mandatory: true
-        constant: true
+        inverse_name: incoming_conversions
+        inverse_is_array: true
 
   - name: source
     description: A place where a held item enters the network from outside it
@@ -1177,8 +1182,8 @@ actions:
   - id: scflow/delete_item
     title: Delete an item
     description: >-
-      Deletes an item. It is refused while actors hold it, flows carry it or conversions reference
-      it, unless cascade is true, which deletes the held records, the flows that carry it and the
+      Deletes an item. It is refused while actors hold it, flows carry it or conversions link them,
+      unless cascade is true, which deletes the held records, the flows that carry it and the
       conversions first, with the transformation lines that use the held records and the notes of
       every deleted entity.
     kind: action
@@ -1194,8 +1199,19 @@ actions:
     parameters:
       type: object
       properties:
-        id: {type: string, ref: item, description: 'Id or name of the item to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        cascade: {type: boolean, default: false, description: 'When true, also deletes the held records, the flows that carry the item, the conversions, the transformation lines and the notes.'}
+        id:
+          type: string
+          ref: item
+          description: >-
+            Id or name of the item to delete. Give a name as short as it stays unambiguous, for
+            example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give
+            an id you were not given. An ambiguity error lists the candidates to choose from.
+        cascade:
+          type: boolean
+          default: false
+          description: >-
+            When true, also deletes the held records, the flows that carry the item, the conversions,
+            the transformation lines and the notes.
       required:
         - id
       additionalProperties: false
@@ -1339,32 +1355,86 @@ actions:
   - id: scflow/create_conversion
     title: Create a conversion
     description: >-
-      Creates a conversion, which turns one item into another item at an actor, and returns it. The
-      two items must be in the same flow domain, and they cannot change afterwards. A conversion has
-      no name: its actor and its two items identify it, and the description holds what else there is
-      to say. The description and the tags are optional.
+      Creates a conversion, a shortcut for a transformation of one line consumed and one produced,
+      which turns one held item of an actor into another held item of the same actor, and returns it.
+      Give actor, from_item and to_item, or from_held_item and to_held_item, the held items that
+      exist, as a sheet does; the two forms are not mixed. A conversion links two held items: the one
+      of from_item at the actor, found by from_name (empty by default), and the one of to_item, found
+      by to_name; the actor holds afterwards what it did not hold under that name, and the domain of
+      each item must be among the domains of the actor. The two items must be in the same flow domain,
+      and the two held items cannot change afterwards. The same held item twice is refused: to turn an
+      item into itself, such as available stock into quarantine, give a from_name or a to_name that
+      differs. A conversion has no name: its two held items identify it, and the description holds
+      what else there is to say. The description and the tags are optional.
     kind: action
     writes:
       - conversion
+      - item_at_actor
     parameters:
       type: object
       properties:
-        actor: {type: string, ref: actor, description: 'Id or name of the actor where the conversion takes place. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        from_item: {type: string, ref: item, description: 'Id or name of the item that is converted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        to_item: {type: string, ref: item, description: 'Id or name of the item that results; it has the domain of from_item. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}
-        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the conversion.}
-        tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the conversion.}
-      required:
-        - actor
-        - from_item
-        - to_item
+        actor:
+          type: string
+          ref: actor
+          description: >-
+            Id or name of the actor where the conversion takes place; required with from_item and
+            to_item, unless the held items are given. Give a name as short as it stays unambiguous,
+            for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never
+            give an id you were not given. An ambiguity error lists the candidates to choose from.
+        from_item:
+          type: string
+          ref: item
+          description: >-
+            Id or name of the item that is converted; required with actor and to_item, unless the held
+            items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or
+            `Lyon / Line 1` when two plants have a line of that name; never give an id you were not
+            given. An ambiguity error lists the candidates to choose from.
+        to_item:
+          type: string
+          ref: item
+          description: >-
+            Id or name of the item that results; it has the domain of from_item; required with actor
+            and from_item, unless the held items are given. Give a name as short as it stays
+            unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that
+            name; never give an id you were not given. An ambiguity error lists the candidates to
+            choose from.
+        from_name:
+          type: string
+          description: Name of the held item that is consumed, such as `available`; empty when omitted.
+        to_name:
+          type: string
+          description: Name of the held item that is produced, such as `quarantine`; empty when omitted.
+        from_held_item:
+          type: string
+          ref: item_at_actor
+          description: Id of the held item that is consumed, in place of actor, from_item and from_name.
+        to_held_item:
+          type: string
+          ref: item_at_actor
+          description: Id of the held item that is produced, in place of actor, to_item and to_name.
+        description:
+          anyOf:
+            - type: string
+              pattern: \S
+            - type: object
+              minProperties: 1
+              additionalProperties:
+                type: string
+                pattern: \S
+          description: Markdown description of the conversion.
+        tags:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          description: Tags of the conversion.
       additionalProperties: false
   - id: scflow/update_conversion
     title: Update a conversion
     description: >-
       Changes the description or the tags of a conversion and returns it. Only the given properties
-      change; null clears the description, and tags replaces the whole list. The
-      actor and the two items of a conversion never change: to change them, delete the conversion
+      change; null clears the description, and tags replaces the whole list. The two held items of a
+      conversion, so its actor and its two items, never change: to change them, delete the conversion
       and create another.
     kind: action
     writes:
@@ -1372,9 +1442,29 @@ actions:
     parameters:
       type: object
       properties:
-        id: {type: string, ref: conversion, description: 'Id of the conversion to update.'}
-        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}, {type: 'null'}], description: 'New Markdown description; each given language replaces the same language, the others are kept. null removes the description.'}
-        tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}
+        id:
+          type: string
+          ref: conversion
+          description: Id of the conversion to update.
+        description:
+          anyOf:
+            - type: string
+              pattern: \S
+            - type: object
+              minProperties: 1
+              additionalProperties:
+                type: string
+                pattern: \S
+            - type: 'null'
+          description: >-
+            New Markdown description; each given language replaces the same language, the others are
+            kept. null removes the description.
+        tags:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          description: New tags; they replace the current ones.
       required:
         - id
       minProperties: 2
@@ -1382,9 +1472,9 @@ actions:
   - id: scflow/delete_conversion
     title: Delete a conversion
     description: >-
-      Deletes a conversion with its notes, and returns its id. The actor and the items are kept. The
-      cascade parameter is accepted for consistency with the other delete actions and changes
-      nothing.
+      Deletes a conversion with its notes, and returns its id. The actor, the items and the held items
+      are kept. The cascade parameter is accepted for consistency with the other delete actions and
+      changes nothing.
     kind: action
     destructive: true
     writes:
@@ -1392,8 +1482,14 @@ actions:
     parameters:
       type: object
       properties:
-        id: {type: string, ref: conversion, description: 'Id of the conversion to delete.'}
-        cascade: {type: boolean, default: false, description: 'Has no effect: the notes of a conversion are always deleted with it.'}
+        id:
+          type: string
+          ref: conversion
+          description: Id of the conversion to delete.
+        cascade:
+          type: boolean
+          default: false
+          description: 'Has no effect: the notes of a conversion are always deleted with it.'
       required:
         - id
       additionalProperties: false
@@ -1658,19 +1754,34 @@ actions:
     title: Inspect the balance of the held items
     description: >-
       Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint
-      that names how to close it. Each held item is judged on its own, so the held item of the owner of an
-      interior is judged like any other. A held item has an entry when a flow reaches
-      it (a bidirectional flow counts both ways), a transformation line produces it, a conversion at
-      the actor results in its item, or a source is declared on it; it has an exit in the mirror
-      cases, with a demand in place of a source. It is a diagnostic: a network that is not balanced is
-      valid, and nothing is refused or written. Call it after a batch of changes, fix what it reports
-      and quote it in the summary. Give a scope or an actor to judge only its held items; the flows of
-      the whole network are still read.
+      that names how to close it. Each held item is judged on its own, so the held item of the owner
+      of an interior is judged like any other. A held item has an entry when a flow reaches it (a
+      bidirectional flow counts both ways), a transformation line produces it, a conversion results in
+      it, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of
+      a source. It is a diagnostic: a network that is not balanced is valid, and nothing is refused or
+      written. Call it after a batch of changes, fix what it reports and quote it in the summary. Give
+      a scope or an actor to judge only its held items; the flows of the whole network are still read.
     kind: read
-    writes: []
     parameters:
       type: object
-      properties: {scope: {type: string, ref: scope, description: 'Id or name of a scope: only the held items of its actors are judged. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, actor: {type: string, ref: actor, description: 'Id or name of an actor: only its held items are judged. Not with scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}}
+      properties:
+        scope:
+          type: string
+          ref: scope
+          description: >-
+            Id or name of a scope: only the held items of its actors are judged. Give a name as short
+            as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a
+            line of that name; never give an id you were not given. An ambiguity error lists the
+            candidates to choose from. A localized name may be given in any language, but it is
+            written in the source language of the project.
+        actor:
+          type: string
+          ref: actor
+          description: >-
+            Id or name of an actor: only its held items are judged. Not with scope. Give a name as
+            short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants
+            have a line of that name; never give an id you were not given. An ambiguity error lists
+            the candidates to choose from.
       additionalProperties: false
 skills:
   - id: scflow/image_to_model

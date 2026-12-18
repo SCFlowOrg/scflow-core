@@ -26,11 +26,10 @@ export interface BalanceLine {
   role: string;
 }
 
-/** A conversion at an actor. */
+/** A conversion between two held items: it consumes the first and produces the second. */
 export interface BalanceConversion {
-  actor: string;
-  from_item: string;
-  to_item: string;
+  from_held_item: string;
+  to_held_item: string;
 }
 
 /** A source or a demand, which stands on one held item. */
@@ -81,13 +80,10 @@ export function balanceOf(network: BalanceNetwork, options: { actors?: ReadonlyS
       exits.add(flow.to_held_item);
     }
   }
-  // A conversion is declared on an actor and two items: it counts for every held item of that item at the actor.
-  for (const held of network.heldItems) {
-    for (const conversion of network.conversions) {
-      if (conversion.actor !== held.actor) continue;
-      if (conversion.from_item === held.item) exits.add(held.id);
-      if (conversion.to_item === held.item) entries.add(held.id);
-    }
+  // A conversion links two held items: it is an exit of the one it consumes and an entry of the one it produces.
+  for (const conversion of network.conversions) {
+    exits.add(conversion.from_held_item);
+    entries.add(conversion.to_held_item);
   }
   for (const line of network.lines) (line.role === "produced" ? entries : exits).add(line.held_item);
   for (const source of network.sources) entries.add(source.held_item);

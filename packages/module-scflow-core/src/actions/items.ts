@@ -263,7 +263,7 @@ export const deleteItemAction: ScflowActionDefinition<DeleteItemParams, { id: st
   destructive: true,
   title: "Delete an item",
   description:
-    "Deletes an item. It is refused while actors hold it, flows carry it or conversions reference it, unless cascade is true, which " +
+    "Deletes an item. It is refused while actors hold it, flows carry it or conversions link them, unless cascade is true, which " +
     "deletes the held records, the flows that carry it and the conversions first, with the transformation lines that use the held " +
     "records and the notes of every deleted entity.",
   parameters: {
