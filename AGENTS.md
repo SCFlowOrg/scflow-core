@@ -1,10 +1,8 @@
 # Purpose of this repo
 
 This repo holds the SCFlow core packages in `packages/*`. They are the product:
-designed, changed and released from here, and reused by other projects. The web
-application that visualizes datasets is a separate repository,
-[scflow-explorer](https://github.com/SCFlowOrg/scflow-explorer); it consumes the
-packages and never shapes them.
+designed, changed and released from here, and reused by other projects, which consume
+them and never shape them.
 
 - A change to MCL, the engine, a format or a domain package is made here, in
   `packages/*`, with its tests and its docs (`packages/*/docs`, `README.md`).
