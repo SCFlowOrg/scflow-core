@@ -19,7 +19,7 @@ The [network rules](spec/implementation.md#network-rules) are declared on the sc
 
 ### Scopes
 
-The scopes form a tree. The global scope, which exists with the dataset and is never deleted, is its root; every other scope is either a lane of one scope (`parent_scope`) or the interior of one actor (`owner_actor`), never both: `scflow/create_scope` takes one of the two and makes a lane of the global scope when it takes neither. An actor is always in one scope, the global scope when `scflow/create_actor` is given none. The level of a scope is the interior it sits in, or the global scope; the names of the actors of a level are unique within it, and a name is qualified by the actor that owns the level, such as `Lyon / Line 1`.
+The scopes form a tree. The global scope, which exists with the dataset and is never deleted, is its root; every other scope is either a lane of one scope (`parent_scope`) or the interior of one actor (`owner_actor`), never both: `scflow/create_scope` takes one of the two and makes a lane of the global scope when it takes neither. An actor is always in one scope, the global scope when `scflow/create_actor` is given none; `inside` puts it in the interior of another actor, which the action creates when the actor has none, and is never given with `scope`. The level of a scope is the interior it sits in, or the global scope; the names of the actors of a level are unique within it, and a name is qualified by the actor that owns the level, such as `Lyon / Line 1`.
 
 ### Deletion and cascade
 

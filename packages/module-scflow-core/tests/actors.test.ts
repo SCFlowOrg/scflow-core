@@ -121,3 +121,32 @@ describe("createActor", () => {
     ).rejects.toThrow();
   });
 });
+
+describe("createActor with inside", () => {
+  it("creates the interior of the actor, once, and puts the actor in it", async () => {
+    const { mcl, locator } = await setup();
+    const type = await createActorType(mcl, locator);
+    const plant = await createActor(mcl, locator, { name: "Lyon", type });
+
+    const first = await createActor(mcl, locator, { name: "Line 1", type, inside: plant.id as string });
+    const second = await createActor(mcl, locator, { name: "Line 2", type, inside: plant.id as string });
+
+    expect(second.scope).toBe(first.scope);
+    const { after } = await mcl.runCommand(locator, { kind: "query", schema: "scope", filters: { owner_actor: plant.id } });
+    expect(after).toHaveLength(1);
+    expect(first.scope).toBe(after[0].id);
+  });
+
+  it("throws on scope with inside and on an actor that does not exist, and creates no interior", async () => {
+    const { mcl, locator } = await setup();
+    const type = await createActorType(mcl, locator);
+    const plant = await createActor(mcl, locator, { name: "Lyon", type });
+    const scope = await createScope(mcl, locator, "Lane");
+
+    await expect(createActor(mcl, locator, { name: "A", type, inside: plant.id as string, scope })).rejects.toThrow(/not both/);
+    await expect(createActor(mcl, locator, { name: "B", type, inside: "missing" })).rejects.toThrow(/does not exist/);
+
+    const { after } = await mcl.runCommand(locator, { kind: "query", schema: "scope", filters: { owner_actor: plant.id } });
+    expect(after).toHaveLength(0);
+  });
+});

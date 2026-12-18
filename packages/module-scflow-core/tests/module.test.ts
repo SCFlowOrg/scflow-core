@@ -137,7 +137,13 @@ describe("the module scflow:core", () => {
         const { create, update, delete: remove } = schema.crud ?? {};
         const properties = propertiesOf(schema);
         // a flow links two held items: the action also takes the actors and the item that find or create them
-        const expected = schema.name === "flow" ? [...properties, "source", "destination", "item", "source_name", "destination_name"] : properties;
+        // an actor may be put inside another one, whose interior it then creates
+        const expected =
+          schema.name === "flow"
+            ? [...properties, "source", "destination", "item", "source_name", "destination_name"]
+            : schema.name === "actor"
+              ? [...properties, "inside"]
+              : properties;
         if (create) expect(parametersOf(create).sort(), create).toEqual([...expected].sort());
         if (update) {
           const [first, ...rest] = parametersOf(update);

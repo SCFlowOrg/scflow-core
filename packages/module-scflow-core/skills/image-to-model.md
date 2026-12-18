@@ -33,6 +33,8 @@ Map the diagram to the simplest supported model:
   meaningful groupings or processes, which may hold lanes in turn. Enclosing actor
   boxes may instead denote the **interior** of an actor, a scope of its own that the
   actor owns, such as the lines inside a plant; ask when this distinction matters.
+  `scflow/create_actor` with `inside` puts an actor in the interior of another one,
+  and creates that interior when needed.
   An actor is always in exactly one scope, the global scope when nothing says otherwise.
 - Items represent what is held or moved. Each item needs an item type with one
   domain. A held item is an `item_at_actor`, not a new item definition for each box.

@@ -30,6 +30,7 @@ export interface CreateActorParams {
   name: string;
   type: string;
   scope?: string;
+  inside?: string;
   location?: string;
   description?: Text;
   tags?: string[];
@@ -188,17 +189,19 @@ export const createActorTypeAction: ScflowActionDefinition<CreateActorTypeParams
 /** Creates an actor; see `scflow/create_actor` in the topic `scflow/actions`. */
 export const createActorAction: ScflowActionDefinition<CreateActorParams, ActorSummary> = {
   id: "scflow/create_actor",
-  writes: ["actor"],
+  writes: ["actor", "scope"],
   title: "Create an actor",
   description:
     "Creates an actor of a given type in the network, optionally in a scope and at a location, and returns it. " +
-    "The scope defaults to the global scope; the location has no default. To put actors inside an actor, create a scope that is its interior and give it as the scope of the inner actors.",
+    "The scope defaults to the global scope; the location has no default. To put the actor inside another actor, such as a line in a plant, give inside: " +
+    "the actor takes the interior of that actor, which is created when the actor has none. Give scope or inside, never both.",
   parameters: {
     type: "object",
     properties: {
       name: textParam("Name of the actor, unique among the actors of the same level: the global level, or the interior of one actor, lanes included."),
       type: refParam("actor_type", "Id or name of the actor type."),
       scope: refParam("scope", "Id or name of the containing scope; the global scope when omitted."),
+      inside: refParam("actor", "Id or name of the actor whose interior holds the new actor, to put it in a plant rather than in a lane of the current scope; the interior is created when it does not exist. Exclusive with scope."),
       location: refParam("location", "Id or name of the location of the actor; none when omitted."),
       description: localizedTextParam("Markdown description of the actor."),
       tags: tagsParam("Tags of the actor."),
@@ -211,6 +214,9 @@ export const createActorAction: ScflowActionDefinition<CreateActorParams, ActorS
     const input: Parameters<typeof createActor>[2] = { name, type: params.type };
     if (params.scope !== undefined) {
       input.scope = params.scope;
+    }
+    if (params.inside !== undefined) {
+      input.inside = params.inside;
     }
     if (params.location !== undefined) {
       input.location = params.location;

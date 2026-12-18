@@ -636,3 +636,81 @@ describe("scflow/delete_scope", () => {
     await expect(run("scflow/delete_scope", { id: "Ghost" })).rejects.toThrow(/(designates|names) no instance/);
   });
 });
+
+describe("scflow/create_actor, inside another actor", () => {
+  async function plant() {
+    const ctx = await setup();
+    await ctx.create("actor_type", { name: { en: "Site" }, domains: ["physical"] });
+    await ctx.run("scflow/create_actor", { name: "Lyon", type: "Site" });
+    return ctx;
+  }
+
+  it("creates the interior of an actor that has none, and the actor in it", async () => {
+    const { run, query } = await plant();
+
+    const line = await run("scflow/create_actor", { name: "Line 1", type: "Site", inside: "Lyon" });
+
+    const lyon = (await query("actor", { name: "Lyon" }))[0];
+    const interiors = await query("scope", { owner_actor: lyon.id });
+    expect(interiors).toHaveLength(1);
+    expect(line.scope).toBe(interiors[0].id);
+  });
+
+  it("adds the actor to the interior that exists, without duplicating it", async () => {
+    const { run, query } = await plant();
+
+    const first = await run("scflow/create_actor", { name: "Line 1", type: "Site", inside: "Lyon" });
+    const second = await run("scflow/create_actor", { name: "Line 2", type: "Site", inside: "Lyon" });
+
+    expect(second.scope).toBe(first.scope);
+    const lyon = (await query("actor", { name: "Lyon" }))[0];
+    expect(await query("scope", { owner_actor: lyon.id })).toHaveLength(1);
+  });
+
+  it("uses the interior that was made with create_scope", async () => {
+    const { run } = await plant();
+    const interior = await run("scflow/create_scope", { name: "Inside", owner_actor: "Lyon" });
+
+    const line = await run("scflow/create_actor", { name: "Line 1", type: "Site", inside: "Lyon" });
+
+    expect(line.scope).toBe(interior.id);
+  });
+
+  it("refuses scope and inside together, and writes nothing", async () => {
+    const { run, query } = await plant();
+    await run("scflow/create_scope", { name: "Lane" });
+
+    await expect(run("scflow/create_actor", { name: "Line 1", type: "Site", inside: "Lyon", scope: "Lane" })).rejects.toThrow(
+      /scope or inside, not both/,
+    );
+
+    expect(await query("actor", { name: "Line 1" })).toHaveLength(0);
+    expect((await query("scope")).filter((scope) => scope.owner_actor)).toHaveLength(0);
+  });
+
+  it("refuses an unknown actor, and an unknown type without leaving an interior", async () => {
+    const { run, query } = await plant();
+
+    await expect(run("scflow/create_actor", { name: "Line 1", type: "Site", inside: "Nowhere" })).rejects.toThrow();
+    await expect(run("scflow/create_actor", { name: "Line 1", type: "Nope", inside: "Lyon" })).rejects.toThrow();
+
+    expect((await query("scope")).filter((scope) => scope.owner_actor)).toHaveLength(0);
+  });
+
+  it("keeps the name of the new actor unique in its level", async () => {
+    const { run, query } = await plant();
+    await run("scflow/create_actor", { name: "Line 1", type: "Site", inside: "Lyon" });
+
+    await expect(run("scflow/create_actor", { name: "Line 1", type: "Site", inside: "Lyon" })).rejects.toThrow();
+    await run("scflow/create_actor", { name: "Paris", type: "Site" });
+    await run("scflow/create_actor", { name: "Line 1", type: "Site", inside: "Paris" });
+
+    expect(await query("actor", { name: "Line 1" })).toHaveLength(2);
+  });
+
+  it("shows inside in the parameters of the action", () => {
+    const action = ACTIONS.find((candidate) => candidate.id === "scflow/create_actor")!;
+    expect(Object.keys(action.parameters.properties)).toContain("inside");
+    expect(action.parameters.required).toEqual(["name", "type"]);
+  });
+});
