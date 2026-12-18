@@ -289,6 +289,7 @@ Each schema names the business action that takes the place of a generated CRUD o
 | `route_type` | `scflow/create_route_type` | generated | `scflow/delete_route_type` |
 | `route` | `scflow/create_route` | `scflow/update_route` | `scflow/delete_route` |
 | `route_stop` | `scflow/add_route_stop` | `scflow/update_route_stop` | `scflow/remove_route_stop` |
+| `scope_type` | `scflow/create_scope_type` | generated | `scflow/delete_scope_type` |
 | `scope` | `scflow/create_scope` | `scflow/update_scope` | `scflow/delete_scope` |
 | `global_scope` | created with the dataset | generated | none |
 | `document_note` | `scflow/add_document_note` | `scflow/update_document_note` | `scflow/remove_document_note` |
@@ -313,7 +314,7 @@ An instance has a generated id that no interface shows; a person, a script or an
 | `transformation` | `string` | `[actor]`: the actor that executes it |
 | `item`, `route`, `location` | `string` | `[]`: the dataset |
 | `scope` | `localized_string` | `[parent_scope, owner_actor]`: the lane or the actor that contains it, else the dataset for the global scope |
-| `actor_type`, `item_type`, `flow_type`, `route_type`, `transformation_type` | `localized_string` | `[]`: the dataset |
+| `actor_type`, `item_type`, `flow_type`, `route_type`, `scope_type`, `transformation_type` | `localized_string` | `[]`: the dataset |
 
 - **A plain `string`** is the name of an instance that is the same for every stakeholder: an actor, an item, a route, a transformation, a location. It is also where a user puts a code, such as a site code or a SKU; what else there is to say goes in the description.
 - **A `localized_string`** is the name of a vocabulary that a reader wants in their language: the types and the scopes. An action takes a plain string, which it stores in the source language of the dataset, or a map of language to text.
@@ -879,6 +880,27 @@ properties:
 
 Per [Route](flow-model.md#route). Shared with an id key. A stop is owned by its route and deleted with it. `sequence` orders the stops of a route, from 1; two stops of a route never share it (`route_stop_sequence_unique`). An actor may be the actor of several stops of one route. `lead_time` is the [lead time](#lead_time) of the leg from the previous stop to this one, empty when unknown, and is ignored on the first stop. `reverse_lead_time` is the duration of the same leg travelled backwards, from this stop to the previous one, on a bidirectional route; it equals `lead_time` when empty.
 
+## scope_type
+
+*Schema.*
+
+```yaml
+name: scope_type
+extends: annotable
+description: A type of scope, what a lane means such as a region, a market, a subsidiary or a partner
+is_root:
+has_description:
+name_scope: []
+properties:
+  - name: name
+    type: localized_string
+    min_length: 1
+  - name: description
+    type: localized_markdown
+```
+
+Per [Scope](flow-model.md#scope) and [Typing](flow-model.md#typing). A scope type has no flow domain. `scopes` is generated from `scope`'s `type` relation.
+
 ## scope
 
 *Schema.*
@@ -902,6 +924,15 @@ checks:
         - parent_scope: { exists: false }
         - owner_actor: { exists: false }
     exists: { schema: global_scope, with: { id: "${this.id}" } }
+  # Only a lane has a type.
+  - name: lane_has_type
+    message: a scope that is a lane of another scope must have a type
+    when: { parent_scope: { exists: true } }
+    require: { type: { exists: true } }
+  - name: container_has_no_type
+    message: only a lane of another scope has a type, not the interior of an actor and not the global scope
+    when: { parent_scope: { exists: false } }
+    require: { type: { exists: false } }
 unique:
   - name: interior_unique
     message: an actor owns at most one interior
@@ -925,12 +956,17 @@ properties:
     type: actor
     on_delete: confirm
     inverse_name: interior
+  - name: type
+    type: scope_type
+    on_delete: confirm
+    inverse_name: scopes
+    inverse_is_array:
   - name: level
     type: scope
     chain_root: parent_scope
 ```
 
-Per [Scope](flow-model.md#scope). `actors` is generated from `actor`'s `scope` relation, `lanes` from `parent_scope`, and `interior` on `actor` from `owner_actor`. A scope has no owner among the instances: it is in the dataset, never in a type library. A scope has exactly one container, which two rules say: `scope_one_container` refuses a scope that is a lane and an interior at once, and `scope_has_container` refuses a scope with neither unless it is the global scope. The filter language has no test of the schema of an instance, so the exemption is a `exists` of a `global_scope` that has the scope's id; so the model has twenty-one rules. A scope has a derived relation `level`: the scope at the root of the chain of `parent_scope` that leads to it, which is the global scope or an interior, and the scope itself for these. `container_acyclic` says that following `parent_scope`, `owner_actor` and the `scope` of that actor never comes back to the scope; the language features it uses are listed in [Needs Of The Language](implementation.md#needs-of-the-language).
+Per [Scope](flow-model.md#scope). `actors` is generated from `actor`'s `scope` relation, `lanes` from `parent_scope`, and `interior` on `actor` from `owner_actor`. A scope has no owner among the instances: it is in the dataset, never in a type library. A scope has exactly one container, which two rules say: `scope_one_container` refuses a scope that is a lane and an interior at once, and `scope_has_container` refuses a scope with neither unless it is the global scope. The filter language has no test of the schema of an instance, so the exemption is a `exists` of a `global_scope` that has the scope's id; so the model has twenty-three rules. The `type` of a scope is optional in the schema, because only a lane has one: `lane_has_type` refuses a lane with no type, and `container_has_no_type` refuses a type on the interior of an actor and on the global scope. `scopes` is generated from the `type` relation of `scope`, which is confirmed like the type of an actor: deleting a scope type that scopes use asks for `cascade`. A scope has a derived relation `level`: the scope at the root of the chain of `parent_scope` that leads to it, which is the global scope or an interior, and the scope itself for these. `container_acyclic` says that following `parent_scope`, `owner_actor` and the `scope` of that actor never comes back to the scope; the language features it uses are listed in [Needs Of The Language](implementation.md#needs-of-the-language).
 
 ## global_scope
 

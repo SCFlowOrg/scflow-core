@@ -512,6 +512,22 @@ schemas:
       - name: reverse_lead_time
         type: lead_time
 
+  - name: scope_type
+    description: A type of scope, what a lane means such as a region, a market, a subsidiary or a partner
+    crud:
+      create: scflow/create_scope_type
+      delete: scflow/delete_scope_type
+    extends: annotable
+    is_root: true
+    has_description: true
+    name_scope: []
+    properties:
+      - name: name
+        type: localized_string
+        min_length: 1
+      - name: description
+        type: localized_markdown
+
   - name: scope
     description: A node of the tree that structures the network, a lane of another scope or the interior of an actor
     crud:
@@ -534,6 +550,15 @@ schemas:
             - parent_scope: { exists: false }
             - owner_actor: { exists: false }
         exists: { schema: global_scope, with: { id: "${this.id}" } }
+      # Only a lane has a type: the interior of an actor is the detail of its actor, and the global scope is the root.
+      - name: lane_has_type
+        message: a scope that is a lane of another scope must have a type
+        when: { parent_scope: { exists: true } }
+        require: { type: { exists: true } }
+      - name: container_has_no_type
+        message: only a lane of another scope has a type, not the interior of an actor and not the global scope
+        when: { parent_scope: { exists: false } }
+        require: { type: { exists: false } }
     unique:
       - name: interior_unique
         message: an actor owns at most one interior
@@ -558,6 +583,12 @@ schemas:
         type: actor
         on_delete: confirm
         inverse_name: interior
+      # Mandatory for a lane, refused on an interior and on the global scope (lane_has_type, container_has_no_type).
+      - name: type
+        type: scope_type
+        on_delete: confirm
+        inverse_name: scopes
+        inverse_is_array: true
       # The global scope or the interior at the root of the lanes that lead to the scope.
       - name: level
         type: scope
@@ -745,22 +776,24 @@ actions:
     description: >-
       Creates a scope and returns it. A scope is a lane of another scope (parent_scope: SOURCE, MAKE,
       DELIVER, a region) or the interior of an actor (owner_actor: the lines of a plant), never both;
-      with neither it is a lane of the global scope. An actor owns at most one interior.
+      with neither it is a lane of the global scope. An actor owns at most one interior. A lane has a
+      mandatory type (a region, a market, a partner), an interior has none.
     kind: action
     writes:
       - scope
     parameters:
       type: object
-      properties: {name: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'Name of the scope, a string or a map of language to string.'}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the scope.}, parent_scope: {type: string, ref: scope, description: 'Id or name of the scope this scope is a lane of; the global scope when neither parent_scope nor owner_actor is given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, owner_actor: {type: string, ref: actor, description: 'Id or name of the actor this scope is the interior of, the scope that holds its inner actors. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the scope.}}
+      properties: {name: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'Name of the scope, a string or a map of language to string.'}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the scope.}, parent_scope: {type: string, ref: scope, description: 'Id or name of the scope this scope is a lane of; the global scope when neither parent_scope nor owner_actor is given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, owner_actor: {type: string, ref: actor, description: 'Id or name of the actor this scope is the interior of, the scope that holds its inner actors. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, type: {type: string, ref: scope_type, description: 'Id or name of the scope type; required for a lane, refused for an interior. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the scope.}}
       required: [name]
       additionalProperties: false
   - id: scflow/update_scope
     title: Update a scope
     description: >-
-      Changes the name, description or tags of a scope and returns it. Only the given properties
-      change. The name stays unique among the scopes that share its container, so a name already
-      taken by a sibling is refused. The interior of an actor takes no new name, because it is the
-      detail of its actor: rename the actor instead.
+      Changes the name, description, type or tags of a scope and returns it. Only the given
+      properties change. The name stays unique among the scopes that share its container, so a name
+      already taken by a sibling is refused. The interior of an actor takes no new name, because it
+      is the detail of its actor: rename the actor instead. The type is that of a lane; the interior
+      of an actor and the global scope have none, so a type is refused for them.
     kind: action
     writes:
       - scope
@@ -770,10 +803,56 @@ actions:
         id: {type: string, ref: scope, description: 'Id or name of the scope to update. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
         name: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'New name of the scope, a string or a map of language to string; each given language replaces the same language, the others are kept.'}
         description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'New Markdown description; each given language replaces the same language, the others are kept.'}
+        type: {type: string, ref: scope_type, description: 'Id or name of the new scope type; only a lane of another scope has one. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
         tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}
       required:
         - id
       minProperties: 2
+      additionalProperties: false
+  - id: scflow/create_scope_type
+    title: Create a scope type
+    description: >-
+      Creates a scope type, what a lane of the network means such as a region, a market, a
+      subsidiary or a partner, and returns it. Every lane has one; the interior of an actor and the
+      global scope have none.
+    kind: action
+    writes:
+      - scope_type
+    parameters:
+      type: object
+      properties:
+        name: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'Name of the scope type, a string or a map of language to string.'}
+        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the scope type.}
+        tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the scope type.}
+      required:
+        - name
+      additionalProperties: false
+  - id: scflow/delete_scope_type
+    title: Delete a scope type
+    description: >-
+      Deletes a scope type. It is refused while scopes have this type, unless cascade is true, which
+      deletes those scopes first, each with the cascade of scflow/delete_scope.
+    kind: action
+    destructive: true
+    writes:
+      - actor
+      - flow
+      - item_at_actor
+      - source
+      - demand
+      - transformation
+      - transformation_line
+      - conversion
+      - route_stop
+      - scope
+      - scope_type
+    parameters:
+      type: object
+      properties:
+        id: {type: string, ref: scope_type, description: 'Id or name of the scope type to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
+        cascade: {type: boolean, default: false, description: 'When true, also deletes the scopes of this type with their lanes, their actors and what hangs on them.'}
+      required:
+        - id
       additionalProperties: false
   - id: scflow/create_flow_type
     title: Create a flow type
@@ -1769,7 +1848,7 @@ actions:
     writes: []
     parameters:
       type: object
-      properties: {targets: {type: array, minItems: 1, description: The entities to delete., items: {type: object, properties: {schema: {type: string, enum: [actor, actor_type, scope, item, item_type, flow, transformation, transformation_type, conversion, item_at_actor], description: The kind of the entity.}, ref: {type: string, minLength: 1, description: Id or name of the entity; the id only for a flow and an item_at_actor.}}, required: [schema, ref], additionalProperties: false}}}
+      properties: {targets: {type: array, minItems: 1, description: The entities to delete., items: {type: object, properties: {schema: {type: string, enum: [actor, actor_type, scope, scope_type, item, item_type, flow, transformation, transformation_type, conversion, item_at_actor], description: The kind of the entity.}, ref: {type: string, minLength: 1, description: Id or name of the entity; the id only for a flow and an item_at_actor.}}, required: [schema, ref], additionalProperties: false}}}
       required: [targets]
       additionalProperties: false
   - id: scflow/inspect_balance
@@ -1810,6 +1889,7 @@ skills:
     title: Image to model
     description: Use when creating or refining a SCFLOW model from a supply-chain diagram, process map, whiteboard photograph or sketch.
     uses:
+      - scflow/create_scope_type
       - scflow/create_scope
       - scflow/create_actor_type
       - scflow/create_actor
@@ -1837,6 +1917,7 @@ skills:
     title: Physical to information flows
     description: Use when deriving, from the physical network of a SCFLOW model, the actors and information flows of its forecast-to-stock, order-to-cash and S&OP processes, with the MTS or MTO situation of each product family.
     uses:
+      - scflow/create_scope_type
       - scflow/create_scope
       - scflow/create_actor_type
       - scflow/create_actor
@@ -1881,6 +1962,8 @@ docs:
       - scflow/create_actor_type
       - scflow/create_scope
       - scflow/update_scope
+      - scflow/create_scope_type
+      - scflow/delete_scope_type
       - scflow/create_flow_type
       - scflow/delete_flow_type
       - scflow/create_flow

@@ -32,6 +32,7 @@ The code, the specification and the commits are in English. In French, in chat o
 | --- | --- | --- |
 | scope | périmètre | A node of the tree that structures the network: inside another scope, or the interior of an actor. |
 | global scope | périmètre global | The root of the tree of scopes, created with the dataset and never deleted. |
+| scope type | type de périmètre | What a lane stands for: a region, a market, a subsidiary, a partner. |
 | interior | intérieur | The scope that holds the actors inside an actor: the lines of a plant. |
 | level | niveau | The global scope or an interior, with the scopes it holds at any depth. |
 

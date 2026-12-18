@@ -177,6 +177,15 @@ Extends `annotable`.
 - `lead_time`: lead_time
 - `reverse_lead_time`: lead_time
 
+### scope_type
+
+A type of scope, what a lane means such as a region, a market, a subsidiary or a partner.
+
+Extends `annotable`.
+
+- `name`: localized_string
+- `description`: localized_markdown
+
 ### scope
 
 A node of the tree that structures the network, a lane of another scope or the interior of an actor.
@@ -187,6 +196,7 @@ Extends `annotable`.
 - `description`: localized_markdown
 - `parent_scope`: → scope (inverse `lanes`)
 - `owner_actor`: → actor (inverse `interior`)
+- `type`: → scope_type (inverse `scopes`)
 - `level`: → scope
 
 ### global_scope

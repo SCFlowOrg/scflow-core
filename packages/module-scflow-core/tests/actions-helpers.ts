@@ -47,10 +47,13 @@ export async function setupActions(options: { languages?: string[] } = {}) {
   counter += 1;
   const locator = `js:actions${counter}`;
   const dataset = await env.datasets.create({ locator, modules: ["scflow:core"], ...(options.languages ? { languages: options.languages } : {}) });
+  // every lane has a type: this one is the type of the lanes that a test makes without saying which
+  const { after: regions } = await belowActions.runCommand(locator, { create: "scflow.scope_type", input: { name: { en: "Region" } } } as unknown as AuthoredCommand);
+  const region = (regions[0] as { id: string }).id;
 
   /**
    * The global scope is the container that a test that says nothing of it means: an actor with no scope
-   * is in it, and a scope with no container is a lane of it. `create` below writes nothing it was not given.
+   * is in it, and a scope with no container is a lane of it, and a lane with no type has the type `Region`. `create` below writes nothing else than that.
    */
   async function withGlobalScope(command: AuthoredCommand): Promise<AuthoredCommand> {
     const form = command as unknown as Record<string, unknown>;
@@ -64,8 +67,10 @@ export async function setupActions(options: { languages?: string[] } = {}) {
       schema === "scflow.actor"
         ? { scope: global, ...entry }
         : entry.parent_scope === undefined && entry.owner_actor === undefined
-          ? { parent_scope: global, ...entry }
-          : entry;
+          ? { parent_scope: global, type: region, ...entry }
+          : entry.parent_scope !== undefined && entry.type === undefined
+            ? { type: region, ...entry }
+            : entry;
     const input = form.input;
     return { ...form, input: Array.isArray(input) ? input.map(fill) : fill(input as Record<string, unknown>) } as unknown as AuthoredCommand;
   }

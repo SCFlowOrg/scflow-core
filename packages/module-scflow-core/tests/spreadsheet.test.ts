@@ -8,13 +8,14 @@ import { setupActions } from "./actions-helpers.js";
  * nothing is written that the actions of the module would refuse.
  */
 
-const SCHEMAS = ["scope", "actor_type", "item_type", "flow_type", "location", "actor", "item", "route_type", "route", "route_stop", "flow", "item_at_actor", "transformation_type", "transformation", "transformation_line", "conversion", "source", "demand", "note", "document_note"];
+const SCHEMAS = ["scope_type", "scope", "actor_type", "item_type", "flow_type", "location", "actor", "item", "route_type", "route", "route_stop", "flow", "item_at_actor", "transformation_type", "transformation", "transformation_line", "conversion", "source", "demand", "note", "document_note"];
 
 /** A network with every kind of entity, in two languages, with two plants that each have a line. */
 async function network() {
   const ctx = await setupActions({ languages: ["fr", "en"] });
   const { run } = ctx;
-  await run("scflow/create_scope", { name: { fr: "Usines", en: "Plants" } });
+  await run("scflow/create_scope_type", { name: { fr: "Marché", en: "Market" } });
+  await run("scflow/create_scope", { type: "Market", name: { fr: "Usines", en: "Plants" } });
   await run("scflow/create_actor_type", { name: { fr: "Site", en: "Site" }, domains: ["physical", "information"] });
   await run("scflow/create_actor_type", { name: "Machine", domains: ["physical"] });
   await run("scflow/create_item_type", { name: { fr: "Pièce", en: "Part" }, domain: "physical" });
@@ -65,6 +66,10 @@ describe("the whole dataset of scflow:core through sheets", () => {
     expect(skipped).toEqual([]);
     expect(JSON.stringify(sheets)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/);
     // a flow links two held items, each named by its actor and its item
+    // a scope sheet gives the type of a lane by its name, and none for an interior
+    const scopes = sheets.find((s) => s.name === "scope")!.rows;
+    expect(scopes.find((r) => r["name (en)"] === "Plants")).toMatchObject({ type: "Marché" });
+    expect(scopes.filter((r) => r.owner_actor).map((r) => r.type)).toEqual([null, null]);
     expect(sheets.find((s) => s.name === "flow")!.rows.map((r) => [r.from_held_item, r.to_held_item])).toEqual([
       ["Lyon | Bolt", "Paris | Bolt"],
       ["Paris | Bolt", "Lyon | Bolt"],

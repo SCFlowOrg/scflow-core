@@ -118,7 +118,7 @@ scflow/create_actor_type {"name":"text","domains":["physical"],"description":"te
 
 ### `scflow/create_scope`
 
-Create a scope. Creates a scope and returns it. A scope is a lane of another scope (parent_scope: SOURCE, MAKE, DELIVER, a region) or the interior of an actor (owner_actor: the lines of a plant), never both; with neither it is a lane of the global scope. An actor owns at most one interior.
+Create a scope. Creates a scope and returns it. A scope is a lane of another scope (parent_scope: SOURCE, MAKE, DELIVER, a region) or the interior of an actor (owner_actor: the lines of a plant), never both; with neither it is a lane of the global scope. An actor owns at most one interior. A lane has a mandatory type (a region, a market, a partner), an interior has none.
 
 Flags: writes `scope`.
 
@@ -127,18 +127,19 @@ Parameters:
 - `description` (text or map language → text): Markdown description of the scope.
 - `parent_scope` (reference (name or id) of scope): Id or name of the scope this scope is a lane of; the global scope when neither parent_scope nor owner_actor is given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
 - `owner_actor` (reference (name or id) of actor): Id or name of the actor this scope is the interior of, the scope that holds its inner actors. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `type` (reference (name or id) of scope_type): Id or name of the scope type; required for a lane, refused for an interior. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
 - `tags` (list of string): Tags of the scope.
 
 Examples:
 
 ```
 scflow/create_scope {"name":"text"}
-scflow/create_scope {"name":"text","description":"text","parent_scope":"<scope>","owner_actor":"<actor>","tags":["text"]}
+scflow/create_scope {"name":"text","description":"text","parent_scope":"<scope>","owner_actor":"<actor>","type":"<scope_type>","tags":["text"]}
 ```
 
 ### `scflow/update_scope`
 
-Update a scope. Changes the name, description or tags of a scope and returns it. Only the given properties change. The name stays unique among the scopes that share its container, so a name already taken by a sibling is refused. The interior of an actor takes no new name, because it is the detail of its actor: rename the actor instead.
+Update a scope. Changes the name, description, type or tags of a scope and returns it. Only the given properties change. The name stays unique among the scopes that share its container, so a name already taken by a sibling is refused. The interior of an actor takes no new name, because it is the detail of its actor: rename the actor instead. The type is that of a lane; the interior of an actor and the global scope have none, so a type is refused for them.
 
 Flags: writes `scope`.
 
@@ -146,13 +147,49 @@ Parameters:
 - `id` (reference (name or id) of scope, required): Id or name of the scope to update. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
 - `name` (text or map language → text): New name of the scope, a string or a map of language to string; each given language replaces the same language, the others are kept.
 - `description` (text or map language → text): New Markdown description; each given language replaces the same language, the others are kept.
+- `type` (reference (name or id) of scope_type): Id or name of the new scope type; only a lane of another scope has one. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
 - `tags` (list of string): New tags; they replace the current ones.
 
 Examples:
 
 ```
 scflow/update_scope {"id":"<scope>"}
-scflow/update_scope {"id":"<scope>","name":"text","description":"text","tags":["text"]}
+scflow/update_scope {"id":"<scope>","name":"text","description":"text","type":"<scope_type>","tags":["text"]}
+```
+
+### `scflow/create_scope_type`
+
+Create a scope type. Creates a scope type, what a lane of the network means such as a region, a market, a subsidiary or a partner, and returns it. Every lane has one; the interior of an actor and the global scope have none.
+
+Flags: writes `scope_type`.
+
+Parameters:
+- `name` (text or map language → text, required): Name of the scope type, a string or a map of language to string.
+- `description` (text or map language → text): Markdown description of the scope type.
+- `tags` (list of string): Tags of the scope type.
+
+Examples:
+
+```
+scflow/create_scope_type {"name":"text"}
+scflow/create_scope_type {"name":"text","description":"text","tags":["text"]}
+```
+
+### `scflow/delete_scope_type`
+
+Delete a scope type. Deletes a scope type. It is refused while scopes have this type, unless cascade is true, which deletes those scopes first, each with the cascade of scflow/delete_scope.
+
+Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`, `scope`, `scope_type`.
+
+Parameters:
+- `id` (reference (name or id) of scope_type, required): Id or name of the scope type to delete. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
+- `cascade` (boolean): When true, also deletes the scopes of this type with their lanes, their actors and what hangs on them.
+
+Examples:
+
+```
+scflow/delete_scope_type {"id":"<scope_type>"}
+scflow/delete_scope_type {"id":"<scope_type>","cascade":true}
 ```
 
 ### `scflow/create_flow_type`

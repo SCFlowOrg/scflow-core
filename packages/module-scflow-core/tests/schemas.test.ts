@@ -59,6 +59,7 @@ describe("SCFLOW schemas", () => {
       "route_type",
       "route",
       "route_stop",
+      "scope_type",
       "scope",
       "global_scope",
       "location",
@@ -112,6 +113,7 @@ describe("SCFLOW schemas", () => {
       flow_type: { type: "localized_string", scope: [] },
       route_type: { type: "localized_string", scope: [] },
       transformation_type: { type: "localized_string", scope: [] },
+      scope_type: { type: "localized_string", scope: [] },
       scope: { type: "localized_string", scope: ["parent_scope", "owner_actor"] },
     };
     for (const schema of SCHEMAS.schemas as unknown as Schema[]) {
@@ -347,7 +349,7 @@ describe("SCFLOW schemas", () => {
 
   it("keeps a scope to a name, a description, a container and its level", () => {
     const scope = SCHEMAS.schemas.find((s) => s.name === "scope") as { properties: { name: string }[] };
-    expect(scope.properties.map((p) => p.name)).toEqual(["name", "description", "parent_scope", "owner_actor", "level"]);
+    expect(scope.properties.map((p) => p.name)).toEqual(["name", "description", "parent_scope", "owner_actor", "type", "level"]);
   });
 
   it("creates a scope as a lane of the global scope", async () => {

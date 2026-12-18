@@ -9,6 +9,8 @@ describe("ACTIONS", () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of [
       "scflow/create_scope",
+      "scflow/create_scope_type",
+      "scflow/delete_scope_type",
       "scflow/create_actor_type",
       "scflow/create_actor",
       "scflow/update_actor",
@@ -45,7 +47,7 @@ describe("scflow/create_scope", () => {
     const { run, query } = await setup();
     const [global] = await query("global_scope");
 
-    const scope = await run("scflow/create_scope", { name: "Make", description: "Production lane" });
+    const scope = await run("scflow/create_scope", { type: "Region", name: "Make", description: "Production lane" });
 
     expect(scope).toMatchObject({ name: { en: "Make" }, parent_scope: global.id });
     const stored = lanesOf(await query("scope"));
@@ -56,7 +58,7 @@ describe("scflow/create_scope", () => {
   it("keeps a localized name", async () => {
     const { run } = await setup();
 
-    const scope = await run("scflow/create_scope", { name: { en: "Make", fr: "Fabriquer" } });
+    const scope = await run("scflow/create_scope", { type: "Region", name: { en: "Make", fr: "Fabriquer" } });
 
     expect(scope.name).toEqual({ en: "Make", fr: "Fabriquer" });
   });
@@ -65,12 +67,12 @@ describe("scflow/create_scope", () => {
     const { run, create } = await setup();
     await create("actor_type", { name: { en: "Site" }, domains: ["physical"] });
     const plant = await run("scflow/create_actor", { name: "Plant", type: "Site" });
-    const make = await run("scflow/create_scope", { name: "Make" });
+    const make = await run("scflow/create_scope", { type: "Region", name: "Make" });
 
-    expect(await run("scflow/create_scope", { name: "East", parent_scope: "Make" })).toMatchObject({ parent_scope: make.id });
+    expect(await run("scflow/create_scope", { type: "Region", name: "East", parent_scope: "Make" })).toMatchObject({ parent_scope: make.id });
     expect(await run("scflow/create_scope", { name: "Lines", owner_actor: "Plant" })).toMatchObject({ owner_actor: plant.id });
     await expect(run("scflow/create_scope", { name: "Odd", parent_scope: "Make", owner_actor: "Plant" })).rejects.toThrow(/never both/);
-    await expect(run("scflow/create_scope", { name: "Odd", parent_scope: "Ghost" })).rejects.toThrow(/(designates|names) no instance/);
+    await expect(run("scflow/create_scope", { type: "Region", name: "Odd", parent_scope: "Ghost" })).rejects.toThrow(/(designates|names) no instance/);
   });
 
   it("refuses a missing name and writes nothing", async () => {
@@ -679,7 +681,7 @@ describe("scflow/create_actor, inside another actor", () => {
 
   it("refuses scope and inside together, and writes nothing", async () => {
     const { run, query } = await plant();
-    await run("scflow/create_scope", { name: "Lane" });
+    await run("scflow/create_scope", { type: "Region", name: "Lane" });
 
     await expect(run("scflow/create_actor", { name: "Line 1", type: "Site", inside: "Lyon", scope: "Lane" })).rejects.toThrow(
       /scope or inside, not both/,
@@ -719,7 +721,7 @@ describe("scflow/create_actor, inside another actor", () => {
 describe("scflow/update_scope", () => {
   it("renames a lane and changes its description and tags", async () => {
     const { run, query } = await setup();
-    const make = await run("scflow/create_scope", { name: "Make", description: "Production lane" });
+    const make = await run("scflow/create_scope", { type: "Region", name: "Make", description: "Production lane" });
 
     const renamed = await run("scflow/update_scope", { id: "Make", name: "Manufacture", description: { fr: "Fabrication" }, tags: ["core"] });
 
@@ -730,9 +732,9 @@ describe("scflow/update_scope", () => {
 
   it("refuses a name already taken in the level, and keeps the name", async () => {
     const { run } = await setup();
-    await run("scflow/create_scope", { name: "Make" });
-    await run("scflow/create_scope", { name: "Deliver" });
-    const east = await run("scflow/create_scope", { name: "East", parent_scope: "Make" });
+    await run("scflow/create_scope", { type: "Region", name: "Make" });
+    await run("scflow/create_scope", { type: "Region", name: "Deliver" });
+    const east = await run("scflow/create_scope", { type: "Region", name: "East", parent_scope: "Make" });
 
     await expect(run("scflow/update_scope", { id: "Deliver", name: "Make" })).rejects.toMatchObject({ code: "rule_violation" });
     // the same name in another level is fine
@@ -752,9 +754,103 @@ describe("scflow/update_scope", () => {
 
   it("refuses an unknown scope and a call that changes nothing", async () => {
     const { run } = await setup();
-    await run("scflow/create_scope", { name: "Make" });
+    await run("scflow/create_scope", { type: "Region", name: "Make" });
 
     await expect(run("scflow/update_scope", { id: "Ghost", name: "X" })).rejects.toThrow(/(designates|names) no instance/);
     await expect(run("scflow/update_scope", { id: "Make" })).rejects.toThrow();
+  });
+});
+
+describe("the type of a scope", () => {
+  async function world() {
+    const ctx = await setup();
+    await ctx.create("actor_type", { name: { en: "Site" }, domains: ["physical"] });
+    await ctx.run("scflow/create_actor", { name: "Plant", type: "Site" });
+    await ctx.run("scflow/create_scope_type", { name: { en: "Market" }, description: "A commercial market" });
+    return ctx;
+  }
+
+  it("creates a scope type, with a localized name, a description and tags", async () => {
+    const { run, query } = await setup();
+
+    const type = await run("scflow/create_scope_type", { name: { en: "Partner", fr: "Partenaire" }, description: "An outside company", tags: ["external"] });
+
+    expect(type.name).toEqual({ en: "Partner", fr: "Partenaire" });
+    expect((await query("scope_type")).find((t) => t.id === type.id)).toMatchObject({ description: { en: "An outside company" }, tags: ["external"] });
+    await expect(run("scflow/create_scope_type", { name: "Partner" })).rejects.toThrow();
+  });
+
+  it("makes a lane with a type given by name, and returns the type", async () => {
+    const { run } = await world();
+
+    const lane = await run("scflow/create_scope", { name: "Europe", type: "Market" });
+    const east = await run("scflow/create_scope", { name: "East", type: "Market", parent_scope: "Europe" });
+
+    expect(lane.type).toBeDefined();
+    expect(east).toMatchObject({ parent_scope: lane.id, type: lane.type });
+  });
+
+  it("refuses a lane with no type, and writes nothing", async () => {
+    const { run, query } = await world();
+
+    await expect(run("scflow/create_scope", { name: "Europe" })).rejects.toThrow(/must have a type/);
+    await expect(run("scflow/create_scope", { name: "Europe", parent_scope: "Global" })).rejects.toThrow(/must have a type/);
+    expect(lanesOf(await query("scope"))).toHaveLength(0);
+  });
+
+  it("refuses a type on an interior and on the global scope", async () => {
+    const { run, createRaw, create, query } = await world();
+    const market = (await query("scope_type"))[0].id;
+    const plant = (await query("actor"))[0].id;
+    const [global] = await query("global_scope");
+
+    await expect(run("scflow/create_scope", { name: "Lines", owner_actor: "Plant", type: "Market" })).rejects.toThrow(/interior of an actor has no type/);
+    await expect(createRaw("scope", { name: { en: "Lines" }, owner_actor: plant, type: market })).rejects.toMatchObject({ code: "rule_violation", details: { rule: "container_has_no_type" } });
+    await expect(run("scflow/update_scope", { id: global.id, type: "Market" })).rejects.toThrow(/no type/);
+    await expect(createRaw("scope", { name: { en: "Lane" }, parent_scope: global.id })).rejects.toMatchObject({ code: "rule_violation", details: { rule: "lane_has_type" } });
+    const interior = await run("scflow/create_scope", { name: "Lines", owner_actor: "Plant" });
+    await expect(run("scflow/update_scope", { id: interior.id, type: "Market" })).rejects.toThrow(/no type/);
+    await expect(create("scope", { name: { en: "Lane" }, owner_actor: plant })).rejects.toMatchObject({ details: { rule: "interior_unique" } });
+  });
+
+  it("changes the type of a lane", async () => {
+    const { run } = await world();
+    const partner = await run("scflow/create_scope_type", { name: "Partner" });
+    const lane = await run("scflow/create_scope", { name: "Acme", type: "Market" });
+
+    const updated = await run("scflow/update_scope", { id: "Acme", type: "Partner" });
+
+    expect(updated.type).toBe(partner.id);
+    expect(updated.type).not.toBe(lane.type);
+    await expect(run("scflow/update_scope", { id: "Acme", type: "Ghost" })).rejects.toThrow(/(designates|names) no instance/);
+  });
+
+  it("deletes a type that no scope uses, and refuses one in use unless cascade, as for an actor type", async () => {
+    const { run, query } = await world();
+    await run("scflow/create_scope_type", { name: "Unused" });
+    await run("scflow/create_scope", { name: "Europe", type: "Market" });
+    const east = await run("scflow/create_scope", { name: "East", type: "Market", parent_scope: "Europe" });
+    await run("scflow/create_actor", { name: "Depot", type: "Site", scope: east.id });
+
+    await run("scflow/delete_scope_type", { id: "Unused" });
+    await expect(run("scflow/delete_scope_type", { id: "Market" })).rejects.toMatchObject({ code: "constraint_violation" });
+    expect(lanesOf(await query("scope"))).toHaveLength(2);
+
+    await run("scflow/delete_scope_type", { id: "Market", cascade: true });
+
+    expect(lanesOf(await query("scope"))).toHaveLength(0);
+    expect((await query("actor")).map((a) => a.name)).toEqual(["Plant"]);
+    expect((await query("scope_type")).map((t) => t.name.en)).toEqual(["Region"]);
+  });
+
+  it("reports what the deletion of a scope type would remove", async () => {
+    const { run } = await world();
+    await run("scflow/create_scope", { name: "Europe", type: "Market" });
+    await run("scflow/create_actor", { name: "Depot", type: "Site", scope: "Europe" });
+
+    const impact = await run("scflow/inspect_delete_impact", { targets: [{ schema: "scope_type", ref: "Market" }] });
+
+    expect(impact.cascaded.scopes).toHaveLength(1);
+    expect(impact.cascaded.actors).toHaveLength(1);
   });
 });

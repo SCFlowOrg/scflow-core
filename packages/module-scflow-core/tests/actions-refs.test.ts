@@ -105,7 +105,7 @@ describe("references by name", () => {
 
     expect(byEnglish.type).toBe(type.id);
     expect(byFrench.type).toBe(type.id);
-    expect(await run("scflow/create_scope", { name: "Make" })).toMatchObject({ name: { en: "Make" } });
+    expect(await run("scflow/create_scope", { type: "Region", name: "Make" })).toMatchObject({ name: { en: "Make" } });
   });
 
   it("matches a name exactly, not as a substring or in another case", async () => {
@@ -166,7 +166,7 @@ describe("localizedText", () => {
 
   it("is what an action does with a plain string", async () => {
     const { run } = await setupActions({ languages: ["fr", "en"] });
-    const scope = await run("scflow/create_scope", { name: "Fabrication" });
+    const scope = await run("scflow/create_scope", { type: "Region", name: "Fabrication" });
     expect(scope.name).toEqual({ fr: "Fabrication" });
   });
 });

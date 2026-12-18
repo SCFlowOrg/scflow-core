@@ -9,8 +9,8 @@ import { setupActions as setup } from "./actions-helpers.js";
 async function world() {
   const ctx = await setup();
   const { run } = ctx;
-  await run("scflow/create_scope", { name: "Supply" });
-  await run("scflow/create_scope", { name: "Retail" });
+  await run("scflow/create_scope", { type: "Region", name: "Supply" });
+  await run("scflow/create_scope", { type: "Region", name: "Retail" });
   await run("scflow/create_actor_type", { name: "Site", domains: ["physical"] });
   await run("scflow/create_actor", { name: "Mill", type: "Site", scope: "Supply" });
   await run("scflow/create_actor", { name: "Shop", type: "Site", scope: "Retail" });

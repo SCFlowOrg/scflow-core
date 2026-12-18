@@ -14,6 +14,7 @@ export interface CreateScopeParams {
   description?: Text;
   parent_scope?: string;
   owner_actor?: string;
+  type?: string;
   tags?: string[];
 }
 
@@ -22,7 +23,21 @@ export interface UpdateScopeParams {
   id: string;
   name?: Text;
   description?: Text;
+  type?: string;
   tags?: string[];
+}
+
+/** Parameters of `scflow/create_scope_type`. */
+export interface CreateScopeTypeParams {
+  name: Text;
+  description?: Text;
+  tags?: string[];
+}
+
+/** Parameters of `scflow/delete_scope_type`. */
+export interface DeleteScopeTypeParams {
+  id: string;
+  cascade?: boolean;
 }
 
 /** Parameters of `scflow/create_actor_type`. */
@@ -92,6 +107,14 @@ export interface ScopeSummary {
   parent_scope?: string;
   /** The actor this scope is the interior of; absent for a lane. */
   owner_actor?: string;
+  /** The type of the scope; absent for an interior and for the global scope. */
+  type?: string;
+}
+
+/** The result of `scflow/create_scope_type`. */
+export interface ScopeTypeSummary {
+  id: string;
+  name: Record<string, string>;
 }
 
 /** The result of `scflow/create_actor_type`. */
@@ -108,7 +131,8 @@ export const createScopeAction: ScflowActionDefinition<CreateScopeParams, ScopeS
   title: "Create a scope",
   description:
     "Creates a scope and returns it. A scope is a lane of another scope (parent_scope: SOURCE, MAKE, DELIVER, a region) or the interior of an actor " +
-    "(owner_actor: the lines of a plant), never both; with neither it is a lane of the global scope. An actor owns at most one interior.",
+    "(owner_actor: the lines of a plant), never both; with neither it is a lane of the global scope. An actor owns at most one interior. " +
+    "A lane has a mandatory type (a region, a market, a partner), an interior has none.",
   parameters: {
     type: "object",
     properties: {
@@ -116,6 +140,7 @@ export const createScopeAction: ScflowActionDefinition<CreateScopeParams, ScopeS
       description: localizedTextParam("Markdown description of the scope."),
       parent_scope: refParam("scope", "Id or name of the scope this scope is a lane of; the global scope when neither parent_scope nor owner_actor is given."),
       owner_actor: refParam("actor", "Id or name of the actor this scope is the interior of, the scope that holds its inner actors."),
+      type: refParam("scope_type", "Id or name of the scope type; required for a lane, refused for an interior."),
       tags: tagsParam("Tags of the scope."),
     },
     required: ["name"],
@@ -130,9 +155,16 @@ export const createScopeAction: ScflowActionDefinition<CreateScopeParams, ScopeS
       throw new Error("a scope is a lane of a scope or the interior of an actor, never both: give parent_scope or owner_actor");
     }
     if (params.owner_actor !== undefined) {
+      if (params.type !== undefined) {
+        throw new Error("the interior of an actor has no type: only a lane of another scope has one");
+      }
       input.owner_actor = params.owner_actor;
     } else {
+      if (params.type === undefined) {
+        throw new Error("a scope that is a lane of another scope must have a type: give type, or owner_actor for the interior of an actor");
+      }
       input.parent_scope = params.parent_scope ?? (await globalScopeId(context));
+      input.type = params.type;
     }
     const tags = unique(params.tags);
     if (tags !== undefined) {
@@ -145,6 +177,7 @@ export const createScopeAction: ScflowActionDefinition<CreateScopeParams, ScopeS
       name: scope.name as Record<string, string>,
       ...(scope.parent_scope ? { parent_scope: scope.parent_scope as string } : {}),
       ...(scope.owner_actor ? { owner_actor: scope.owner_actor as string } : {}),
+      ...(scope.type ? { type: scope.type as string } : {}),
     };
   },
 };
@@ -155,15 +188,17 @@ export const updateScopeAction: ScflowActionDefinition<UpdateScopeParams, ScopeS
   writes: ["scope"],
   title: "Update a scope",
   description:
-    "Changes the name, description or tags of a scope and returns it. Only the given properties change. " +
+    "Changes the name, description, type or tags of a scope and returns it. Only the given properties change. " +
     "The name stays unique among the scopes that share its container, so a name already taken by a sibling is refused. " +
-    "The interior of an actor takes no new name, because it is the detail of its actor: rename the actor instead.",
+    "The interior of an actor takes no new name, because it is the detail of its actor: rename the actor instead. " +
+    "The type is that of a lane; the interior of an actor and the global scope have none, so a type is refused for them.",
   parameters: {
     type: "object",
     properties: {
       id: refParam("scope", "Id or name of the scope to update."),
       name: localizedTextParam("New name of the scope, a string or a map of language to string; each given language replaces the same language, the others are kept."),
       description: localizedTextParam("New Markdown description; each given language replaces the same language, the others are kept."),
+      type: refParam("scope_type", "Id or name of the new scope type; only a lane of another scope has one."),
       tags: tagsParam("New tags; they replace the current ones."),
     },
     required: ["id"],
@@ -172,12 +207,21 @@ export const updateScopeAction: ScflowActionDefinition<UpdateScopeParams, ScopeS
   },
   async run(params, context) {
     const patch: Record<string, unknown> = {};
-    if (params.name !== undefined) {
+    if (params.name !== undefined || params.type !== undefined) {
       const { after: current } = await context.runCommand(context.locator, { kind: "query", schema: "scflow.scope", filters: { id: params.id } });
-      if ((current[0] as unknown as Instance | undefined)?.owner_actor) {
+      const scope = current[0] as unknown as Instance | undefined;
+      if (params.name !== undefined && scope?.owner_actor) {
         throw new Error("the interior of an actor takes no new name: it is the detail of its actor, so rename the actor instead");
       }
+      if (params.type !== undefined && !scope?.parent_scope) {
+        throw new Error("the interior of an actor and the global scope have no type: only a lane of another scope has one");
+      }
+    }
+    if (params.name !== undefined) {
       patch.name = { set: await localizedText(context, params.name) };
+    }
+    if (params.type !== undefined) {
+      patch.type = params.type;
     }
     if (params.description !== undefined) {
       patch.description = { set: await localizedText(context, params.description) };
@@ -198,7 +242,65 @@ export const updateScopeAction: ScflowActionDefinition<UpdateScopeParams, ScopeS
       name: scope.name as Record<string, string>,
       ...(scope.parent_scope ? { parent_scope: scope.parent_scope as string } : {}),
       ...(scope.owner_actor ? { owner_actor: scope.owner_actor as string } : {}),
+      ...(scope.type ? { type: scope.type as string } : {}),
     };
+  },
+};
+
+/** Creates a scope type; see `scflow/create_scope_type` in the topic `scflow/actions`. */
+export const createScopeTypeAction: ScflowActionDefinition<CreateScopeTypeParams, ScopeTypeSummary> = {
+  id: "scflow/create_scope_type",
+  writes: ["scope_type"],
+  title: "Create a scope type",
+  description:
+    "Creates a scope type, what a lane of the network means such as a region, a market, a subsidiary or a partner, and returns it. " +
+    "Every lane has one; the interior of an actor and the global scope have none.",
+  parameters: {
+    type: "object",
+    properties: {
+      name: localizedTextParam("Name of the scope type, a string or a map of language to string."),
+      description: localizedTextParam("Markdown description of the scope type."),
+      tags: tagsParam("Tags of the scope type."),
+    },
+    required: ["name"],
+    additionalProperties: false,
+  },
+  async run(params, context) {
+    const input: Record<string, unknown> = { name: await localizedText(context, params.name) };
+    if (params.description !== undefined) {
+      input.description = await localizedText(context, params.description);
+    }
+    const tags = unique(params.tags);
+    if (tags !== undefined) {
+      input.tags = tags;
+    }
+    const { after } = await context.runCommand(context.locator, { kind: "create", schema: "scflow.scope_type", input });
+    const type = after[0] as unknown as Instance;
+    return { id: type.id, name: type.name as Record<string, string> };
+  },
+};
+
+/** Deletes a scope type; see `scflow/delete_scope_type` in the topic `scflow/actions`. */
+export const deleteScopeTypeAction: ScflowActionDefinition<DeleteScopeTypeParams, { id: string }> = {
+  id: "scflow/delete_scope_type",
+  writes: ["actor", "flow", "item_at_actor", "source", "demand", "transformation", "transformation_line", "conversion", "route_stop", "scope", "scope_type"],
+  destructive: true,
+  title: "Delete a scope type",
+  description:
+    "Deletes a scope type. It is refused while scopes have this type, unless cascade is true, which deletes those scopes first, " +
+    "each with the cascade of scflow/delete_scope.",
+  parameters: {
+    type: "object",
+    properties: {
+      id: refParam("scope_type", "Id or name of the scope type to delete."),
+      cascade: cascadeParam("When true, also deletes the scopes of this type with their lanes, their actors and what hangs on them."),
+    },
+    required: ["id"],
+    additionalProperties: false,
+  },
+  async run(params, context) {
+    await deleteById(context, "scflow.scope_type", params.id, params.cascade);
+    return { id: params.id };
   },
 };
 
@@ -437,6 +539,8 @@ export const ACTOR_ACTIONS = [
   createActorTypeAction,
   createScopeAction,
   updateScopeAction,
+  createScopeTypeAction,
+  deleteScopeTypeAction,
 ] as const;
 
 async function summarizeActor(context: ActionAccess, actor: Instance): Promise<ActorSummary> {

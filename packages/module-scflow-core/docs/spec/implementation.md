@@ -17,7 +17,7 @@ The code of the module is its bundle, `dist/module.js`, built by `buildModule` o
 
 A script of the package compiles the `scalar_types` and the `schemas` of the manifest to `src/schemas.generated.ts` before each build and each test run; the generated file is not versioned. The package exports the result as `SCHEMAS`. The tests of the schemas and of the actions run on a dataset of an environment that installs the module, as every caller does.
 
-The manifest holds the scalar types `flow_domain`, `flow_direction`, `transformation_role`, `tag`, `latitude`, `longitude`, `country_code`, `un_locode` and `lead_time`, then the schemas in the order of section 3: `annotable`, `note`, `actor_type`, `item_type`, `flow_type`, `actor`, `flow`, `item`, `item_at_actor`, `transformation_type`, `transformation`, `transformation_line`, `conversion`, `source`, `demand`, `route_type`, `route`, `route_stop`, `scope`, `location`, `document_note`.
+The manifest holds the scalar types `flow_domain`, `flow_direction`, `transformation_role`, `tag`, `latitude`, `longitude`, `country_code`, `un_locode` and `lead_time`, then the schemas in the order of section 3: `annotable`, `note`, `actor_type`, `item_type`, `flow_type`, `actor`, `flow`, `item`, `item_at_actor`, `transformation_type`, `transformation`, `transformation_line`, `conversion`, `source`, `demand`, `route_type`, `route`, `route_stop`, `scope_type`, `scope`, `location`, `document_note`.
 
 ## SCFLOW Model Contribution
 
@@ -35,7 +35,7 @@ A type library is a dataset holding `actor_type`, `item_type`, `flow_type` and `
 
 *Feature.*
 
-A flow network satisfies these twenty-one rules. Each is declared on the schema named in the table, as a [rule](../../../core/docs/spec/meta-model.md#rules) of the module, in [the schemas](schemas.md):
+A flow network satisfies these twenty-three rules. Each is declared on the schema named in the table, as a [rule](../../../core/docs/spec/meta-model.md#rules) of the module, in [the schemas](schemas.md):
 
 | Rule | Statement | Declaration | Stated in |
 | --- | --- | --- | --- |
@@ -58,6 +58,8 @@ A flow network satisfies these twenty-one rules. Each is declared on the schema 
 | `route_stop_sequence_unique` | Two stops of a route never share a sequence | `unique` of `route_stop` | [Route](flow-model.md#route) |
 | `scope_one_container` | A scope is never both a lane of a scope and the interior of an actor | `checks` of `scope`, with `when` | [Scope](flow-model.md#scope) |
 | `scope_has_container` | A scope other than the global scope is a lane of one scope or the interior of one actor | `checks` of `scope`, with `when` and `exists` | [Scope](flow-model.md#scope) |
+| `lane_has_type` | A scope that is a lane of another scope has a type | `checks` of `scope`, with `when` | [Scope](flow-model.md#scope) |
+| `container_has_no_type` | The interior of an actor and the global scope have no type | `checks` of `scope`, with `when` | [Scope](flow-model.md#scope) |
 | `interior_unique` | An actor owns at most one interior | `unique` of `scope` | [Scope](flow-model.md#scope) |
 | `container_acyclic` | The containers of a scope never lead back to it, through lanes or through the interiors of actors | acyclic through `parent_scope`, `owner_actor` and `scope` | [Scope](flow-model.md#scope) |
 
