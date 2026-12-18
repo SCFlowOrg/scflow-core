@@ -91,6 +91,7 @@ export type {
   TransformationSummary,
   TransformationTypeSummary,
   UpdateActorParams,
+  UpdateScopeParams,
   UpdateConversionParams,
   UpdateItemParams,
   UpdateNoteParams,

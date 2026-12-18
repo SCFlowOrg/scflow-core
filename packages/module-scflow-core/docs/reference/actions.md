@@ -136,6 +136,25 @@ scflow/create_scope {"name":"text"}
 scflow/create_scope {"name":"text","description":"text","parent_scope":"<scope>","owner_actor":"<actor>","tags":["text"]}
 ```
 
+### `scflow/update_scope`
+
+Update a scope. Changes the name, description or tags of a scope and returns it. Only the given properties change. The name stays unique among the scopes that share its container, so a name already taken by a sibling is refused. The interior of an actor takes no new name, because it is the detail of its actor: rename the actor instead.
+
+Flags: writes `scope`.
+
+Parameters:
+- `id` (reference (name or id) of scope, required): Id or name of the scope to update. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
+- `name` (text or map language → text): New name of the scope, a string or a map of language to string; each given language replaces the same language, the others are kept.
+- `description` (text or map language → text): New Markdown description; each given language replaces the same language, the others are kept.
+- `tags` (list of string): New tags; they replace the current ones.
+
+Examples:
+
+```
+scflow/update_scope {"id":"<scope>"}
+scflow/update_scope {"id":"<scope>","name":"text","description":"text","tags":["text"]}
+```
+
 ### `scflow/create_flow_type`
 
 Create a flow type. Creates a flow type, what a flow means such as a delivery, a return or a disposal, bound to one flow domain (physical, information, financial or service), with the direction of its flows, and returns it.

@@ -59,6 +59,7 @@ export type {
   DeleteScopeParams,
   ScopeSummary,
   UpdateActorParams,
+  UpdateScopeParams,
 } from "./actors.js";
 export type { InspectBalanceParams, InspectBalanceResult, OpenHeldItemSummary } from "./balance.js";
 export type {

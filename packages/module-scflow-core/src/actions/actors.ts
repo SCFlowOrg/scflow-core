@@ -17,6 +17,14 @@ export interface CreateScopeParams {
   tags?: string[];
 }
 
+/** Parameters of `scflow/update_scope`. */
+export interface UpdateScopeParams {
+  id: string;
+  name?: Text;
+  description?: Text;
+  tags?: string[];
+}
+
 /** Parameters of `scflow/create_actor_type`. */
 export interface CreateActorTypeParams {
   name: Text;
@@ -76,7 +84,7 @@ export interface ActorSummary {
   location?: string;
 }
 
-/** The result of `scflow/create_scope`. */
+/** The result of `scflow/create_scope` and `scflow/update_scope`. */
 export interface ScopeSummary {
   id: string;
   name: Record<string, string>;
@@ -131,6 +139,59 @@ export const createScopeAction: ScflowActionDefinition<CreateScopeParams, ScopeS
       input.tags = tags;
     }
     const { after } = await context.runCommand(context.locator, { kind: "create", schema: "scflow.scope", input });
+    const scope = after[0] as unknown as Instance;
+    return {
+      id: scope.id,
+      name: scope.name as Record<string, string>,
+      ...(scope.parent_scope ? { parent_scope: scope.parent_scope as string } : {}),
+      ...(scope.owner_actor ? { owner_actor: scope.owner_actor as string } : {}),
+    };
+  },
+};
+
+/** Updates a scope; see `scflow/update_scope` in the topic `scflow/actions`. */
+export const updateScopeAction: ScflowActionDefinition<UpdateScopeParams, ScopeSummary> = {
+  id: "scflow/update_scope",
+  writes: ["scope"],
+  title: "Update a scope",
+  description:
+    "Changes the name, description or tags of a scope and returns it. Only the given properties change. " +
+    "The name stays unique among the scopes that share its container, so a name already taken by a sibling is refused. " +
+    "The interior of an actor takes no new name, because it is the detail of its actor: rename the actor instead.",
+  parameters: {
+    type: "object",
+    properties: {
+      id: refParam("scope", "Id or name of the scope to update."),
+      name: localizedTextParam("New name of the scope, a string or a map of language to string; each given language replaces the same language, the others are kept."),
+      description: localizedTextParam("New Markdown description; each given language replaces the same language, the others are kept."),
+      tags: tagsParam("New tags; they replace the current ones."),
+    },
+    required: ["id"],
+    minProperties: 2,
+    additionalProperties: false,
+  },
+  async run(params, context) {
+    const patch: Record<string, unknown> = {};
+    if (params.name !== undefined) {
+      const { after: current } = await context.runCommand(context.locator, { kind: "query", schema: "scflow.scope", filters: { id: params.id } });
+      if ((current[0] as unknown as Instance | undefined)?.owner_actor) {
+        throw new Error("the interior of an actor takes no new name: it is the detail of its actor, so rename the actor instead");
+      }
+      patch.name = { set: await localizedText(context, params.name) };
+    }
+    if (params.description !== undefined) {
+      patch.description = { set: await localizedText(context, params.description) };
+    }
+    const tags = unique(params.tags);
+    if (tags !== undefined) {
+      patch.tags = tags;
+    }
+    const { after } = await context.runCommand(context.locator, {
+      kind: "update",
+      schema: "scflow.scope",
+      filters: { id: params.id },
+      input: patch,
+    });
     const scope = after[0] as unknown as Instance;
     return {
       id: scope.id,
@@ -375,6 +436,7 @@ export const ACTOR_ACTIONS = [
   deleteScopeAction,
   createActorTypeAction,
   createScopeAction,
+  updateScopeAction,
 ] as const;
 
 async function summarizeActor(context: ActionAccess, actor: Instance): Promise<ActorSummary> {

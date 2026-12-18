@@ -14,6 +14,7 @@ describe("ACTIONS", () => {
       "scflow/update_actor",
       "scflow/delete_actor",
       "scflow/delete_actor_type",
+      "scflow/update_scope",
       "scflow/delete_scope",
     ]) {
       expect(ids).toContain(id);
@@ -712,5 +713,48 @@ describe("scflow/create_actor, inside another actor", () => {
     const action = ACTIONS.find((candidate) => candidate.id === "scflow/create_actor")!;
     expect(Object.keys(action.parameters.properties)).toContain("inside");
     expect(action.parameters.required).toEqual(["name", "type"]);
+  });
+});
+
+describe("scflow/update_scope", () => {
+  it("renames a lane and changes its description and tags", async () => {
+    const { run, query } = await setup();
+    const make = await run("scflow/create_scope", { name: "Make", description: "Production lane" });
+
+    const renamed = await run("scflow/update_scope", { id: "Make", name: "Manufacture", description: { fr: "Fabrication" }, tags: ["core"] });
+
+    expect(renamed).toMatchObject({ id: make.id, name: { en: "Manufacture" } });
+    expect(lanesOf(await query("scope"))[0]).toMatchObject({ description: { en: "Production lane", fr: "Fabrication" }, tags: ["core"] });
+    expect(await run("scflow/update_scope", { id: "Manufacture", name: { fr: "Fabriquer" } })).toMatchObject({ name: { en: "Manufacture", fr: "Fabriquer" } });
+  });
+
+  it("refuses a name already taken in the level, and keeps the name", async () => {
+    const { run } = await setup();
+    await run("scflow/create_scope", { name: "Make" });
+    await run("scflow/create_scope", { name: "Deliver" });
+    const east = await run("scflow/create_scope", { name: "East", parent_scope: "Make" });
+
+    await expect(run("scflow/update_scope", { id: "Deliver", name: "Make" })).rejects.toMatchObject({ code: "rule_violation" });
+    // the same name in another level is fine
+    expect(await run("scflow/update_scope", { id: east.id, name: "Deliver" })).toMatchObject({ name: { en: "Deliver" } });
+    expect(await run("scflow/update_scope", { id: "Global / Deliver", name: "Deliver" })).toMatchObject({ name: { en: "Deliver" } });
+  });
+
+  it("refuses a new name for the interior of an actor, but accepts a description", async () => {
+    const { run, create } = await setup();
+    await create("actor_type", { name: { en: "Site" }, domains: ["physical"] });
+    await run("scflow/create_actor", { name: "Plant", type: "Site" });
+    const interior = await run("scflow/create_scope", { name: "Lines", owner_actor: "Plant" });
+
+    await expect(run("scflow/update_scope", { id: interior.id, name: "Other" })).rejects.toThrow(/interior of an actor takes no new name/);
+    expect(await run("scflow/update_scope", { id: interior.id, description: "Detail of the plant" })).toMatchObject({ name: { en: "Lines" } });
+  });
+
+  it("refuses an unknown scope and a call that changes nothing", async () => {
+    const { run } = await setup();
+    await run("scflow/create_scope", { name: "Make" });
+
+    await expect(run("scflow/update_scope", { id: "Ghost", name: "X" })).rejects.toThrow(/(designates|names) no instance/);
+    await expect(run("scflow/update_scope", { id: "Make" })).rejects.toThrow();
   });
 });

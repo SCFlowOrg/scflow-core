@@ -206,7 +206,7 @@ A **scope** structures the network. It is a lane read on its own — sourcing, p
 - A scope other than the global scope has exactly one **container**: either **a scope**, which the scope is then a **lane** of, or **an actor**, which the scope is then the **interior** of. It is never both (`scope_one_container`), and it has one unless it is the global scope (`scope_has_container`). The global scope has none.
 - An actor owns at most one interior (`interior_unique`). The containers of a scope never lead back to it: a scope is never inside itself, through lanes or through the interiors of its actors (`container_acyclic`).
 - A **level** is the global scope or an interior, with the lanes it holds at any depth. The level of a scope is the level that holds it, and the level of an actor is the level of its scope. Whether two scopes are in the same level is the language's [derived relation](implementation.md#needs-of-the-language) `level`, the scope at the root of the lanes that lead to it.
-- A scope is named among the scopes that share its container. An actor is named in its level (see [Actor](#actor) and [Names](schemas.md#names)).
+- A scope is named among the scopes that share its container, and a lane can be renamed. The interior of an actor takes no new name: it is the detail of its actor, which is renamed instead. An actor is named in its level (see [Actor](#actor) and [Names](schemas.md#names)).
 - A flow connecting actors of different scopes crosses their boundary, and a flow stays in its level (see [Flow](#flow)).
 - Scopes are instances of the dataset, never of a type library: a library holds types only. How lanes sit side by side in a drawing belongs to the graph module and not to the model.
 
