@@ -46,6 +46,11 @@ its skill, and that the skill is offered by `use_skill` only with those actions.
   network do. It throws when an actor or the item does not exist, when the two held items are the same one, or
   when a rule of the network is broken. `createFlowBetween(mcl, locator, { from_held_item, to_held_item, ... })`
   does the same for two held items that exist, as a sheet names them.
+- `createConversion(mcl, locator, { actor, from_item, to_item, from_name?, to_name?, description?, tags? })`: creates one conversion
+  between the held item of `from_item` at `actor` and the held item of `to_item`, each created when the actor lacks it, and
+  returns it; `createConversionBetween(mcl, locator, { from_held_item, to_held_item, ... })` does the same for two held items
+  that exist. A conversion stores its two held items; its actor and its two items are derived. They throw when the actor or
+  an item does not exist, when the two held items are the same one, or when a rule of the network is broken.
 - `leadTimeOnRoute(stops, from, to, bidirectional)`: pure; the path of a route from a stop of the
   actor `from` to a stop of the actor `to`, with the sum of the lead times of its legs, or
   `undefined` when the route has none (`docs/spec/implementation.md`, Lead Time Of A Flow).

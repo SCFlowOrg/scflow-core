@@ -117,7 +117,7 @@ export function addContainment(snapshot: Snapshot, set: DeletionSet, actorIds: I
 /**
  * Adds to the set everything that depends on what it already holds: what its scopes and actors
  * contain, what its actors and items are held as, the flows that leave or reach those held items,
- * the transformations of its actors, the lines of its transformations and held items, the conversions of its actors and items,
+ * the transformations of its actors, the lines of its transformations and held items, the conversions between those held items,
  * the sources and demands of its held items, and the stops of routes at its actors.
  *
  * One pass is enough: each kind depends only on the kinds computed before it.
@@ -145,11 +145,7 @@ export function closeDeletionSet(snapshot: Snapshot, set: DeletionSet): void {
     }
   }
   for (const conversion of snapshot.conversions) {
-    if (
-      set.actors.has(conversion.actor as string) ||
-      set.items.has(conversion.from_item as string) ||
-      set.items.has(conversion.to_item as string)
-    ) {
+    if (set.held.has(conversion.from_held_item as string) || set.held.has(conversion.to_held_item as string)) {
       set.conversions.add(conversion.id);
     }
   }

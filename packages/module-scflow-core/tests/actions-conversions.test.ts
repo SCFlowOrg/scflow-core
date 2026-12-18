@@ -33,7 +33,7 @@ describe("conversion actions", () => {
 });
 
 describe("scflow/create_conversion", () => {
-  it("creates a conversion owned by an actor, between two items given by name", async () => {
+  it("creates a conversion between the held items of an actor, the items given by name", async () => {
     const { run, query, depot, bolt, nut } = await world();
 
     const conversion = await run("scflow/create_conversion", {
@@ -43,15 +43,37 @@ describe("scflow/create_conversion", () => {
       description: "Turns bolts into nuts",
     });
 
-    expect(conversion).toMatchObject({
-      actor: depot.id,
-      from_item: bolt.id,
-      to_item: nut.id,
-    });
+    expect(conversion).toMatchObject({ actor: depot.id, from_item: bolt.id, to_item: nut.id });
     expect(conversion).not.toHaveProperty("name");
     const stored = await query("conversion");
     expect(stored).toHaveLength(1);
-    expect(stored[0]).toMatchObject({ id: conversion.id, description: { en: "Turns bolts into nuts" } });
+    expect(stored[0]).toMatchObject({
+      id: conversion.id,
+      from_held_item: conversion.from_held_item,
+      to_held_item: conversion.to_held_item,
+      description: { en: "Turns bolts into nuts" },
+    });
+    // the actor and the items are those of the held items, and the actor holds what it did not hold yet
+    expect(stored[0]).not.toHaveProperty("actor");
+    const held = await query("item_at_actor", { actor: depot.id });
+    expect(held.map((record) => record.id).sort()).toEqual([conversion.from_held_item, conversion.to_held_item].sort());
+  });
+
+  it("uses the held items that exist, found by their names", async () => {
+    const { run, query, depot, bolt } = await world();
+    const available = await run("scflow/hold_item", { actor: "Depot", item: "Bolt", name: "available" });
+    const quarantine = await run("scflow/hold_item", { actor: "Depot", item: "Bolt", name: "quarantine" });
+
+    const conversion = await run("scflow/create_conversion", {
+      actor: "Depot",
+      from_item: "Bolt",
+      to_item: "Bolt",
+      from_name: "quarantine",
+      to_name: "available",
+    });
+
+    expect(conversion).toMatchObject({ actor: depot.id, from_item: bolt.id, to_item: bolt.id, from_held_item: quarantine.id, to_held_item: available.id });
+    expect(await query("item_at_actor", { actor: depot.id })).toHaveLength(2);
   });
 
   it("creates a conversion without a name or a description", async () => {
@@ -63,12 +85,52 @@ describe("scflow/create_conversion", () => {
     expect(await query("conversion")).toHaveLength(1);
   });
 
-  it("accepts the same item at both ends", async () => {
-    const { run, depot, bolt } = await world();
+  it("accepts the same item at both ends under two names, and refuses it under one", async () => {
+    const { run, query, depot, bolt } = await world();
 
-    const conversion = await run("scflow/create_conversion", { actor: depot.id, from_item: bolt.id, to_item: bolt.id });
-
+    const conversion = await run("scflow/create_conversion", {
+      actor: depot.id,
+      from_item: bolt.id,
+      to_item: bolt.id,
+      from_name: "available",
+      to_name: "quarantine",
+    });
     expect(conversion).toMatchObject({ from_item: bolt.id, to_item: bolt.id });
+    expect(conversion.from_held_item).not.toBe(conversion.to_held_item);
+
+    await expect(run("scflow/create_conversion", { actor: depot.id, from_item: bolt.id, to_item: bolt.id })).rejects.toThrow(/two different held items/);
+    expect(await query("conversion")).toHaveLength(1);
+  });
+
+  it("takes two held items that exist, in place of the actor and the items, and never a mix", async () => {
+    const { run, query, depot, bolt, nut } = await world();
+    const from = await run("scflow/hold_item", { actor: "Depot", item: "Bolt" });
+    const to = await run("scflow/hold_item", { actor: "Depot", item: "Nut" });
+
+    const conversion = await run("scflow/create_conversion", { from_held_item: from.id, to_held_item: to.id });
+
+    expect(conversion).toMatchObject({ actor: depot.id, from_item: bolt.id, to_item: nut.id, from_held_item: from.id, to_held_item: to.id });
+    await expect(run("scflow/create_conversion", { from_held_item: from.id, to_held_item: to.id, actor: "Depot" })).rejects.toThrow(/none of actor/);
+    await expect(run("scflow/create_conversion", { from_held_item: from.id })).rejects.toThrow(/to_held_item/);
+    expect(await query("conversion")).toHaveLength(1);
+  });
+
+  it("refuses two held items of two actors (conversion_same_actor) and the same pair twice (conversion_unique)", async () => {
+    const { run, create, query } = await world();
+    const from = await run("scflow/hold_item", { actor: "Depot", item: "Bolt" });
+    await run("scflow/create_actor", { name: "Shop", type: "Site" });
+    const elsewhere = await run("scflow/hold_item", { actor: "Shop", item: "Nut" });
+    const to = await run("scflow/hold_item", { actor: "Depot", item: "Nut" });
+
+    await expect(run("scflow/create_conversion", { from_held_item: from.id, to_held_item: elsewhere.id })).rejects.toMatchObject({
+      code: "rule_violation",
+      details: { rule: "conversion_same_actor" },
+    });
+    await create("conversion", { from_held_item: from.id, to_held_item: to.id });
+    await expect(run("scflow/create_conversion", { from_held_item: from.id, to_held_item: to.id })).rejects.toMatchObject({
+      details: { rule: "conversion_unique" },
+    });
+    expect(await query("conversion")).toHaveLength(1);
   });
 
   it("refuses two items of different domains and writes nothing", async () => {
@@ -79,6 +141,8 @@ describe("scflow/create_conversion", () => {
     ).rejects.toThrow(/domain/);
 
     expect(await query("conversion")).toHaveLength(0);
+    // the action is atomic: the held items it would have created are not left behind
+    expect(await query("item_at_actor")).toHaveLength(0);
   });
 
   it("refuses a missing or unknown actor or item", async () => {
@@ -136,12 +200,19 @@ describe("scflow/update_conversion", () => {
     expect(Object.keys(stored.description ?? {})).toHaveLength(0);
   });
 
-  it("keeps the actor and the two items", async () => {
-    const { run, query, conversion, depot, bolt, nut } = await converted();
+  it("keeps the two held items, so the actor and the two items", async () => {
+    const { run, query, conversion } = await converted();
 
-    await run("scflow/update_conversion", { id: conversion.id, description: "Cutting" });
+    const updated = await run("scflow/update_conversion", { id: conversion.id, description: "Cutting" });
 
-    expect((await query("conversion"))[0]).toMatchObject({ actor: depot.id, from_item: bolt.id, to_item: nut.id });
+    expect(updated).toMatchObject({ actor: conversion.actor, from_item: conversion.from_item, to_item: conversion.to_item });
+    expect((await query("conversion"))[0]).toMatchObject({ from_held_item: conversion.from_held_item, to_held_item: conversion.to_held_item });
+  });
+
+  it("refuses to change a held item: a conversion links the same two for ever", async () => {
+    const { run, conversion } = await converted();
+
+    await expect(run("scflow/update_conversion", { id: conversion.id, from_held_item: conversion.to_held_item })).rejects.toThrow(/additional properties/);
   });
 
   it("refuses a call that changes nothing and an unknown conversion", async () => {
@@ -172,6 +243,21 @@ describe("scflow/delete_conversion", () => {
     const { run } = await world();
 
     await expect(run("scflow/delete_conversion", { id: "missing" })).rejects.toThrow(/(designates|names) no instance/);
+  });
+});
+
+describe("held items of a conversion", () => {
+  it("scflow/release_held_item is refused while a conversion links the held item, and cascade deletes the conversion only", async () => {
+    const { run, query } = await world();
+    const conversion = await run("scflow/create_conversion", { actor: "Depot", from_item: "Bolt", to_item: "Nut" });
+
+    await expect(run("scflow/release_held_item", { id: conversion.from_held_item })).rejects.toMatchObject({ code: "constraint_violation" });
+    expect(await query("conversion")).toHaveLength(1);
+
+    await run("scflow/release_held_item", { id: conversion.from_held_item, cascade: true });
+
+    expect(await query("conversion")).toHaveLength(0);
+    expect((await query("item_at_actor")).map((record) => record.id)).toEqual([conversion.to_held_item]);
   });
 });
 
@@ -236,7 +322,8 @@ describe("deletions that reach conversions", () => {
 
     expect(byItem.cascaded.conversions).toHaveLength(1);
     expect(byItem.counts.conversions).toBe(1);
-    expect(byItem.counts.total).toBe(1);
+    // the conversion and the held item of the item that it links
+    expect(byItem.counts.total).toBe(2);
     expect(byActor.cascaded.conversions).toEqual([expect.objectContaining({ id: conversion.id })]);
     expect(direct.targets).toEqual([expect.objectContaining({ schema: "conversion", id: conversion.id })]);
     expect(direct.cascaded.conversions).toEqual([]);

@@ -1,6 +1,8 @@
 import { SCALAR_TYPES, SCHEMA_LIST } from "./schemas.generated.js";
 
 export { createActor } from "./actors.js";
+export { createConversion, createConversionBetween } from "./conversions.js";
+export type { CreateConversionInput, CreateConversionBetweenInput } from "./conversions.js";
 export type { CreateActorInput } from "./actors.js";
 export { createFlow, createFlowBetween, getCommonFlowDomains } from "./flows.js";
 export type { CreateFlowInput, FlowEndsInput } from "./flows.js";

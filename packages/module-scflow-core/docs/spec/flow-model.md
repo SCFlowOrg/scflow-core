@@ -140,14 +140,14 @@ Transformations are what link the flows reaching an actor to the flows leaving i
 
 *Definition.*
 
-A **conversion** states that an [actor](#actor) turns one [item](#item) into another: a raw material into a part, a part into a finished product, a request into a quote. It is the one-to-one counterpart of a [transformation](#transformation), which consumes and produces several items, and is flow-like: it goes from an item to an item as a flow goes from an actor to an actor.
+A **conversion** states that an [actor](#actor) turns one [item](#item) it holds into another it holds: a raw material into a part, a part into a finished product, a request into a quote. It is a shortcut for a [transformation](#transformation) of one line consumed and one line produced, which spares its details, and is flow-like: it goes from a held item to a held item as a flow goes from a held item to a held item.
 
-- It is owned by its actor, where it takes place.
-- It references a source item (`from_item`) and a target item (`to_item`); both are mandatory and set at creation, and neither changes afterwards.
-- The domain of the source item and the domain of the target item are identical.
-- It has no name: its actor, its source item and its target item identify it, and an actor has at most one conversion from an item to another (`conversion_unique`). It has an optional description, written in one or more languages; see [Names](schemas.md#names).
+- It links two [held items](#item-at-actor): `from_held_item`, the one it consumes, and `to_held_item`, the one it produces. Both are mandatory and set at creation, and neither changes afterwards. Its actor, its source item and its target item are derived, never stored: `from_held_item.actor`, `from_held_item.item` and `to_held_item.item`.
+- The two held items belong to the same actor, where the conversion takes place (`conversion_same_actor`), and they are two (`conversion_distinct_held_items`): a conversion may turn an item into itself under another name, such as available stock into quarantine.
+- The domain of the source item and the domain of the target item are identical (`conversion_item_domain`).
+- It has no name: its two held items identify it, and there is at most one conversion between two held items (`conversion_unique`). It has an optional description, written in one or more languages; see [Names](schemas.md#names).
 
-An item referenced by a conversion cannot be deleted: the relation to the item is mandatory, so its deletion is restricted.
+A held item referenced by a conversion cannot be released: the relation to the held item is mandatory, so its deletion is restricted, as for a flow.
 
 ## Source
 
@@ -183,7 +183,7 @@ A held item needs an **entry** and an **exit**. A network where an item enters o
 | --- | --- | --- |
 | [Flow](#flow) | A flow that reaches the held item, or a bidirectional flow that leaves it | A flow that leaves the held item, or a bidirectional flow that reaches it |
 | [Transformation](#transformation) | A line that produces the held item | A line that consumes it |
-| [Conversion](#conversion) | A conversion at the actor whose target is the item | A conversion at the actor whose origin is the item |
+| [Conversion](#conversion) | A conversion whose target is the held item | A conversion whose origin is the held item |
 | Boundary | A [source](#source) | A [demand](#demand) |
 
 A held item without an entry, or without an exit, is **open**. The balance lists the open held items, each with what it lacks.
@@ -287,8 +287,7 @@ erDiagram
     ITEM ||--o{ ITEM_AT_ACTOR : "held as"
     TRANSFORMATION ||--|{ TRANSFORMATION_LINE : "owns"
     ITEM_AT_ACTOR ||--o{ TRANSFORMATION_LINE : "consumed / produced as"
-    ACTOR ||--o{ CONVERSION : "owns"
-    ITEM ||--o{ CONVERSION : "converted from / to"
+    ITEM_AT_ACTOR ||--o{ CONVERSION : "converted from / to"
     ITEM_AT_ACTOR ||--o{ SOURCE : "owns"
     ITEM_AT_ACTOR ||--o{ DEMAND : "owns"
     SCOPE ||--o{ ACTOR : "holds"

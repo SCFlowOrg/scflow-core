@@ -117,14 +117,13 @@ Extends `annotable`.
 
 ### conversion
 
-A conversion of one item into another item at an actor.
+A conversion of one held item into another held item of the same actor.
 
 Extends `annotable`.
 
 - `description`: localized_markdown
-- `actor`: → actor (owner, inverse `conversions`)
-- `from_item`: → item (required)
-- `to_item`: → item (required)
+- `from_held_item`: → item_at_actor (required, inverse `outgoing_conversions`)
+- `to_held_item`: → item_at_actor (required, inverse `incoming_conversions`)
 
 ### source
 

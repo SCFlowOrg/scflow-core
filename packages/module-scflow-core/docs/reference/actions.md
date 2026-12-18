@@ -542,7 +542,7 @@ scflow/release_held_item {"id":"<item_at_actor>","cascade":true}
 
 ### `scflow/delete_item`
 
-Delete an item. Deletes an item. It is refused while actors hold it, flows carry it or conversions reference it, unless cascade is true, which deletes the held records, the flows that carry it and the conversions first, with the transformation lines that use the held records and the notes of every deleted entity.
+Delete an item. Deletes an item. It is refused while actors hold it, flows carry it or conversions link them, unless cascade is true, which deletes the held records, the flows that carry it and the conversions first, with the transformation lines that use the held records and the notes of every deleted entity.
 
 Flags: destructive; writes `item`, `flow`, `item_at_actor`, `source`, `demand`, `transformation_line`, `conversion`.
 
@@ -689,27 +689,31 @@ scflow/delete_transformation_type {"id":"<transformation_type>","cascade":true}
 
 ### `scflow/create_conversion`
 
-Create a conversion. Creates a conversion, which turns one item into another item at an actor, and returns it. The two items must be in the same flow domain, and they cannot change afterwards. A conversion has no name: its actor and its two items identify it, and the description holds what else there is to say. The description and the tags are optional.
+Create a conversion. Creates a conversion, a shortcut for a transformation of one line consumed and one produced, which turns one held item of an actor into another held item of the same actor, and returns it. Give actor, from_item and to_item, or from_held_item and to_held_item, the held items that exist, as a sheet does; the two forms are not mixed. A conversion links two held items: the one of from_item at the actor, found by from_name (empty by default), and the one of to_item, found by to_name; the actor holds afterwards what it did not hold under that name, and the domain of each item must be among the domains of the actor. The two items must be in the same flow domain, and the two held items cannot change afterwards. The same held item twice is refused: to turn an item into itself, such as available stock into quarantine, give a from_name or a to_name that differs. A conversion has no name: its two held items identify it, and the description holds what else there is to say. The description and the tags are optional.
 
-Flags: writes `conversion`.
+Flags: writes `conversion`, `item_at_actor`.
 
 Parameters:
-- `actor` (reference (name or id) of actor, required): Id or name of the actor where the conversion takes place. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
-- `from_item` (reference (name or id) of item, required): Id or name of the item that is converted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
-- `to_item` (reference (name or id) of item, required): Id or name of the item that results; it has the domain of from_item. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `actor` (reference (name or id) of actor): Id or name of the actor where the conversion takes place; required with from_item and to_item, unless the held items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `from_item` (reference (name or id) of item): Id or name of the item that is converted; required with actor and to_item, unless the held items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `to_item` (reference (name or id) of item): Id or name of the item that results; it has the domain of from_item; required with actor and from_item, unless the held items are given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `from_name` (string): Name of the held item that is consumed, such as `available`; empty when omitted.
+- `to_name` (string): Name of the held item that is produced, such as `quarantine`; empty when omitted.
+- `from_held_item` (id of item_at_actor): Id of the held item that is consumed, in place of actor, from_item and from_name.
+- `to_held_item` (id of item_at_actor): Id of the held item that is produced, in place of actor, to_item and to_name.
 - `description` (text or map language → text): Markdown description of the conversion.
 - `tags` (list of string): Tags of the conversion.
 
 Examples:
 
 ```
-scflow/create_conversion {"actor":"<actor>","from_item":"<item>","to_item":"<item>"}
-scflow/create_conversion {"actor":"<actor>","from_item":"<item>","to_item":"<item>","description":"text","tags":["text"]}
+scflow/create_conversion {}
+scflow/create_conversion {"actor":"<actor>","from_item":"<item>","to_item":"<item>","from_name":"text","to_name":"text","from_held_item":"<item_at_actor>","to_held_item":"<item_at_actor>","description":"text","tags":["text"]}
 ```
 
 ### `scflow/update_conversion`
 
-Update a conversion. Changes the description or the tags of a conversion and returns it. Only the given properties change; null clears the description, and tags replaces the whole list. The actor and the two items of a conversion never change: to change them, delete the conversion and create another.
+Update a conversion. Changes the description or the tags of a conversion and returns it. Only the given properties change; null clears the description, and tags replaces the whole list. The two held items of a conversion, so its actor and its two items, never change: to change them, delete the conversion and create another.
 
 Flags: writes `conversion`.
 
@@ -727,7 +731,7 @@ scflow/update_conversion {"id":"<conversion>","description":"text","tags":["text
 
 ### `scflow/delete_conversion`
 
-Delete a conversion. Deletes a conversion with its notes, and returns its id. The actor and the items are kept. The cascade parameter is accepted for consistency with the other delete actions and changes nothing.
+Delete a conversion. Deletes a conversion with its notes, and returns its id. The actor, the items and the held items are kept. The cascade parameter is accepted for consistency with the other delete actions and changes nothing.
 
 Flags: destructive; writes `conversion`.
 
@@ -995,7 +999,7 @@ scflow/inspect_delete_impact {"targets":[{}]}
 
 ### `scflow/inspect_balance`
 
-Inspect the balance of the held items. Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint that names how to close it. Each held item is judged on its own, so the held item of the owner of an interior is judged like any other. A held item has an entry when a flow reaches it (a bidirectional flow counts both ways), a transformation line produces it, a conversion at the actor results in its item, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. It is a diagnostic: a network that is not balanced is valid, and nothing is refused or written. Call it after a batch of changes, fix what it reports and quote it in the summary. Give a scope or an actor to judge only its held items; the flows of the whole network are still read.
+Inspect the balance of the held items. Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint that names how to close it. Each held item is judged on its own, so the held item of the owner of an interior is judged like any other. A held item has an entry when a flow reaches it (a bidirectional flow counts both ways), a transformation line produces it, a conversion results in it, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. It is a diagnostic: a network that is not balanced is valid, and nothing is refused or written. Call it after a batch of changes, fix what it reports and quote it in the summary. Give a scope or an actor to judge only its held items; the flows of the whole network are still read.
 
 Flags: read-only.
 

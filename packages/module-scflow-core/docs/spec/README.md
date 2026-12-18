@@ -29,7 +29,7 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [Typing](flow-model.md#typing): Every actor, item and transformation has a mandatory type and a flow an optional one, which can change and carries its description and, except for a transformation, its domains
 - [Item At Actor](flow-model.md#item-at-actor): An item held at an actor, under an optional name: inventory, waiting queue, cash, work in progress; the end of a flow
 - [Transformation](flow-model.md#transformation): At an actor, the items consumed and produced: a bill of materials generalized to every domain
-- [Conversion](flow-model.md#conversion): An actor turns one item into another item of the same domain; the one-to-one counterpart of a transformation
+- [Conversion](flow-model.md#conversion): An actor turns one held item into another held item of the same domain; a shortcut for a transformation of one line consumed and one produced
 - [Source](flow-model.md#source): Where a held item enters the network from outside it; several per held item, each open to the facets of a module
 - [Demand](flow-model.md#demand): Where a held item leaves the network to outside it; the mirror of a source
 - [Balance](flow-model.md#balance): A held item needs an entry and an exit, by flow, transformation, conversion or boundary; the held items without are listed, never refused
@@ -65,7 +65,7 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [transformation_type](schemas.md#transformation_type): A type of transformation, with no flow domain
 - [transformation](schemas.md#transformation): A transformation of consumed items into produced items at an actor
 - [transformation_line](schemas.md#transformation_line): One item consumed or produced by a transformation
-- [conversion](schemas.md#conversion): A conversion of one item into another item at an actor
+- [conversion](schemas.md#conversion): A conversion of one held item into another held item of the same actor
 - [source](schemas.md#source): A place where a held item enters the network from outside it
 - [demand](schemas.md#demand): A place where a held item leaves the network to outside it
 - [route_type](schemas.md#route_type): A category of transport or exchange, such as road, sea or EDI, with the one flow domain it belongs to
@@ -85,7 +85,7 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [Schemas Package](implementation.md#schemas-package): `@scfloworg/module-scflow-core` is the module `scflow:core`, declared in its manifest `module.yaml`; the schemas are compiled to TypeScript at build time and exported as `SCHEMAS`
 - [SCFLOW Model Contribution](implementation.md#scflow-model-contribution): scflow-plugin installs the module `scflow:core` in its environment.
 - [Type Libraries](implementation.md#type-libraries): Type libraries are datasets of actor, item, flow and transformation type instances, imported by a network through CORE's import
-- [Network Rules](implementation.md#network-rules): The nineteen rules a network satisfies, each declared on a schema with a stable name reported in `rule_violation`
+- [Network Rules](implementation.md#network-rules): The twenty-one rules a network satisfies, each declared on a schema with a stable name reported in `rule_violation`
 - [Needs Of The Language](implementation.md#needs-of-the-language): What the model asks of the meta-model that it does not give yet: a derived `level`, a path in `name_scope`, an `acyclic` through several relations, a `unique` that counts an empty relation
 - [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions): `route_serves_flow` cannot be declared, so the actions that can break it check it; a stop that ends no flow, such as a depot, is a normal case listed by inspect_route
 - [Lead Time Of A Flow](implementation.md#lead-time-of-a-flow): leadTimeOnRoute derives the lead time of a flow from the legs of its route, summing ISO 8601 durations component by component
