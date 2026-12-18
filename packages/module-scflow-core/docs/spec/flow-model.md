@@ -275,29 +275,48 @@ A **note** is a free-form annotation on one entity of the network: an actor, a f
 *Figure.*
 
 ```mermaid
-erDiagram
-    ACTOR_TYPE ||--o{ ACTOR : "types"
-    ITEM_TYPE ||--o{ ITEM : "types"
-    TRANSFORMATION_TYPE ||--o{ TRANSFORMATION : "types"
-    FLOW_TYPE |o--o{ FLOW : "types"
-    ITEM_AT_ACTOR ||--o{ FLOW : "leaves"
-    ITEM_AT_ACTOR ||--o{ FLOW : "reaches"
-    ACTOR ||--o{ ITEM_AT_ACTOR : "owns"
-    ACTOR ||--o{ TRANSFORMATION : "owns"
-    ITEM ||--o{ ITEM_AT_ACTOR : "held as"
-    TRANSFORMATION ||--|{ TRANSFORMATION_LINE : "owns"
-    ITEM_AT_ACTOR ||--o{ TRANSFORMATION_LINE : "consumed / produced as"
-    ITEM_AT_ACTOR ||--o{ CONVERSION : "converted from / to"
-    ITEM_AT_ACTOR ||--o{ SOURCE : "owns"
-    ITEM_AT_ACTOR ||--o{ DEMAND : "owns"
-    SCOPE ||--o{ ACTOR : "holds"
-    SCOPE |o--o{ SCOPE : "contains lanes"
-    ACTOR |o--o| SCOPE : "owns interior"
-    LOCATION |o--o{ ACTOR : "locates"
-    ROUTE_TYPE ||--o{ ROUTE : "categorizes"
-    ROUTE ||--o{ ROUTE_STOP : "owns"
-    ACTOR ||--o{ ROUTE_STOP : "stop of"
-    ROUTE |o--o{ FLOW : "travels on"
+flowchart TB
+    ACTOR_TYPE["ACTOR_TYPE"]
+    ITEM_TYPE["ITEM_TYPE"]
+    TRANSFORMATION_TYPE["TRANSFORMATION_TYPE"]
+    FLOW_TYPE["FLOW_TYPE"]
+    ROUTE_TYPE["ROUTE_TYPE"]
+    LOCATION["LOCATION"]
+    SCOPE["SCOPE"]
+    ACTOR["ACTOR"]
+    ITEM["ITEM"]
+    TRANSFORMATION["TRANSFORMATION"]
+    ITEM_AT_ACTOR["ITEM_AT_ACTOR"]
+    TRANSFORMATION_LINE["TRANSFORMATION_LINE"]
+    CONVERSION["CONVERSION"]
+    SOURCE["SOURCE"]
+    DEMAND["DEMAND"]
+    FLOW["FLOW"]
+    ROUTE["ROUTE"]
+    ROUTE_STOP["ROUTE_STOP"]
+
+    ACTOR_TYPE -->|"1 types 0..*"| ACTOR
+    ITEM_TYPE -->|"1 types 0..*"| ITEM
+    TRANSFORMATION_TYPE -->|"1 types 0..*"| TRANSFORMATION
+    FLOW_TYPE -->|"0..1 types 0..*"| FLOW
+    ROUTE_TYPE -->|"1 categorizes 0..*"| ROUTE
+    LOCATION -->|"0..1 locates 0..*"| ACTOR
+    SCOPE -->|"1 holds 0..*"| ACTOR
+    SCOPE -->|"0..1 contains lanes 0..*"| SCOPE
+    ACTOR -->|"0..1 owns interior 0..1"| SCOPE
+    ACTOR -->|"1 owns 0..*"| ITEM_AT_ACTOR
+    ACTOR -->|"1 owns 0..*"| TRANSFORMATION
+    ITEM -->|"1 held as 0..*"| ITEM_AT_ACTOR
+    TRANSFORMATION -->|"1 owns 1..*"| TRANSFORMATION_LINE
+    ITEM_AT_ACTOR -->|"1 consumed / produced as 0..*"| TRANSFORMATION_LINE
+    ITEM_AT_ACTOR -->|"1 converted from / to 0..*"| CONVERSION
+    ITEM_AT_ACTOR -->|"1 owns 0..*"| SOURCE
+    ITEM_AT_ACTOR -->|"1 owns 0..*"| DEMAND
+    ITEM_AT_ACTOR -->|"1 leaves 0..*"| FLOW
+    ITEM_AT_ACTOR -->|"1 reaches 0..*"| FLOW
+    ROUTE -->|"1 owns 0..*"| ROUTE_STOP
+    ACTOR -->|"1 stop of 0..*"| ROUTE_STOP
+    ROUTE -->|"0..1 travels on 0..*"| FLOW
 ```
 
 ## Domain Type Examples
