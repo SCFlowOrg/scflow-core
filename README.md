@@ -4,8 +4,6 @@ The SCFlow core packages: the Model Command Language (MCL) engine, the formats, 
 
 The packages live in [`packages/`](packages/README.md), each with its own `README.md`, specification and tests. They are released under the MIT license.
 
-The web application that browses models and runs actions on them is a separate repository, [scflow-explorer](https://github.com/SCFlowOrg/scflow-explorer).
-
 ## Build and test
 
 The packages are built with [Bun](https://bun.sh) workspaces and TypeScript.
