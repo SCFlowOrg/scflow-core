@@ -1907,6 +1907,19 @@ docs:
       - scflow/inspect_delete_impact
       - scflow/inspect_balance
     file: docs/reference/actions.md
+  - id: scflow/model-in-one-page
+    title: The model in one page
+    summary: The flow model in one page and one example, a plant that supplies a customer through a warehouse. Actors, items, flows, the four flow domains, transformations, types and levels.
+    kind: explanation
+    audience: user
+    file: docs/model-in-one-page.md
+  - id: scflow/model-in-one-page
+    title: Le modèle en une page
+    summary: Le modèle de flux en une page et un exemple, une usine qui approvisionne un client par un entrepôt. Acteurs, items, flux, les quatre domaines de flux, transformations, types et niveaux.
+    kind: explanation
+    audience: user
+    locale: fr
+    file: docs/fr/model-in-one-page.md
   - id: scflow/action-conventions
     title: Conventions of the actions
     summary: References by name or id, localized texts, atomic undoable calls, the write limit, rules and the cascade of deletes, shared by every action of scflow:core.
