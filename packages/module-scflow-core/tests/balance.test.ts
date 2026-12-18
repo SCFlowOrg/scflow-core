@@ -145,12 +145,12 @@ describe("balanceOf", () => {
     expect(balanceOf(network, { actors: new Set(["B"]) })).toEqual([{ id: "bx", actor: "B", item: "X", missing: ["exit"] }]);
   });
 
-  it("judges each held item on its own, so that two ports of one item at one plant are two judgements", () => {
-    // the plant holds the part twice: through the first port it only receives, through the second it only ships
-    const ports = (name: string) => ({ id: `plant${name}`, actor: "Plant", item: "X", name });
+  it("judges each held item on its own, so that two held items of one item at one plant are two judgements", () => {
+    // the plant holds the part twice: through the first held item it only receives, through the second it only ships
+    const plantHeld = (name: string) => ({ id: `plant${name}`, actor: "Plant", item: "X", name });
     const network: BalanceNetwork = {
       ...empty,
-      heldItems: [ports("in"), ports("out"), held("Supplier", "X"), held("Client", "X")],
+      heldItems: [plantHeld("in"), plantHeld("out"), held("Supplier", "X"), held("Client", "X")],
       flows: [
         { from_held_item: "supplierx", to_held_item: "plantin" },
         { from_held_item: "plantout", to_held_item: "clientx" },
@@ -159,7 +159,7 @@ describe("balanceOf", () => {
       demands: [{ held_item: "clientx" }],
     };
 
-    // each port misses what the other one has: nothing flows through the plant between them
+    // each held item misses what the other one has: nothing flows through the plant between them
     expect(balanceOf(network)).toEqual([
       { id: "plantin", actor: "Plant", item: "X", missing: ["exit"] },
       { id: "plantout", actor: "Plant", item: "X", missing: ["entry"] },

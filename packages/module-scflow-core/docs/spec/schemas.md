@@ -614,7 +614,7 @@ properties:
     inverse_is_array:
   - name: name
     type: string
-    description: Tells apart the held items of one item at one actor, such as available stock and quarantine, or the ports of an interior. Empty by default.
+    description: Tells apart the held items of one item at one actor, such as available stock and quarantine, or the held items of the owner of an interior. Empty by default.
 ```
 
 Per [Item At Actor](flow-model.md#item-at-actor). Shared with an id key. `transformation_lines` is generated from `transformation_line`, `sources` from `source`, `demands` from `demand`, and `outgoing_flows` and `incoming_flows` from the two relations of `flow`. `checks` and `unique` state the [network rules](implementation.md#network-rules) `held_item_domain` and `held_item_unique`. `name` is a plain string, empty when unset, so an unnamed held item is the one of its actor and its item that `held_item_unique` allows. It is not a `name_scope`: it may be empty, and the held item is reached through its actor.
