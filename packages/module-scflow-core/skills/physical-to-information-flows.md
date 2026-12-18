@@ -74,7 +74,7 @@ choices.
 ## 4. Derive the processes
 
 Each process is a **scope**: a lane of the global scope that holds the information
-actors of the process. Create one scope per process found, with `scflow/create_scope`,
+actors of the process. Create one scope per process found, with `scflow/create_scope` (a lane needs a type, such as `Process`, made once with `scflow/create_scope_type`),
 and describe in it the process and its trigger.
 
 **Forecast-to-stock**, for each stock held against a forecast:

@@ -22,5 +22,6 @@ Give the name as short as it stays unambiguous, and never an id that you were no
 | `transformation` | plain text | the first of `actor` that is set | `<actor> / <transformation>` |
 | `route_type` | localized | the dataset | `<route_type>` |
 | `route` | plain text | the dataset | `<route>` |
+| `scope_type` | localized | the dataset | `<scope_type>` |
 | `scope` | localized | the first of `parent_scope`, `owner_actor` that is set | `<parent_scope> / <scope>` |
 | `location` | plain text | the dataset | `<location>` |

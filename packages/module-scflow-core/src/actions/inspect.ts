@@ -16,6 +16,7 @@ export const DELETE_TARGET_SCHEMAS = [
   "actor",
   "actor_type",
   "scope",
+  "scope_type",
   "item",
   "item_type",
   "flow",
@@ -159,6 +160,9 @@ function addTarget(
     case "scope":
       direct.scopes.add(instance.id);
       addContainment(snapshot, set, [], [instance.id]);
+      break;
+    case "scope_type":
+      addContainment(snapshot, set, [], idsWhere(snapshot.scopes, "type", instance.id));
       break;
     case "item":
       direct.items.add(instance.id);

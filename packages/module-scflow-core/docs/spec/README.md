@@ -71,6 +71,7 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [route_type](schemas.md#route_type): A category of transport or exchange, such as road, sea or EDI, with the one flow domain it belongs to
 - [route](schemas.md#route): How flows travel, an instance of a route type: its route type, a schedule and the bidirectional flag
 - [route_stop](schemas.md#route_stop): One ordered stop of a route, at an actor, with the lead time from the previous stop
+- [scope_type](schemas.md#scope_type): A type of scope, what a lane means such as a region, a market, a subsidiary or a partner
 - [scope](schemas.md#scope): A node of the tree that structures the network, a lane of another scope or the interior of an actor
 - [global_scope](schemas.md#global_scope): The root of the tree of scopes, a singleton created with the dataset
 - [location](schemas.md#location): A geographic place or site where actors operate
@@ -85,7 +86,7 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [Schemas Package](implementation.md#schemas-package): `@scfloworg/module-scflow-core` is the module `scflow:core`, declared in its manifest `module.yaml`; the schemas are compiled to TypeScript at build time and exported as `SCHEMAS`
 - [SCFLOW Model Contribution](implementation.md#scflow-model-contribution): scflow-plugin installs the module `scflow:core` in its environment.
 - [Type Libraries](implementation.md#type-libraries): Type libraries are datasets of actor, item, flow and transformation type instances, imported by a network through CORE's import
-- [Network Rules](implementation.md#network-rules): The twenty-one rules a network satisfies, each declared on a schema with a stable name reported in `rule_violation`
+- [Network Rules](implementation.md#network-rules): The twenty-three rules a network satisfies, each declared on a schema with a stable name reported in `rule_violation`
 - [Needs Of The Language](implementation.md#needs-of-the-language): What the model asks of the meta-model that it does not give yet: a derived `level`, a path in `name_scope`, an `acyclic` through several relations, a `unique` that counts an empty relation
 - [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions): `route_serves_flow` cannot be declared, so the actions that can break it check it; a stop that ends no flow, such as a depot, is a normal case listed by inspect_route
 - [Lead Time Of A Flow](implementation.md#lead-time-of-a-flow): leadTimeOnRoute derives the lead time of a flow from the legs of its route, summing ISO 8601 durations component by component

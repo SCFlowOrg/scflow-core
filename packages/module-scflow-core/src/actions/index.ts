@@ -54,10 +54,13 @@ export type {
   CreateActorParams,
   CreateActorTypeParams,
   CreateScopeParams,
+  CreateScopeTypeParams,
   DeleteActorParams,
   DeleteActorTypeParams,
   DeleteScopeParams,
+  DeleteScopeTypeParams,
   ScopeSummary,
+  ScopeTypeSummary,
   UpdateActorParams,
   UpdateScopeParams,
 } from "./actors.js";

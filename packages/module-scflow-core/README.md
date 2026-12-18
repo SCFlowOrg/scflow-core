@@ -60,13 +60,13 @@ its skill, and that the skill is offered by `use_skill` only with those actions.
 - `ACTIONS`: the model actions of the package, each with its declaration and its body
   `run(params, context)`, for UIs, AI assistants and macros. An environment runs them through
   the module. The package exports
-  `create_actor`, `update_actor`, `delete_actor`, `create_actor_type`, `create_scope`, `update_scope`,
+  `create_actor`, `update_actor`, `delete_actor`, `create_actor_type`, `create_scope`, `update_scope`, `create_scope_type`,
   `create_flow_type`, `create_flow`, `update_flow`, `delete_flow`, `create_route_type`, `create_route`, `update_route`,
   `add_route_stop`, `update_route_stop`, `remove_route_stop`, `set_flow_route`, `create_route_from_flows`, `create_item_type`, `create_item`, `update_item`, `hold_item`,
   `release_held_item`, `create_transformation_type`,
   `create_transformation`, `connect_transformation_line`, `define_process`, `create_conversion`, `update_conversion`, `add_source`, `add_demand`, `add_tags`, `remove_tags`, `add_note`, `update_note`, `remove_note`,
   `find_notes`, `inspect_route`, `inspect_delete_impact` and `inspect_balance` (these four are `kind: "read"` actions), and the cascading deletes `delete_actor_type`,
-  `delete_scope`, `delete_route`, `delete_route_type`, `delete_flow_type`, `delete_item`, `delete_item_type`, `delete_transformation`, `delete_transformation_type`, `delete_conversion`, `remove_source` and `remove_demand`; the
+  `delete_scope`, `delete_scope_type`, `delete_route`, `delete_route_type`, `delete_flow_type`, `delete_item`, `delete_item_type`, `delete_transformation`, `delete_transformation_type`, `delete_conversion`, `remove_source` and `remove_demand`; the
   catalogue and the parameters are generated topics, `scflow/actions`, `scflow/concepts` and `scflow/names`
   (`docs/reference/`, written by `scripts/build-docs.mjs` from `module.yaml` and committed), and the conventions
   (references by name, localized text) are in [`docs/action-conventions.md`](docs/action-conventions.md).

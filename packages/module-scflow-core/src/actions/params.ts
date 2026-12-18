@@ -94,6 +94,7 @@ const NAMED_SCHEMAS: Readonly<Record<string, boolean>> = {
   transformation_type: true,
   route_type: true,
   scope: true,
+  scope_type: true,
 };
 
 /**

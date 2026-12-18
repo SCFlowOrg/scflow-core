@@ -117,7 +117,7 @@ schemas rather than guessing fields.
 
 Typical business actions include:
 
-- `scflow/create_scope` (a lane, or the interior of an actor with `owner_actor`),
+- `scflow/create_scope_type` and `scflow/create_scope` (a lane, which has a scope type, or the interior of an actor with `owner_actor`, which has none),
   `scflow/create_actor_type`, `scflow/create_actor` with its `scope`;
 - `scflow/create_item_type`, `scflow/create_item`, `scflow/hold_item`;
 - `scflow/create_flow_type`, then `scflow/create_flow` with its `item`, its optional

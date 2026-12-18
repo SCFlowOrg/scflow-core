@@ -68,7 +68,8 @@ describe("phase C", () => {
     await env.modules.load(root);
     const dataset = await env.datasets.create({ locator: "js:acceptance", modules: ["scflow:core"] });
 
-    await dataset.run("scflow/create_scope", { name: "Make" });
+    await dataset.run("scflow/create_scope_type", { name: "Region" });
+    await dataset.run("scflow/create_scope", { type: "Region", name: "Make" });
     await dataset.run("scflow/create_actor_type", { name: "Site", domains: ["physical"] });
     await dataset.run("scflow/create_item_type", { name: "Part", domain: "physical" });
     await dataset.run("scflow/create_transformation_type", { name: "Assembly" });

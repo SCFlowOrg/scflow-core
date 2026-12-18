@@ -21,9 +21,9 @@ describe("the tree of scopes", () => {
   it("creates a lane of the global scope by default, a lane of a scope, and the interior of an actor", async () => {
     const { run, query, lyon } = await plant();
     const [global] = await query("global_scope");
-    const sourcing = await run("scflow/create_scope", { name: "Sourcing" });
+    const sourcing = await run("scflow/create_scope", { type: "Region", name: "Sourcing" });
     expect(sourcing).toMatchObject({ parent_scope: global.id });
-    const east = await run("scflow/create_scope", { name: "East", parent_scope: "Sourcing" });
+    const east = await run("scflow/create_scope", { type: "Region", name: "East", parent_scope: "Sourcing" });
     expect(east).toMatchObject({ parent_scope: sourcing.id });
     const interior = await run("scflow/create_scope", { name: "Lines", owner_actor: "Lyon" });
     expect(interior).toMatchObject({ owner_actor: lyon.id });
@@ -32,7 +32,7 @@ describe("the tree of scopes", () => {
 
   it("refuses a scope that is a lane and an interior, and a second interior of one actor", async () => {
     const { run } = await plant();
-    await run("scflow/create_scope", { name: "Sourcing" });
+    await run("scflow/create_scope", { type: "Region", name: "Sourcing" });
     await expect(run("scflow/create_scope", { name: "Both", parent_scope: "Sourcing", owner_actor: "Lyon" })).rejects.toThrow(/never both/);
     await run("scflow/create_scope", { name: "Lines", owner_actor: "Lyon" });
     await expect(run("scflow/create_scope", { name: "More", owner_actor: "Lyon" })).rejects.toMatchObject({ details: { rule: "interior_unique" } });
@@ -41,7 +41,7 @@ describe("the tree of scopes", () => {
   it("names an actor in the level of its scope, and qualifies it by the owner of the interior", async () => {
     const { run, lyon } = await plant();
     await run("scflow/create_scope", { name: "Lines", owner_actor: "Lyon" });
-    await run("scflow/create_scope", { name: "Cell", parent_scope: "Lines" });
+    await run("scflow/create_scope", { type: "Region", name: "Cell", parent_scope: "Lines" });
     await run("scflow/create_actor", { name: "Line 1", type: "Site", scope: "Lines" });
     await expect(run("scflow/create_actor", { name: "Line 1", type: "Site", scope: "Cell" })).rejects.toMatchObject({ details: { rule: "name_scope" } });
     const second = await run("scflow/create_actor", { name: "Line 2", type: "Site", scope: "Cell" });
