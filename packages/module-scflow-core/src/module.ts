@@ -7,6 +7,8 @@ import { defineModule, type ModuleBody } from "@scfloworg/module";
 import manifest from "../module.yaml";
 import actionConventions from "../docs/action-conventions.md";
 import actionsReference from "../docs/reference/actions.md";
+import modelInOnePage from "../docs/model-in-one-page.md";
+import modelInOnePageFr from "../docs/fr/model-in-one-page.md";
 import conceptsReference from "../docs/reference/concepts.md";
 import namesReference from "../docs/reference/names.md";
 import imageToModel from "../skills/image-to-model.md";
@@ -24,5 +26,7 @@ export default defineModule(manifest, {
     "docs/reference/names.md": namesReference,
     "docs/reference/actions.md": actionsReference,
     "docs/action-conventions.md": actionConventions,
+    "docs/model-in-one-page.md": modelInOnePage,
+    "docs/fr/model-in-one-page.md": modelInOnePageFr,
   },
 });
