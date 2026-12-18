@@ -516,6 +516,7 @@ schemas:
     description: A node of the tree that structures the network, a lane of another scope or the interior of an actor
     crud:
       create: scflow/create_scope
+      update: scflow/update_scope
       delete: scflow/delete_scope
     extends: annotable
     is_root: true
@@ -752,6 +753,27 @@ actions:
       type: object
       properties: {name: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'Name of the scope, a string or a map of language to string.'}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the scope.}, parent_scope: {type: string, ref: scope, description: 'Id or name of the scope this scope is a lane of; the global scope when neither parent_scope nor owner_actor is given. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}, owner_actor: {type: string, ref: actor, description: 'Id or name of the actor this scope is the interior of, the scope that holds its inner actors. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the scope.}}
       required: [name]
+      additionalProperties: false
+  - id: scflow/update_scope
+    title: Update a scope
+    description: >-
+      Changes the name, description or tags of a scope and returns it. Only the given properties
+      change. The name stays unique among the scopes that share its container, so a name already
+      taken by a sibling is refused. The interior of an actor takes no new name, because it is the
+      detail of its actor: rename the actor instead.
+    kind: action
+    writes:
+      - scope
+    parameters:
+      type: object
+      properties:
+        id: {type: string, ref: scope, description: 'Id or name of the scope to update. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.'}
+        name: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'New name of the scope, a string or a map of language to string; each given language replaces the same language, the others are kept.'}
+        description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'New Markdown description; each given language replaces the same language, the others are kept.'}
+        tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}
+      required:
+        - id
+      minProperties: 2
       additionalProperties: false
   - id: scflow/create_flow_type
     title: Create a flow type
@@ -1858,6 +1880,7 @@ docs:
       - scflow/delete_scope
       - scflow/create_actor_type
       - scflow/create_scope
+      - scflow/update_scope
       - scflow/create_flow_type
       - scflow/delete_flow_type
       - scflow/create_flow

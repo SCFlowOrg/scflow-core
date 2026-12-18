@@ -289,7 +289,7 @@ Each schema names the business action that takes the place of a generated CRUD o
 | `route_type` | `scflow/create_route_type` | generated | `scflow/delete_route_type` |
 | `route` | `scflow/create_route` | `scflow/update_route` | `scflow/delete_route` |
 | `route_stop` | `scflow/add_route_stop` | `scflow/update_route_stop` | `scflow/remove_route_stop` |
-| `scope` | `scflow/create_scope` | generated | `scflow/delete_scope` |
+| `scope` | `scflow/create_scope` | `scflow/update_scope` | `scflow/delete_scope` |
 | `global_scope` | created with the dataset | generated | none |
 | `document_note` | `scflow/add_document_note` | `scflow/update_document_note` | `scflow/remove_document_note` |
 

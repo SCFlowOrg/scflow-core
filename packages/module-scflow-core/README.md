@@ -60,7 +60,7 @@ its skill, and that the skill is offered by `use_skill` only with those actions.
 - `ACTIONS`: the model actions of the package, each with its declaration and its body
   `run(params, context)`, for UIs, AI assistants and macros. An environment runs them through
   the module. The package exports
-  `create_actor`, `update_actor`, `delete_actor`, `create_actor_type`, `create_scope`,
+  `create_actor`, `update_actor`, `delete_actor`, `create_actor_type`, `create_scope`, `update_scope`,
   `create_flow_type`, `create_flow`, `update_flow`, `delete_flow`, `create_route_type`, `create_route`, `update_route`,
   `add_route_stop`, `update_route_stop`, `remove_route_stop`, `set_flow_route`, `create_route_from_flows`, `create_item_type`, `create_item`, `update_item`, `hold_item`,
   `release_held_item`, `create_transformation_type`,
