@@ -4,14 +4,15 @@
 
 ### `scflow/create_actor`
 
-Create an actor. Creates an actor of a given type in the network, optionally in a scope and at a location, and returns it. The scope defaults to the global scope; the location has no default. To put actors inside an actor, create a scope that is its interior and give it as the scope of the inner actors.
+Create an actor. Creates an actor of a given type in the network, optionally in a scope and at a location, and returns it. The scope defaults to the global scope; the location has no default. To put the actor inside another actor, such as a line in a plant, give inside: the actor takes the interior of that actor, which is created when the actor has none. Give scope or inside, never both.
 
-Flags: writes `actor`.
+Flags: writes `actor`, `scope`.
 
 Parameters:
 - `name` (string, required): Name of the actor, unique among the actors of the same level: the global level, or the interior of one actor, lanes included.
 - `type` (reference (name or id) of actor_type, required): Id or name of the actor type. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
 - `scope` (reference (name or id) of scope): Id or name of the containing scope; the global scope when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from. A localized name may be given in any language, but it is written in the source language of the project.
+- `inside` (reference (name or id) of actor): Id or name of the actor whose interior holds the new actor, to put it in a plant rather than in a lane of the current scope; the interior is created when it does not exist. Exclusive with scope. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
 - `location` (reference (name or id) of location): Id or name of the location of the actor; none when omitted. Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
 - `description` (text or map language → text): Markdown description of the actor.
 - `tags` (list of string): Tags of the actor.
@@ -20,7 +21,7 @@ Examples:
 
 ```
 scflow/create_actor {"name":"text","type":"<actor_type>"}
-scflow/create_actor {"name":"text","type":"<actor_type>","scope":"<scope>","location":"<location>","description":"text","tags":["text"]}
+scflow/create_actor {"name":"text","type":"<actor_type>","scope":"<scope>","inside":"<actor>","location":"<location>","description":"text","tags":["text"]}
 ```
 
 ### `scflow/update_actor`

@@ -150,9 +150,11 @@ The functions throw when an actor, an item or a route does not exist, and `creat
 
 *Feature.*
 
-`@scfloworg/module-scflow-core` exports `createActor(mcl, locator, {name, type, scope?, location?, description?})`, which creates one [actor](flow-model.md#actor) and returns it.
+`@scfloworg/module-scflow-core` exports `createActor(mcl, locator, {name, type, scope?, inside?, location?, description?})`, which creates one [actor](flow-model.md#actor) and returns it.
 
 The actor takes the `scope` of the input when the input gives one, and the [global scope](flow-model.md#scope) otherwise: the `scope` of an actor is mandatory, and the global scope exists from the creation of the dataset. The function throws when the type or the given scope does not exist.
+
+`inside` is the id of an actor, and puts the new actor in the [interior](flow-model.md#interior) of that actor, so that a plant and its lines are built without creating the interior first. The actor takes the interior the actor already has, and when it has none the function creates one, named `Interior`, and then the new actor. `scope` and `inside` are exclusive: giving both throws, and the message says to give one. The function throws when the actor given does not exist, and checks it and the type before it creates anything, so a refusal leaves no interior behind; the action `scflow/create_actor`, which takes the same `inside`, is atomic as a whole, so a later refusal, such as a name already used in the level, rolls the interior back too. The name of the new actor is unique among the actors of its level, as for any actor.
 
 The actor is at the [location](flow-model.md#location) of the input when the input gives one, and at none otherwise: a location has no default. The function throws when the given location does not exist.
 
