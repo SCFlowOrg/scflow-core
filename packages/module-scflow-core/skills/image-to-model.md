@@ -39,7 +39,7 @@ Map the diagram to the simplest supported model:
   Multiple boxes can represent the same held item. Separate buffer sites are
   actors in the interior of the site, not duplicate held-item entities. When one
   actor holds an item in several places, such as available stock and quarantine,
-  or the ports of a plant, name each held item (`name`); an unnamed one is the default.
+  or the held items of a plant, name each held item (`name`); an unnamed one is the default.
 - A flow links two held items of one item, and so carries exactly one item. It
   has no domain field: its domain is that of its item or of its flow type.
 - A flow type (`flow_type`) says what a flow means, such as a delivery, a return
@@ -65,8 +65,8 @@ Map the diagram to the simplest supported model:
   bidirectional.
 - A flow stays in its level: it links two actors of the same scope level, or an
   actor and an actor of its interior, in either direction, through the held item that
-  is the port of the plant. A flow between two interiors, or between an actor and an
-  actor two interiors down, is refused: route it through the port of each plant.
+  is the held item of the owner of the plant. A flow between two interiors, or between an actor and an
+  actor two interiors down, is refused: route it through the held item of the owner of each plant.
   The item's domain must be supported by both actor types.
 - A simple item A-to-B change within one actor is a conversion. Its two items
   must have the same domain. Use transformations and transformation lines for

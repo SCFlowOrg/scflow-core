@@ -50,7 +50,7 @@ A **flow** connects two held items, an [item at actor](#item-at-actor) that it l
 - Its **source actor**, its **destination actor** and its **item** are derived and never stored: the actor and the item of `from_held_item` for the source side, and the actor of `to_held_item` for the destination. They are read through the paths `from_held_item.actor`, `to_held_item.actor` and `from_held_item.item`. Where this specification says the source, the destination or the item of a flow, it means these.
 - The two held items carry **the same item** (`flow_same_item`) and are **two** (`flow_distinct_held_items`): a flow does not loop on one held item. They may belong to the same actor, which models a transfer between two stocks of one item, such as available stock and quarantine, told apart by the [name](#item-at-actor) of the held item.
 - A flow always has an item, so the structure makes true what rules used to state: the ends of a flow hold its item, and the item's domain is among the domains of both actors, since each held item satisfies `held_item_domain`.
-- A flow stays in its level: its two actors are in the same [level](#scope), or one of them owns an interior whose level is the level of the other (`flow_stays_in_level`). A flow between an actor and an actor of its interior ends at the held item of the owner, its [port](#interior-and-port).
+- A flow stays in its level: its two actors are in the same [level](#scope), or one of them owns an interior whose level is the level of the other (`flow_stays_in_level`). A flow between an actor and an actor of its interior ends at the held item of the owner, where the two levels meet (see [Interior](#interior)).
 - Its [flow type](#typing) is optional and can change. Deleting a flow type keeps its flows, with no type. It says what the flow means, such as a delivery, a return or a disposal, which its item cannot say: one item moves in flows of opposite meaning, a drug delivered and then returned.
 - The item belongs to the domain of the flow type (`flow_item_type_domain`), which is therefore among the domains of both actors.
 - Its `bidirectional` flag is a boolean, `false` by default. When `true`, the item may move in both directions; when `false`, only from `from_held_item` to `to_held_item`.
@@ -116,7 +116,7 @@ Types are grouped in libraries, which hold types only. SCFLOW provides a base li
 An **item at actor** states that an [actor](#actor) holds an [item](#item): an inventory of products, a queue of orders, a cash balance, a backlog of service work.
 
 - It is owned by its actor, and references its item.
-- An actor may hold the same item several times. A held item has an optional `name`, empty by default, and an actor holds a given item at most once under a given name (`held_item_unique`): a held item with no name is the single one of its item. The name tells apart two stocks of one item, such as available stock and quarantine, or the ports of an interior. It is not a [name scope](schemas.md#names): it may be empty, and a held item is reached through its actor.
+- An actor may hold the same item several times. A held item has an optional `name`, empty by default, and an actor holds a given item at most once under a given name (`held_item_unique`): a held item with no name is the single one of its item. The name tells apart two stocks of one item, such as available stock and quarantine, or the held items of the owner of an interior. It is not a [name scope](schemas.md#names): it may be empty, and a held item is reached through its actor.
 - It is the end of a [flow](#flow): a flow leaves one held item and reaches another. It owns its [sources](#source) and its [demands](#demand), which state where the item enters or leaves the network, per [Balance](#balance).
 - The item's domain is among the actor's domains.
 - An item held by an actor cannot be deleted: the relation to the item is mandatory, so its deletion is restricted.
@@ -190,7 +190,7 @@ A held item without an entry, or without an exit, is **open**. The balance lists
 
 - It is a diagnostic, not a rule. A network goes through incomplete states while it is built, one flow at a time, so the balance refuses nothing: a rule only refuses, per [Network Check](implementation.md#network-check).
 - The boundary is declared, never guessed from the shape of the network.
-- A held item is judged on its own. An actor and its interior need no special case: the held item of the owner of an interior is the [port](#interior-and-port), which an outer flow reaches and an inner flow leaves, so a port has an entry and an exit like any held item. The balance reads no link between the held items of an actor and the actors of its interior beyond these flows.
+- A held item is judged on its own. An actor and its interior need no special case: the held item of the owner of an interior is where the two levels meet (see [Interior](#interior)): an outer flow reaches it and an inner flow leaves it, so it has an entry and an exit like any held item. The balance reads no link between the held items of an actor and the actors of its interior beyond these flows.
 - The transformations of the owner of an interior stay on it and count as any transformation: they describe the actor seen from outside, as its interior describes it from within, and the model checks no agreement between the two.
 - A transformation is the richer way to link two items when the link is known, such as a product consumed and its empty packaging produced at a customer. A source and a demand state the boundary when it is not.
 
@@ -210,17 +210,17 @@ A **scope** structures the network. It is a lane read on its own — sourcing, p
 - A flow connecting actors of different scopes crosses their boundary, and a flow stays in its level (see [Flow](#flow)).
 - Scopes are instances of the dataset, never of a type library: a library holds types only. How lanes sit side by side in a drawing belongs to the graph module and not to the model.
 
-## Interior And Port
+## Interior
 
 *Definition.*
 
 The **interior** of an actor is a scope that holds the actors inside it: the lines of a plant, the applications of an IT landscape. It is the detail of the actor, in the same dataset, and the level it opens is read on its own.
 
-The held item of the owner of an interior is the **port** between the two levels. An outer flow reaches it and an inner flow leaves it, so what links the outside to the inside is the held item the two flows share. No link from flow to flow exists, and the model has no other form of port.
+The held item of the owner of an interior is where the two levels meet. An outer flow reaches it and an inner flow leaves it, so what links the outside to the inside is the held item the two flows share. No link from flow to flow exists, and the model has no other way to link the two levels.
 
-- An actor with an interior keeps its held items, which are its ports. It may also hold items that no inner flow uses.
-- The [name](#item-at-actor) of a held item tells ports of one item apart. When an item enters the plant for two lines through one stock, the plant holds it once; when each line has its own supply, the plant holds it twice, under two names.
-- The [Balance](#balance) judges each port on its own, as every held item.
+- An actor with an interior keeps its held items, which are where the two levels meet. It may also hold items that no inner flow uses.
+- The [name](#item-at-actor) of a held item tells the held items of one item apart. When an item enters the plant for two lines through one stock, the plant holds it once; when each line has its own supply, the plant holds it twice, under two names.
+- The [Balance](#balance) judges each of these held items on its own, as every held item.
 
 ## Worked Example
 
@@ -228,7 +228,7 @@ The held item of the owner of an interior is the **port** between the two levels
 
 The plant `Lyon` has an interior with two lines, `Line 1` and `Line 2`. Two suppliers, `Supplier 1` and `Supplier 2`, deliver the component `Part A`. All the actors hold `Part A`; the held items of the lines and the suppliers have no name.
 
-**Each supplier feeds one line.** `Lyon` holds `Part A` twice, under the names `for Line 1` and `for Line 2`, which are its two ports.
+**Each supplier feeds one line.** `Lyon` holds `Part A` twice, under the names `for Line 1` and `for Line 2`, which are its two held items.
 
 | Flow | From | To |
 | --- | --- | --- |
@@ -237,7 +237,7 @@ The plant `Lyon` has an interior with two lines, `Line 1` and `Line 2`. Two supp
 | Supply | `Lyon` / `Part A` named `for Line 1` | `Lyon / Line 1` / `Part A` |
 | Supply | `Lyon` / `Part A` named `for Line 2` | `Lyon / Line 2` / `Part A` |
 
-**Both suppliers feed both lines.** `Lyon` holds `Part A` once, with no name, which is one port.
+**Both suppliers feed both lines.** `Lyon` holds `Part A` once, with no name, which is its one held item.
 
 | Flow | From | To |
 | --- | --- | --- |
@@ -246,7 +246,7 @@ The plant `Lyon` has an interior with two lines, `Line 1` and `Line 2`. Two supp
 | Supply | `Lyon` / `Part A` | `Lyon / Line 1` / `Part A` |
 | Supply | `Lyon` / `Part A` | `Lyon / Line 2` / `Part A` |
 
-The two cases differ by the ports of the plant, and nothing else changes: the actors, the flows between actors and the lines are the same. Each delivery is a flow of the outer level, between the global scope's actors and `Lyon`, and each supply is a flow between `Lyon` and an actor of its interior, so both satisfy `flow_stays_in_level`. A flow from `Supplier 1` straight to `Line 1` would not: the two actors are in different levels, and `Supplier 1` owns no interior. The balance judges each of the ports, `Lyon` / `Part A` named `for Line 1` and `for Line 2` in the first case and the single `Lyon` / `Part A` in the second: each has an entry, a delivery, and an exit, a supply.
+The two cases differ by the held items of the plant, and nothing else changes: the actors, the flows between actors and the lines are the same. Each delivery is a flow of the outer level, between the global scope's actors and `Lyon`, and each supply is a flow between `Lyon` and an actor of its interior, so both satisfy `flow_stays_in_level`. A flow from `Supplier 1` straight to `Line 1` would not: the two actors are in different levels, and `Supplier 1` owns no interior. The balance judges each of the held items of the plant, `Lyon` / `Part A` named `for Line 1` and `for Line 2` in the first case and the single `Lyon` / `Part A` in the second: each has an entry, a delivery, and an exit, a supply.
 
 ## Location
 

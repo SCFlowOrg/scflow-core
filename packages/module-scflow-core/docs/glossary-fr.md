@@ -10,6 +10,7 @@ The code, the specification and the commits are in English. In French, in chat o
 | actor | acteur | A place where items are held, consumed, produced or queued: a plant, a supplier, a system. |
 | item | item | What the network moves and holds, as a family: a product, a message, an invoice. |
 | item at actor, held item | item détenu | An item held by one actor, under an optional name; the end of a flow. |
+| held item of the owner | item détenu du propriétaire | The held item of the actor that owns an interior, where the outer flows and the inner flows meet. |
 | flow | flux | A link from one held item to another that carries the same item. |
 | actor type, item type, flow type | type d'acteur, d'item, de flux | The category that gives an entity its business meaning and its flow domains. |
 | flow domain | domaine de flux | What a network moves: physical, information, financial or service. |

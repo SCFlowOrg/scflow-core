@@ -3,7 +3,7 @@ import { setupActions } from "./actions-helpers.js";
 
 /**
  * The worked example of `docs/spec/flow-model.md`, Worked Example: the plant `Lyon` has an interior with two lines,
- * two suppliers deliver `Part A`, and the plant holds it twice (two ports) or once (one port).
+ * two suppliers deliver `Part A`, and the plant holds it twice (two held items) or once (one held item).
  */
 async function plant() {
   const ctx = await setupActions();
@@ -26,8 +26,8 @@ async function plant() {
 const flow = (run: Awaited<ReturnType<typeof plant>>["run"], params: Record<string, unknown>) =>
   run("scflow/create_flow", { item: "Part A", ...params });
 
-describe("the worked example of interiors and ports", () => {
-  it("each supplier feeds one line: the plant holds the part twice, and each port is judged on its own", async () => {
+describe("the worked example of interiors and the held items of their owner", () => {
+  it("each supplier feeds one line: the plant holds the part twice, and each of its two held items is judged on its own", async () => {
     const { run, query } = await plant();
 
     await flow(run, { source: "Supplier 1", destination: "Lyon", destination_name: "for Line 1" });
@@ -38,11 +38,11 @@ describe("the worked example of interiors and ports", () => {
     const held = (await query("item_at_actor")).filter((record) => record.name !== "");
     expect(held.map((record) => record.name).sort()).toEqual(["for Line 1", "for Line 2"]);
     expect((await query("flow")).length).toBe(4);
-    // the two ports have an entry and an exit, and so do the suppliers and the lines: nothing is open
+    // the two held items of the plant have an entry and an exit, and so do the suppliers and the lines: nothing is open
     expect((await run<any>("scflow/inspect_balance", {})).open).toEqual([]);
   });
 
-  it("both suppliers feed both lines: the plant holds the part once, a single port", async () => {
+  it("both suppliers feed both lines: the plant holds the part once, a single held item", async () => {
     const { run, query } = await plant();
 
     await flow(run, { source: "Supplier 1", destination: "Lyon" });
@@ -55,7 +55,7 @@ describe("the worked example of interiors and ports", () => {
     expect((await run<any>("scflow/inspect_balance", {})).open).toEqual([]);
   });
 
-  it("judges each port on its own: a port with no exit is reported, the other one is not", async () => {
+  it("judges each held item of the plant on its own: one with no exit is reported, the other one is not", async () => {
     const { run } = await plant();
 
     await flow(run, { source: "Supplier 1", destination: "Lyon", destination_name: "for Line 1" });

@@ -34,7 +34,7 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [Demand](flow-model.md#demand): Where a held item leaves the network to outside it; the mirror of a source
 - [Balance](flow-model.md#balance): A held item needs an entry and an exit, by flow, transformation, conversion or boundary; the held items without are listed, never refused
 - [Scope](flow-model.md#scope): A tree that structures the network: a global scope, lanes, and the interior of an actor; every actor is in one scope, and a level is the global scope or an interior
-- [Interior And Port](flow-model.md#interior-and-port): The inside of an actor, and its held item as the port between two levels
+- [Interior](flow-model.md#interior): The inside of an actor, and the held item of its owner where the two levels meet
 - [Worked Example](flow-model.md#worked-example): A plant with an interior and two suppliers that each feed one line, then both lines
 - [Location](flow-model.md#location): A geographic place or site where actors operate; shared by any number of actors
 - [Note](flow-model.md#note): A free-form annotation on any entity of the network, owned by it and written in one or more languages
