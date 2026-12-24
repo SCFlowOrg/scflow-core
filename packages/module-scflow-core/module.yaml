@@ -1915,7 +1915,7 @@ skills:
     file: skills/image-to-model.md
   - id: scflow/physical_to_information_flows
     title: Physical to information flows
-    description: Use when deriving, from the physical network of a SCFLOW model, the actors and information flows of its forecast-to-stock, order-to-cash and S&OP processes, with the MTS or MTO situation of each product family.
+    description: Use only when the user asks to derive, from the physical network already built in a SCFLOW model, the actors and information flows of its forecast-to-stock, order-to-cash and S&OP processes, with the MTS or MTO situation of each product family. Do not use when the user dictates the actors and flows to create, or starts a model from scratch, even if information flows are among them.
     uses:
       - scflow/create_scope_type
       - scflow/create_scope

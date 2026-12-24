@@ -76,6 +76,8 @@ choices.
 Each process is a **scope**: a lane of the global scope that holds the information
 actors of the process. Create one scope per process found, with `scflow/create_scope` (a lane needs a type, such as `Process`, made once with `scflow/create_scope_type`),
 and describe in it the process and its trigger.
+A scope the model already gives an actor wins: never move the actor out of it,
+even when it takes part in the process.
 
 **Forecast-to-stock**, for each stock held against a forecast:
 
@@ -113,11 +115,12 @@ unless the user asks for them.
 
 - **Actors.** Create the information actors as roles of a process: order desk,
   demand planner, supply planner, S&OP committee. Each actor belongs to at most
-  one scope; put each new actor in the scope of its process. An existing physical
-  actor keeps its scope: a customer, a plant or a warehouse whose type includes
+  one scope; put each new actor in the scope of its process. An existing actor
+  keeps the scope the model already gives it: a customer, a plant or a warehouse whose type includes
   the `information` domain sends and receives orders itself. When one system,
   such as an ERP, serves several processes and the user wants it as one actor,
-  ask in which process lane it belongs and note the others.
+  ask in which process lane it belongs, unless the model already gives it a
+  scope, and note the others.
 - **Types.** Reuse the information types of the base library when present: ERP
   system, Planner, Customer portal; Order, Forecast, Message, Invoice. Create
   others with `scflow/create_actor_type` and `scflow/create_item_type`, with the
