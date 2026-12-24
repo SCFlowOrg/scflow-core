@@ -213,7 +213,7 @@ export const holdItemAction: ScflowActionDefinition<HoldItemParams, HeldItemSumm
   description:
     "Makes an actor hold an item (inventory, queue, cash or backlog) and returns the record. The domain of the item must be " +
     "among the domains of the actor. An actor holds a given item once under a given name: the name tells apart two stocks of one item, " +
-    "such as available stock and quarantine, or the held items of the owner of an interior, and is empty by default. " +
+    "such as available stock and quarantine, and is empty by default. " +
     "When the actor already holds the item under that name, the existing record is returned.",
   parameters: {
     type: "object",

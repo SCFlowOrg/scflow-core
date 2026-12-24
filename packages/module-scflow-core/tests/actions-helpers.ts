@@ -47,36 +47,23 @@ export async function setupActions(options: { languages?: string[] } = {}) {
   counter += 1;
   const locator = `js:actions${counter}`;
   const dataset = await env.datasets.create({ locator, modules: ["scflow:core"], ...(options.languages ? { languages: options.languages } : {}) });
-  // every lane has a type: this one is the type of the lanes that a test makes without saying which
+  // every scope has a type: this one is the type of the scopes that a test makes without saying which
   const { after: regions } = await belowActions.runCommand(locator, { create: "scflow.scope_type", input: { name: { en: "Region" } } } as unknown as AuthoredCommand);
   const region = (regions[0] as { id: string }).id;
 
-  /**
-   * The global scope is the container that a test that says nothing of it means: an actor with no scope
-   * is in it, and a scope with no container is a lane of it, and a lane with no type has the type `Region`. `create` below writes nothing else than that.
-   */
-  async function withGlobalScope(command: AuthoredCommand): Promise<AuthoredCommand> {
+  /** A scope that a test makes below the actions without saying its type has the type `Region`. */
+  function withScopeType(command: AuthoredCommand): AuthoredCommand {
     const form = command as unknown as Record<string, unknown>;
     const kind = ["schema", "query", "create"].map((k) => form[k]).find((v) => typeof v === "string") as string | undefined;
     if (form.create === undefined && form.kind !== "create") return command;
-    const schema = qualified(kind ?? "");
-    if (schema !== "scflow.actor" && schema !== "scflow.scope") return command;
-    const { after } = await belowActions.runCommand(locator, { query: "scflow.global_scope" } as unknown as AuthoredCommand);
-    const global = (after[0] as { id: string }).id;
-    const fill = (entry: Record<string, unknown>) =>
-      schema === "scflow.actor"
-        ? { scope: global, ...entry }
-        : entry.parent_scope === undefined && entry.owner_actor === undefined
-          ? { parent_scope: global, type: region, ...entry }
-          : entry.parent_scope !== undefined && entry.type === undefined
-            ? { type: region, ...entry }
-            : entry;
+    if (qualified(kind ?? "") !== "scflow.scope") return command;
+    const fill = (entry: Record<string, unknown>) => ({ type: region, ...entry });
     const input = form.input;
     return { ...form, input: Array.isArray(input) ? input.map(fill) : fill(input as Record<string, unknown>) } as unknown as AuthoredCommand;
   }
 
   const mcl = {
-    runCommand: async (_locator: string, command: AuthoredCommand): Promise<CommandResult> => belowActions.runCommand(locator, qualify(await withGlobalScope(command))),
+    runCommand: async (_locator: string, command: AuthoredCommand): Promise<CommandResult> => belowActions.runCommand(locator, qualify(withScopeType(command))),
     runScript: (): Promise<CommandResult> => {
       throw new Error("no script in these tests");
     },
@@ -96,9 +83,9 @@ export async function setupActions(options: { languages?: string[] } = {}) {
     const { after } = await belowActions.runCommand(locator, { create: qualified(schema), input } as unknown as AuthoredCommand);
     return (after[0] as Record<string, unknown>).id as string;
   };
-  /** Creates an instance below the actions; an actor with no scope is in the global scope, and a scope with no container is a lane of it. */
+  /** Creates an instance below the actions; a scope with no type has the type `Region`. */
   const create = async (schema: string, input: Record<string, unknown>): Promise<string> => {
-    const { input: filled } = (await withGlobalScope({ create: qualified(schema), input } as unknown as AuthoredCommand)) as unknown as { input: Record<string, unknown> };
+    const { input: filled } = withScopeType({ create: qualified(schema), input } as unknown as AuthoredCommand) as unknown as { input: Record<string, unknown> };
     return createRaw(schema, filled);
   };
   /** Patches an instance below the actions. */

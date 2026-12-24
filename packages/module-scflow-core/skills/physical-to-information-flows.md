@@ -73,9 +73,10 @@ choices.
 
 ## 4. Derive the processes
 
-Each process is a **scope**: a lane of the global scope that holds the information
-actors of the process. Create one scope per process found, with `scflow/create_scope` (a lane needs a type, such as `Process`, made once with `scflow/create_scope_type`),
-and describe in it the process and its trigger.
+Each process is a **scope** that classifies the information actors of the process.
+Create one scope per process found, with `scflow/create_scope` (a scope needs a type,
+such as `Process`, made once with `scflow/create_scope_type`), and describe in it the
+process and its trigger.
 A scope the model already gives an actor wins: never move the actor out of it,
 even when it takes part in the process.
 
@@ -114,12 +115,12 @@ unless the user asks for them.
 ## 5. Map to the model
 
 - **Actors.** Create the information actors as roles of a process: order desk,
-  demand planner, supply planner, S&OP committee. Each actor belongs to at most
+  demand planner, supply planner, S&OP committee. Each actor has at most
   one scope; put each new actor in the scope of its process. An existing actor
   keeps the scope the model already gives it: a customer, a plant or a warehouse whose type includes
   the `information` domain sends and receives orders itself. When one system,
   such as an ERP, serves several processes and the user wants it as one actor,
-  ask in which process lane it belongs, unless the model already gives it a
+  ask which process scope it takes, unless the model already gives it a
   scope, and note the others.
 - **Types.** Reuse the information types of the base library when present: ERP
   system, Planner, Customer portal; Order, Forecast, Message, Invoice. Create
@@ -162,7 +163,7 @@ to direct writes. If an action is missing, report the unsupported operation
 rather than inventing a tool. Never delete or change physical entities to fit the
 derived processes; report the mismatch instead.
 
-How the lanes are displayed is up to the application. Never write presentation
+How the scopes are displayed is up to the application. Never write presentation
 records directly.
 
 ## 7. Read back and report

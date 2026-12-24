@@ -68,7 +68,7 @@ export interface OpenHeldItem {
  * @param options `actors`: the ids of the actors whose held items are judged; every actor when absent.
  */
 export function balanceOf(network: BalanceNetwork, options: { actors?: ReadonlySet<string> } = {}): OpenHeldItem[] {
-  // Each held item is judged on its own, by its id: the held item of the owner of an interior is a held item like another.
+  // Each held item is judged on its own, by its id.
   const entries = new Set<string>();
   const exits = new Set<string>();
 

@@ -29,19 +29,17 @@ colors do not imply a domain unless a legend or the user establishes it.
 Map the diagram to the simplest supported model:
 
 - Actors represent places or participants. Each actor needs an actor type.
-- Scopes form a tree: the global scope, which exists already, holds lanes, the
-  meaningful groupings or processes, which may hold lanes in turn. Enclosing actor
-  boxes may instead denote the **interior** of an actor, a scope of its own that the
-  actor owns, such as the lines inside a plant; ask when this distinction matters.
-  `scflow/create_actor` with `inside` puts an actor in the interior of another one,
-  and creates that interior when needed.
-  An actor is always in exactly one scope, the global scope when nothing says otherwise.
+- A scope classifies actors: a region, a process, an organisation, drawn as a lane
+  or a frame around several actors. An actor has at most one scope, and none when
+  nothing says otherwise. An actor holds no actor. When the image shows the inside
+  of a site, such as the lines of a plant, ask which network this model describes:
+  the detail of a site belongs in another document. What the site holds,
+  transforms and moves between its own stocks stays on its actor.
 - Items represent what is held or moved. Each item needs an item type with one
   domain. A held item is an `item_at_actor`, not a new item definition for each box.
-  Multiple boxes can represent the same held item. Separate buffer sites are
-  actors in the interior of the site, not duplicate held-item entities. When one
-  actor holds an item in several places, such as available stock and quarantine,
-  or the held items of a plant, name each held item (`name`); an unnamed one is the default.
+  Multiple boxes can represent the same held item. When one actor holds an item in
+  several places, such as available stock and quarantine, name each held item
+  (`name`); an unnamed one is the default.
 - A flow links two held items of one item, and so carries exactly one item. It
   has no domain field: its domain is that of its item or of its flow type.
 - A flow type (`flow_type`) says what a flow means, such as a delivery, a return
@@ -65,11 +63,8 @@ Map the diagram to the simplest supported model:
   never one per flow by default. A flow travels on at most one route, and its
   source and destination must be stops of it, in that order unless the route is
   bidirectional.
-- A flow stays in its level: it links two actors of the same scope level, or an
-  actor and an actor of its interior, in either direction, through the held item that
-  is the held item of the owner of the plant. A flow between two interiors, or between an actor and an
-  actor two interiors down, is refused: route it through the held item of the owner of each plant.
-  The item's domain must be supported by both actor types.
+- A flow joins any two held items of one item, of two actors or of one actor,
+  whatever their scopes. The item's domain must be supported by both actor types.
 - A simple item A-to-B change within one actor is a conversion, a shortcut for a
   transformation, between two held items of that actor: its two items must have
   the same domain, and `from_name` and `to_name` tell the held items apart when
@@ -92,8 +87,8 @@ Extraction hints:
 - Name types with the source vocabulary when it carries supply chain meaning.
   Do not multiply types or items: actors playing the same role share an actor
   type, and an item may stand for a family such as "Finished goods".
-- Lanes often follow organisations, geographies or SCOR steps (Source, Make,
-  Deliver). Their left-to-right order matters. Use position only to assign
+- Lanes and frames often follow organisations, geographies or SCOR steps (Source,
+  Make, Deliver); each is a scope. Their left-to-right order matters. Use position only to assign
   scopes and confirm directions; do not record it.
 - Arrows and verbs of movement (ships, delivers, transfers, replenishes) signal
   flows.
@@ -104,7 +99,7 @@ Extraction hints:
   report it as unresolved.
 
 Ask a concise, grouped clarification only when uncertainty affects identity,
-containment, flow direction, item/domain compatibility or the choice between a
+scopes, flow direction, item/domain compatibility or the choice between a
 flow and a conversion. Leave unreadable labels and unsupported details unresolved
 instead of silently assigning invented values. Respect project-specific
 instructions over this methodology.
@@ -117,8 +112,8 @@ schemas rather than guessing fields.
 
 Typical business actions include:
 
-- `scflow/create_scope_type` and `scflow/create_scope` (a lane, which has a scope type, or the interior of an actor with `owner_actor`, which has none),
-  `scflow/create_actor_type`, `scflow/create_actor` with its `scope`;
+- `scflow/create_scope_type` and `scflow/create_scope` with its `type`,
+  `scflow/create_actor_type`, `scflow/create_actor` with its optional `scope`;
 - `scflow/create_item_type`, `scflow/create_item`, `scflow/hold_item`;
 - `scflow/create_flow_type`, then `scflow/create_flow` with its `item`, its optional
   `type`, and `source_name` and `destination_name` for a named held item;
@@ -131,8 +126,8 @@ Typical business actions include:
 - `scflow/create_transformation_type`, `scflow/create_transformation`,
   `scflow/connect_transformation_line`, or `scflow/define_process`.
 
-Refer to an existing entity by its name, as short as it stays unambiguous (`Line 1`, or
-`Lyon / Line 1` when two plants have one), never by an id you were not given; when an action
+Refer to an existing entity by its name, never by an id you were not given. Actor names are
+unique; a transformation that shares its name is written `Lyon / Assembly`, and when an action
 reports an ambiguous name, choose among the candidates it lists. A transformation always needs a
 name that you choose, and a flow or a conversion has none: its description says what else there is
 to say.

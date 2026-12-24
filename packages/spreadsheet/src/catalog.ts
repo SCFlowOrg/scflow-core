@@ -140,7 +140,7 @@ export class Catalog {
       }
     }
     const names = new Set(pool.map((c) => c.name));
-    // a singleton has no sheet, but a relation to its base still points at it: `Global` designates the global scope
+    // a singleton has no sheet, but a relation to its base still points at it: its name designates it
     for (const schema of this.model.schemas.values()) {
       if (schema.constraints.singleton === true && schema.extends != null && names.has(schema.extends)) names.add(schema.name);
     }

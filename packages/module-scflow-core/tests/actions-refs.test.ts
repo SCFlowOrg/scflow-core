@@ -13,87 +13,49 @@ async function target(run: (id: string, params: Record<string, unknown>) => Prom
   return result.targets[0].id as string;
 }
 
-/** Country / Site / Line: `Line 1` exists under two sites, `Lyon` under two countries. */
+/** Actors whose names are unique, and two of them that each have an `Assembly` transformation. */
 async function world() {
   const ctx = await setup();
   const { run } = ctx;
   await run("scflow/create_actor_type", { name: "Place", domains: ["physical"] });
+  await run("scflow/create_transformation_type", { name: "Assembly" });
   const france = await run("scflow/create_actor", { name: "France", type: "Place" });
-  const canada = await run("scflow/create_actor", { name: "Canada", type: "Place" });
-  // a plant owns an interior, and the actors inside it are in its level
-  const inside = (owner: string) => run("scflow/create_scope", { name: `Inside ${owner}`, owner_actor: owner });
-  await inside("France");
-  await inside("Canada");
-  const lyonFr = await run("scflow/create_actor", { name: "Lyon", type: "Place", scope: "Inside France" });
-  const lyonCa = await run("scflow/create_actor", { name: "Lyon", type: "Place", scope: "Inside Canada" });
-  const paris = await run("scflow/create_actor", { name: "Paris", type: "Place", scope: "Inside France" });
-  await run("scflow/create_scope", { name: "Inside Lyon FR", owner_actor: lyonFr.id });
-  await run("scflow/create_scope", { name: "Inside Lyon CA", owner_actor: lyonCa.id });
-  await run("scflow/create_scope", { name: "Inside Paris", owner_actor: paris.id });
-  const lineLyonFr = await run("scflow/create_actor", { name: "Line 1", type: "Place", scope: "Inside Lyon FR" });
-  const lineLyonCa = await run("scflow/create_actor", { name: "Line 1", type: "Place", scope: "Inside Lyon CA" });
-  const lineParis = await run("scflow/create_actor", { name: "Line 1", type: "Place", scope: "Inside Paris" });
-  const assembly = await run("scflow/create_actor", { name: "Assembly", type: "Place", scope: "Inside Paris" });
-  return { ...ctx, france, canada, lyonFr, lyonCa, paris, lineLyonFr, lineLyonCa, lineParis, assembly };
+  const lyon = await run("scflow/create_actor", { name: "Lyon", type: "Place" });
+  const paris = await run("scflow/create_actor", { name: "Paris", type: "Place" });
+  const inLyon = await run("scflow/create_transformation", { actor: "Lyon", type: "Assembly", name: "Assemble" });
+  const inParis = await run("scflow/create_transformation", { actor: "Paris", type: "Assembly", name: "Assemble" });
+  return { ...ctx, france, lyon, paris, inLyon, inParis };
 }
 
 describe("references by name", () => {
-  it("resolves an id, and a name that is unique, in any depth", async () => {
-    const { run, france, assembly, lineParis } = await world();
+  it("resolves an id, and a name that is unique", async () => {
+    const { run, france, lyon } = await world();
 
     expect(await target(run, "actor", france.id)).toBe(france.id);
-    expect(await target(run, "actor", "France")).toBe(france.id);
-    expect(await target(run, "actor", "Assembly")).toBe(assembly.id);
-    expect(await target(run, "actor", "Paris / Line 1")).toBe(lineParis.id);
+    expect(await target(run, "actor", "Lyon")).toBe(lyon.id);
+    expect(lyon.reference).toBe("Lyon");
   });
 
-  it("resolves the shortest suffix of the three-level chain Country / Site / Line", async () => {
-    const { run, lineLyonFr, lineLyonCa } = await world();
+  it("qualifies a transformation by its actor when two actors have one of that name", async () => {
+    const { run, inLyon, inParis } = await world();
 
-    expect(await target(run, "actor", "France / Lyon / Line 1")).toBe(lineLyonFr.id);
-    expect(await target(run, "actor", "France/Lyon/Line 1")).toBe(lineLyonFr.id);
-    expect(await target(run, "actor", "Canada / Lyon / Line 1")).toBe(lineLyonCa.id);
-    // a level in the middle may not be skipped
-    await expect(target(run, "actor", "France / Line 1")).rejects.toThrow(/designates no instance/);
+    expect(await target(run, "transformation", "Lyon / Assemble")).toBe(inLyon.id);
+    expect(await target(run, "transformation", "Paris/Assemble")).toBe(inParis.id);
   });
 
   it("lists the full qualified names of the candidates when a name is ambiguous", async () => {
     const { run } = await world();
 
-    const error = (await target(run, "actor", "Line 1").catch((e: Error) => e)) as Error;
-    expect(error.message).toMatch(/designates 3 instances/);
-    for (const candidate of ["Canada / Lyon / Line 1", "France / Lyon / Line 1", "France / Paris / Line 1"]) {
-      expect(error.message).toContain(`"${candidate}"`);
-    }
-
-    // two sites called Lyon: the parent is ambiguous too
-    const lyon = (await target(run, "actor", "Lyon / Line 1").catch((e: Error) => e)) as Error;
-    expect(lyon.message).toContain('"Canada / Lyon / Line 1", "France / Lyon / Line 1"');
+    const error = (await target(run, "transformation", "Assemble").catch((e: Error) => e)) as Error;
+    expect(error.message).toMatch(/designates 2 instances/);
+    for (const candidate of ["Lyon / Assemble", "Paris / Assemble"]) expect(error.message).toContain(`"${candidate}"`);
   });
 
   it("is refused in a parameter of an action, with the candidates, and writes nothing", async () => {
     const { run, query } = await world();
 
-    await expect(run("scflow/update_actor", { id: "Lyon", name: "Lyon 2" })).rejects.toThrow(/"Canada \/ Lyon", "France \/ Lyon"/);
-    expect((await query("actor")).filter((actor) => actor.name === "Lyon 2")).toHaveLength(0);
-  });
-
-  it("lets two plants each have a line of the same name, and refuses a second one in one plant", async () => {
-    const { run, query, lyonFr } = await world();
-
-    await expect(run("scflow/create_actor", { name: "Line 1", type: "Place", scope: "Inside Lyon FR" })).rejects.toThrow(/name_scope/);
-    expect((await query("actor")).filter((actor) => actor.name === "Line 1")).toHaveLength(3);
-  });
-
-  it("returns the reference of an actor, qualified when its name is shared", async () => {
-    const { run, lyonFr, lyonCa, lineParis } = await world();
-
-    expect((await run("scflow/create_actor", { name: "Line 2", type: "Place", scope: "Inside Lyon FR" })).reference).toBe("Line 2");
-    expect(lyonCa.reference).toBe("Canada / Lyon");
-    expect(lineParis.reference).toBe("Paris / Line 1");
-    await run("scflow/create_scope", { name: "Inside Assembly", owner_actor: "France / Paris / Assembly" });
-    const shared = await run("scflow/create_actor", { name: "Line 1", type: "Place", scope: "Inside Assembly" });
-    expect(shared.reference).toBe("Assembly / Line 1");
+    await expect(run("scflow/delete_transformation", { id: "Assemble" })).rejects.toThrow(/"Lyon \/ Assemble", "Paris \/ Assemble"/);
+    expect(await query("transformation")).toHaveLength(2);
   });
 
   it("accepts a localized name of a type in any language, and a plain string for it", async () => {
@@ -123,7 +85,8 @@ describe("references by name", () => {
 
   it("describes how to write a reference in the declaration of every reference parameter", async () => {
     const params = (id: string) => JSON.stringify(ACTIONS.find((action) => action.id === id)?.parameters);
-    expect(params("scflow/create_actor")).toContain("as short as it stays unambiguous");
+    expect(params("scflow/delete_transformation")).toContain("as short as it stays unambiguous");
+    expect(params("scflow/create_actor")).toContain("Give its name");
     expect(params("scflow/create_actor")).toContain("never give an id you were not given");
     expect(params("scflow/create_actor")).toContain("source language of the project");
     expect(params("scflow/delete_flow")).not.toContain("unambiguous");

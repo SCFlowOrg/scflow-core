@@ -1,7 +1,6 @@
 import { labelOf, namesOf, resolveRef, type Instance } from "./refs.js";
 import { type ParamProperty, type ScflowActionDefinition } from "./params.js";
 import {
-  addContainment,
   allIds,
   closeDeletionSet,
   loadSnapshot,
@@ -44,9 +43,8 @@ export interface DeleteImpactResult {
   targets: Array<{ schema: string; id: string; label: string }>;
   /** What a cascading delete removes besides the targets themselves. */
   cascaded: {
-    /** `isInside` is set when the scope of the actor is deleted too, with the interior or the lane that holds it. */
-    actors: Array<{ id: string; label: string; isInside?: boolean }>;
-    /** The lanes and interiors that a deleted scope or actor holds. */
+    actors: Array<{ id: string; label: string }>;
+    /** The scopes of a deleted scope type. */
     scopes: Array<{ id: string; label: string }>;
     flows: Array<{ id: string; label: string }>;
     items: Array<{ id: string; label: string }>;
@@ -87,7 +85,7 @@ export const inspectDeleteImpactAction: ScflowActionDefinition<InspectDeleteImpa
   writes: [],
   title: "Inspect the impact of a delete",
   description:
-    "Lists what deleting the given entities with cascade true would remove besides the entities themselves: actors, scopes (the lanes and the interior of a deleted actor or scope), flows, items, " +
+    "Lists what deleting the given entities with cascade true would remove besides the entities themselves: actors, scopes (those of a deleted scope type), flows, items, " +
     "held items, transformations, transformation lines, conversions, sources, demands, stops of routes and notes, with counts. An entity reached from several targets " +
     "is counted once. It changes nothing.",
   kind: "read",
@@ -152,17 +150,17 @@ function addTarget(
   switch (schema) {
     case "actor":
       direct.actors.add(instance.id);
-      addContainment(snapshot, set, [instance.id]);
+      set.actors.add(instance.id);
       break;
     case "actor_type":
-      addContainment(snapshot, set, idsWhere(snapshot.actors, "type", instance.id));
+      idsWhere(snapshot.actors, "type", instance.id).forEach((id) => set.actors.add(id));
       break;
     case "scope":
       direct.scopes.add(instance.id);
-      addContainment(snapshot, set, [], [instance.id]);
+      set.scopes.add(instance.id);
       break;
     case "scope_type":
-      addContainment(snapshot, set, [], idsWhere(snapshot.scopes, "type", instance.id));
+      idsWhere(snapshot.scopes, "type", instance.id).forEach((id) => set.scopes.add(id));
       break;
     case "item":
       direct.items.add(instance.id);
@@ -246,10 +244,7 @@ function describe(
   const cascadedIds = (all: Set<string>, named: Set<string>) => [...all].filter((id) => !named.has(id));
   const find = (instances: Instance[], id: string) => instances.find((instance) => instance.id === id) as Instance;
 
-  const actors = cascadedIds(set.actors, direct.actors).map((id) => {
-    const actor = find(snapshot.actors, id);
-    return { id, label: labelOf(actor), ...(set.scopes.has(actor.scope as string) ? { isInside: true } : {}) };
-  });
+  const actors = cascadedIds(set.actors, direct.actors).map((id) => ({ id, label: labelOf(find(snapshot.actors, id)) }));
   const scopes = cascadedIds(set.scopes, direct.scopes).map((id) => ({ id, label: labelOf(find(snapshot.scopes, id)) }));
   const flows = cascadedIds(set.flows, direct.flows).map((id) => ({ id, label: labelFlow(snapshot, find(snapshot.flows, id)) }));
   const items = cascadedIds(set.items, direct.items).map((id) => ({ id, label: labelOf(find(snapshot.items, id)) }));

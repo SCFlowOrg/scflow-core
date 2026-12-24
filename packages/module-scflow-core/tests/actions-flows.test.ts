@@ -90,28 +90,6 @@ describe("scflow/create_flow", () => {
     expect(await query("item_at_actor")).toHaveLength(0);
   });
 
-  it("links an actor and an actor of its interior, in both directions, and refuses actors of two other levels", async () => {
-    const { run, query } = await setup().then(async (ctx) => {
-      await ctx.run("scflow/create_actor_type", { name: "Site", domains: ["physical"] });
-      await ctx.run("scflow/create_actor", { name: "Plant", type: "Site" });
-      await ctx.run("scflow/create_scope", { name: "Plant lines", owner_actor: "Plant" });
-      await ctx.run("scflow/create_actor", { name: "Workshop", type: "Site", scope: "Plant lines" });
-      await ctx.run("scflow/create_actor", { name: "Supplier", type: "Site" });
-      const type = await ctx.create("item_type", { name: { en: "Part" }, domain: "physical" });
-      await ctx.create("item", { name: "Bolt", type });
-      return ctx;
-    });
-
-    await run("scflow/create_flow", { source: "Plant", destination: "Workshop", item: "Bolt" });
-    await run("scflow/create_flow", { source: "Workshop", destination: "Plant", item: "Bolt" });
-    expect(await query("flow")).toHaveLength(2);
-
-    await expect(run("scflow/create_flow", { source: "Supplier", destination: "Workshop", item: "Bolt" })).rejects.toMatchObject({
-      details: { rule: "flow_stays_in_level" },
-    });
-    expect(await query("flow")).toHaveLength(2);
-  });
-
   it("holds an item under a name at an end, so that one actor holds it twice", async () => {
     const { run, query, source, target } = await withActors(["physical"], ["physical"]);
 

@@ -10,35 +10,18 @@ let serial = 0;
 
 type Mcl = Awaited<ReturnType<typeof setup>>["mcl"];
 
-/**
- * Creates an actor whose type belongs to the given flow domains; returns the actor id.
- * With `inside`, the actor is in the interior of that actor, which gets one when it has none.
- */
-async function createActor(mcl: Mcl, locator: string, domains: string[], inside?: string): Promise<string> {
+/** Creates an actor whose type belongs to the given flow domains; returns the actor id. */
+async function createActor(mcl: Mcl, locator: string, domains: string[]): Promise<string> {
   serial += 1;
   const type = await mcl.runCommand(locator, {
     kind: "create",
     schema: "actor_type",
     input: { name: { en: `Type ${serial}` }, domains },
   });
-  let scope: string | undefined;
-  if (inside !== undefined) {
-    const interiors = await mcl.runCommand(locator, { kind: "query", schema: "scope", filters: { owner_actor: inside } });
-    scope =
-      interiors.after.length > 0
-        ? (interiors.after[0].id as string)
-        : (
-            await mcl.runCommand(locator, {
-              kind: "create",
-              schema: "scope",
-              input: { name: { en: `Inside ${serial}` }, owner_actor: inside },
-            })
-          ).after[0].id;
-  }
   const actor = await mcl.runCommand(locator, {
     kind: "create",
     schema: "actor",
-    input: { name: `Actor ${serial}`, type: type.after[0].id, ...(scope === undefined ? {} : { scope }) },
+    input: { name: `Actor ${serial}`, type: type.after[0].id },
   });
   return actor.after[0].id as string;
 }
@@ -196,50 +179,6 @@ describe("createFlow", () => {
     await expect(createFlow(mcl, locator, { source, destination, item: "missing" })).rejects.toThrow(/item/);
 
     expect(await queryFlows(mcl, locator)).toHaveLength(0);
-  });
-
-  it("accepts a flow between an actor and an actor of its interior, in both directions", async () => {
-    const { mcl, locator } = await setup();
-    const plant = await createActor(mcl, locator, ["physical"]);
-    const line = await createActor(mcl, locator, ["physical"], plant);
-    const item = await createItem(mcl, locator, "physical");
-
-    await createFlow(mcl, locator, { source: plant, destination: line, item });
-    await createFlow(mcl, locator, { source: line, destination: plant, item });
-
-    expect(await queryFlows(mcl, locator)).toHaveLength(2);
-    expect(await heldPairs(mcl, locator)).toEqual([`${line}/${item}`, `${plant}/${item}`].sort());
-  });
-
-  it("refuses a flow between an actor and an actor two interiors down, and between actors of two interiors", async () => {
-    const { mcl, locator } = await setup();
-    const plant = await createActor(mcl, locator, ["physical"]);
-    const line = await createActor(mcl, locator, ["physical"], plant);
-    const station = await createActor(mcl, locator, ["physical"], line);
-    const other = await createActor(mcl, locator, ["physical"]);
-    const otherLine = await createActor(mcl, locator, ["physical"], other);
-    const item = await createItem(mcl, locator, "physical");
-
-    await expect(createFlow(mcl, locator, { source: plant, destination: station, item })).rejects.toMatchObject({
-      details: { rule: "flow_stays_in_level" },
-    });
-    await expect(createFlow(mcl, locator, { source: line, destination: otherLine, item })).rejects.toMatchObject({
-      details: { rule: "flow_stays_in_level" },
-    });
-
-    expect(await queryFlows(mcl, locator)).toHaveLength(0);
-  });
-
-  it("accepts a flow between two actors of one interior", async () => {
-    const { mcl, locator } = await setup();
-    const plant = await createActor(mcl, locator, ["physical"]);
-    const first = await createActor(mcl, locator, ["physical"], plant);
-    const second = await createActor(mcl, locator, ["physical"], plant);
-    const item = await createItem(mcl, locator, "physical");
-
-    await createFlow(mcl, locator, { source: first, destination: second, item });
-
-    expect(await queryFlows(mcl, locator)).toHaveLength(1);
   });
 
   it("creates a flow that is not bidirectional unless asked", async () => {

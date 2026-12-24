@@ -46,15 +46,15 @@ This durability is also how the model spreads: every map delivered at the end of
 
 The model describes a network at the granularity scoping decisions are made: sites, organisations, systems, main flows and item families — a macro network of up to several hundred actors. Operational detail, such as individual transactions, schedules or item-level master data, belongs to the operational systems the map is scoped against.
 
-Finer detail remains reachable where a decision needs it, through [Hierarchical Networks](#hierarchical-networks).
+Finer detail remains reachable where a decision needs it, through [Detail In Another Document](#detail-in-another-document).
 
-## Hierarchical Networks
+## Detail In Another Document
 
 *Requirement.*
 
-A network is read at several levels. An actor that is a single box at one level — a plant, a distribution centre, an IT landscape — opens into a finer network of its own at the next level: production lines, storage zones, applications.
+A network is read at one level: an actor is a single box, and no actor holds another. What happens inside it is read on the actor itself: the items it holds, its transformations and conversions, and the flows between its own held items.
 
-The detail of an actor is the [interior](flow-model.md#interior) of the actor, a scope of the same dataset that holds the actors inside it, and the held item of the actor is where the two levels meet. Within a level, lanes of the same [scope](flow-model.md#scope) group actors into swim lanes, each readable on its own.
+A site that needs a network of its own, such as the production lines and storage zones of a plant or the applications of an IT landscape, is described in another document. [Scopes](flow-model.md#scope) classify the actors of a network, such as sourcing, production or a region.
 
 ## Typed Vocabulary
 

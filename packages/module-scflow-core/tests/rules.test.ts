@@ -18,17 +18,16 @@ async function world() {
   const bank = await create("actor_type", { name: { en: "Bank" }, domains: ["financial"] });
   const part = await create("item_type", { name: { en: "Part" }, domain: "physical" });
   const money = await create("item_type", { name: { en: "Money" }, domain: "financial" });
-  const global: string = (await query("global_scope"))[0].id;
-  const actor = (name: string, scope = global, type = site) => create("actor", { name, type, scope });
+  const actor = (name: string, scope?: string, type = site) => create("actor", { name, type, ...(scope !== undefined ? { scope } : {}) });
   const held = (actorId: string, item: string, name?: string) => create("item_at_actor", { actor: actorId, item, ...(name !== undefined ? { name } : {}) });
   const flow = (from: string, to: string, more: Record<string, unknown> = {}) => create("flow", { from_held_item: from, to_held_item: to, ...more });
   const bolt = await create("item", { name: "Bolt", type: part });
   const nut = await create("item", { name: "Nut", type: part });
   const euro = await create("item", { name: "Euro", type: money });
-  return { ...setup, site, bank, part, money, global, actor, held, flow, bolt, nut, euro };
+  return { ...setup, site, bank, part, money, actor, held, flow, bolt, nut, euro };
 }
 
-/** Two actors of the global scope that each hold the bolt. */
+/** Two actors that each hold the bolt. */
 async function bolts() {
   const w = await world();
   const plant = await w.actor("Plant");
@@ -103,43 +102,18 @@ describe("flow_distinct_held_items", () => {
   });
 });
 
-describe("flow_stays_in_level", () => {
-  /** `Plant` owns an interior with `Line 1`, and a lane of that interior holds `Line 2`; `Depot` is in the global level. */
-  async function plantWithInterior() {
-    const w = await bolts();
-    const interior = await w.create("scope", { name: { en: "Interior" }, owner_actor: w.plant });
-    const lane = await w.create("scope", { name: { en: "Lane" }, parent_scope: interior });
-    const line1 = await w.actor("Line 1", interior);
-    const line2 = await w.actor("Line 2", lane);
-    return { ...w, interior, lane, line1, line2, inner1: await w.held(line1, w.bolt), inner2: await w.held(line2, w.bolt) };
-  }
-
-  it("accepts a flow between two actors of one level, lanes included", async () => {
-    const { inner1, inner2, flow, query } = await plantWithInterior();
-    await flow(inner1, inner2);
-    expect(await query("flow")).toHaveLength(1);
-  });
-
-  it("accepts a flow between an actor and an actor of its interior, in both directions", async () => {
-    const { from, inner1, flow, query } = await plantWithInterior();
-    await flow(from, inner1);
-    await flow(inner1, from);
+describe("a flow between any two actors", () => {
+  it("accepts a flow between held items of one item, whatever the scopes of their actors", async () => {
+    const { create, actor, held, bolt, flow, query } = await world();
+    const east = await create("scope", { name: { en: "East" } });
+    const west = await create("scope", { name: { en: "West" } });
+    const plant = await actor("Plant", east);
+    const depot = await actor("Depot", west);
+    const shop = await actor("Shop");
+    const from = await held(plant, bolt);
+    await flow(from, await held(depot, bolt));
+    await flow(from, await held(shop, bolt));
     expect(await query("flow")).toHaveLength(2);
-  });
-
-  it("refuses a flow straight from an actor to an actor of an interior it does not own", async () => {
-    const { to, inner1, flow } = await plantWithInterior();
-    await expect(flow(to, inner1)).rejects.toMatchObject(refusedBy("flow_stays_in_level"));
-  });
-
-  it("refuses to move an actor to a level that breaks a flow, and accepts a move that keeps it", async () => {
-    const { plant, depot, from, to, flow, interior, actor, create, update } = await plantWithInterior();
-    await flow(from, to);
-    const other = await actor("Other");
-    const otherInterior = await create("scope", { name: { en: "Other interior" }, owner_actor: other });
-    await expect(update("actor", depot, { scope: otherInterior })).rejects.toMatchObject(refusedBy("flow_stays_in_level"));
-    await update("actor", depot, { scope: interior });
-    void plant;
   });
 });
 
@@ -280,56 +254,18 @@ describe("the rules on transformations and conversions", () => {
   });
 });
 
-describe("the tree of scopes", () => {
-  it("creates the global scope with the dataset, named Global, and gives it itself as level", async () => {
-    const { query, global } = await world();
-    const [scope] = await query("global_scope");
-    expect(scope).toMatchObject({ id: global, name: { en: "Global" }, parent_scope: null, owner_actor: null, level: global });
+describe("scopes", () => {
+  it("names actors and scopes once in the dataset", async () => {
+    const { actor, create } = await world();
+    await create("scope", { name: { en: "East" } });
+    await expect(create("scope", { name: { en: "East" } })).rejects.toMatchObject(refusedBy("name_scope"));
+    await actor("Plant");
+    await expect(actor("Plant")).rejects.toMatchObject(refusedBy("name_scope"));
   });
 
-  it("scope_one_container: refuses a scope with two containers or with none, and accepts a lane and an interior", async () => {
-    const { actor, global, create, createRaw, query } = await world();
-    const plant = await actor("Plant");
-    await expect(create("scope", { name: { en: "Both" }, parent_scope: global, owner_actor: plant })).rejects.toMatchObject(refusedBy("scope_one_container"));
-    await expect(createRaw("scope", { name: { en: "None" } })).rejects.toMatchObject(refusedBy("scope_has_container"));
-    await create("scope", { name: { en: "Lane" }, parent_scope: global });
-    await create("scope", { name: { en: "Interior" }, owner_actor: plant });
-    expect(await query("scope")).toHaveLength(3);
-  });
-
-  it("interior_unique: refuses a second interior of one actor, and accepts the interior of another actor", async () => {
-    const { actor, create, query } = await world();
-    const plant = await actor("Plant");
-    const depot = await actor("Depot");
-    await create("scope", { name: { en: "Interior" }, owner_actor: plant });
-    await expect(create("scope", { name: { en: "Again" }, owner_actor: plant })).rejects.toMatchObject(refusedBy("interior_unique"));
-    await create("scope", { name: { en: "Interior" }, owner_actor: depot });
-    expect(await query("scope")).toHaveLength(3);
-  });
-
-  it("container_acyclic: refuses a scope inside itself through lanes or through the interior of an actor of it", async () => {
-    const { actor, global, create, update } = await world();
-    const lane = await create("scope", { name: { en: "Lane" }, parent_scope: global });
-    const sub = await create("scope", { name: { en: "Sub" }, parent_scope: lane });
-    await expect(update("scope", lane, { parent_scope: sub })).rejects.toMatchObject(refusedBy("container_acyclic"));
-    // an actor of the lane that owns an interior holding the lane
-    const holder = await actor("Holder", lane);
-    await create("scope", { name: { en: "Inside" }, owner_actor: holder });
-    await expect(update("scope", lane, { parent_scope: null, owner_actor: holder })).rejects.toMatchObject({ code: "rule_violation" });
-  });
-
-  it("names an actor in its level: lanes of one level share the names, two interiors do not", async () => {
-    const { actor, global, create, query } = await world();
-    const lane = await create("scope", { name: { en: "Lane" }, parent_scope: global });
-    await actor("Line", global);
-    await expect(actor("Line", lane)).rejects.toMatchObject(refusedBy("name_scope"));
-    const first = await actor("Plant 1");
-    const second = await actor("Plant 2");
-    const a = await create("scope", { name: { en: "Interior" }, owner_actor: first });
-    const b = await create("scope", { name: { en: "Interior" }, owner_actor: second });
-    await actor("Line", a);
-    await actor("Line", b);
-    expect(await query("actor", { name: "Line" })).toHaveLength(3);
+  it("gives every scope a type", async () => {
+    const { createRaw } = await world();
+    await expect(createRaw("scope", { name: { en: "East" } })).rejects.toThrow(/"type" is mandatory/);
   });
 });
 
@@ -340,8 +276,9 @@ describe("the defaults declared on the schemas", () => {
     await expect(create("transformation", { actor: await actor("Plant"), type })).rejects.toThrow(/"name" is mandatory/);
   });
 
-  it("makes the scope of an actor mandatory", async () => {
-    const { site, createRaw } = await world();
-    await expect(createRaw("actor", { name: "Plant", type: site })).rejects.toThrow(/"scope" is mandatory/);
+  it("gives an actor no scope unless one is given", async () => {
+    const { site, createRaw, query } = await world();
+    const id = await createRaw("actor", { name: "Plant", type: site });
+    expect((await query("actor", { id }))[0].scope ?? null).toBeNull();
   });
 });

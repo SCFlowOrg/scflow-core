@@ -7,11 +7,8 @@ async function withNetwork() {
   const { create, run } = ctx;
   await create("actor_type", { name: { en: "Site" }, domains: ["physical"] });
   const campus = await run("scflow/create_actor", { name: "Campus", type: "Site" });
-  // the dock is inside the campus, and the bay inside the dock
-  await run("scflow/create_scope", { name: "Campus inside", owner_actor: "Campus" });
-  const dock = await run("scflow/create_actor", { name: "Dock", type: "Site", scope: "Campus inside" });
-  await run("scflow/create_scope", { name: "Dock inside", owner_actor: "Dock" });
-  const bay = await run("scflow/create_actor", { name: "Bay", type: "Site", scope: "Dock inside" });
+  const dock = await run("scflow/create_actor", { name: "Dock", type: "Site" });
+  const bay = await run("scflow/create_actor", { name: "Bay", type: "Site" });
   const outside = await run("scflow/create_actor", { name: "Outside", type: "Site" });
   const hub = await run("scflow/create_actor", { name: "Hub", type: "Site" });
   const itemType = await create("item_type", { name: { en: "Part" }, domain: "physical" });
@@ -22,7 +19,6 @@ async function withNetwork() {
   const heldOutside = await create("item_at_actor", { actor: outside.id, item: bolt });
   const heldCampus = await create("item_at_actor", { actor: campus.id, item: bolt });
   const heldHub = await create("item_at_actor", { actor: hub.id, item: bolt });
-  // a flow links two held items of one level, or the held items of an actor and of an actor inside it
   const flowIn = await create("flow", { from_held_item: heldDock, to_held_item: heldBay });
   const flowOut = await create("flow", { from_held_item: heldDock, to_held_item: heldCampus });
   await create("flow", { from_held_item: heldHub, to_held_item: heldOutside });
@@ -49,41 +45,33 @@ describe("scflow/inspect_delete_impact", () => {
     expect(action?.kind).toBe("read");
   });
 
-  it("reports the actors and scopes inside, flows, held items, transformations, lines and notes of an actor", async () => {
-    const { run, campus, dock, bay, heldDock, heldBay, heldCampus, flowIn, flowOut } = await withNetwork();
+  it("reports the flows, held items, transformations, lines and notes of an actor", async () => {
+    const { run, dock, heldDock, flowIn, flowOut } = await withNetwork();
 
-    const impact = await run<any>("scflow/inspect_delete_impact", { targets: [{ schema: "actor", ref: "Campus" }] });
+    const impact = await run<any>("scflow/inspect_delete_impact", { targets: [{ schema: "actor", ref: "Dock" }] });
 
-    expect(impact.targets).toEqual([{ schema: "actor", id: campus.id, label: "Campus" }]);
-    expect(impact.cascaded.actors).toEqual(
-      expect.arrayContaining([
-        { id: dock.id, label: "Dock", isInside: true },
-        { id: bay.id, label: "Bay", isInside: true },
-      ]),
-    );
-    expect(impact.cascaded.actors).toHaveLength(2);
+    expect(impact.targets).toEqual([{ schema: "actor", id: dock.id, label: "Dock" }]);
+    expect(impact.cascaded.actors).toEqual([]);
+    expect(impact.cascaded.scopes).toEqual([]);
     expect(impact.cascaded.flows.map((flow: any) => flow.id).sort()).toEqual([flowIn, flowOut].sort());
-    expect(impact.cascaded.heldItems.map((held: any) => held.id).sort()).toEqual([heldDock, heldBay, heldCampus].sort());
+    expect(impact.cascaded.heldItems.map((held: any) => held.id)).toEqual([heldDock]);
     expect(impact.cascaded.heldItems[0]).toMatchObject({ itemName: "Bolt" });
-    expect(names(impact.cascaded.transformations)).toEqual(["Assemble", "Pack"]);
+    expect(names(impact.cascaded.transformations)).toEqual(["Pack"]);
     expect(impact.cascaded.items).toEqual([]);
-    expect(impact.cascaded.transformationLines).toBe(1);
-    expect(impact.cascaded.notes).toBe(4);
-    expect(names(impact.cascaded.scopes)).toEqual(["Campus inside", "Dock inside"]);
     expect(impact.counts).toEqual({
-      actors: 2,
-      scopes: 2,
+      actors: 0,
+      scopes: 0,
       flows: 2,
       items: 0,
-      heldItems: 3,
-      transformations: 2,
-      transformationLines: 1,
+      heldItems: 1,
+      transformations: 1,
+      transformationLines: 0,
       conversions: 0,
       sources: 0,
       demands: 0,
       routeStops: 0,
-      notes: 4,
-      total: 16,
+      notes: 2,
+      total: 6,
     });
     expect(impact.hasSideEffects).toBe(true);
   });
@@ -103,7 +91,7 @@ describe("scflow/inspect_delete_impact", () => {
     expect(actor.counts).toMatchObject({ sources: 0, demands: 1 });
   });
 
-  it("counts an entity once when a parent actor and its descendants are all targets", async () => {
+  it("counts an entity once when several targets reach it", async () => {
     const { run, query } = await withNetwork();
 
     const impact = await run<any>("scflow/inspect_delete_impact", {
@@ -119,7 +107,7 @@ describe("scflow/inspect_delete_impact", () => {
     expect(impact.cascaded.actors).toEqual([]);
     expect(impact.counts).toEqual({
       actors: 0,
-      scopes: 2,
+      scopes: 0,
       flows: 2,
       items: 0,
       heldItems: 3,
@@ -130,21 +118,17 @@ describe("scflow/inspect_delete_impact", () => {
       demands: 0,
       routeStops: 0,
       notes: 4,
-      total: 14,
+      total: 12,
     });
     expect(await query("actor")).toHaveLength(5);
   });
 
-  it("reports the actors of a type, flagging the ones that are inside another actor", async () => {
-    const { run, campus, dock, bay, outside, hub } = await withNetwork();
+  it("reports the actors of a type", async () => {
+    const { run } = await withNetwork();
 
     const impact = await run<any>("scflow/inspect_delete_impact", { targets: [{ schema: "actor_type", ref: "Site" }] });
 
-    expect(impact.cascaded.actors).toHaveLength(5);
-    const flagged = impact.cascaded.actors.filter((actor: any) => actor.isInside).map((actor: any) => actor.id);
-    expect(flagged.sort()).toEqual([dock.id, bay.id].sort());
-    const roots = impact.cascaded.actors.filter((actor: any) => !actor.isInside).map((actor: any) => actor.id);
-    expect(roots.sort()).toEqual([campus.id, outside.id, hub.id].sort());
+    expect(names(impact.cascaded.actors)).toEqual(["Bay", "Campus", "Dock", "Hub", "Outside"]);
     expect(impact.counts.flows).toBe(3);
     expect(impact.counts.notes).toBe(5);
   });

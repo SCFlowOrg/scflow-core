@@ -178,8 +178,6 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
     "The same held item twice is refused: to transfer an item between two stocks of one actor, such as available stock and quarantine, give a source_name or a destination_name that differs. " +
     "Set bidirectional to true so that the flow carries items in both directions; it is one-way otherwise. " +
     "A flow has no name: its two held items and its route identify it, and the description holds what else there is to say. " +
-    "A flow stays in its level: the two actors are in the same level, or one of them owns an interior that is the level of the other, " +
-    "and the held item of the owner of an interior is where the two levels meet. " +
     "Give type to say what the flow means: its domain must be the domain of the item. " +
     "Give route to make the flow travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route.",
   parameters: {
@@ -191,7 +189,7 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
       from_held_item: refParam("item_at_actor", "Id of the held item the flow leaves, in place of source, item and source_name."),
       to_held_item: refParam("item_at_actor", "Id of the held item the flow reaches, in place of destination, item and destination_name."),
       source_name: { type: "string", description: "Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted." },
-      destination_name: { type: "string", description: "Name of the held item the flow reaches at the destination, such as the name of a held item of the owner of an interior; empty when omitted." },
+      destination_name: { type: "string", description: "Name of the held item the flow reaches at the destination, such as `quarantine`; empty when omitted." },
       type: refParam("flow_type", "Id or name of the flow type; none when omitted."),
       bidirectional: {
         type: "boolean",

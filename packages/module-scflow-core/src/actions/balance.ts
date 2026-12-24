@@ -16,7 +16,7 @@ export interface OpenHeldItemSummary {
   actor: string;
   /** The reference of the item. */
   item: string;
-  /** The name of the held item, such as the name of a held item of the owner of an interior; absent when it has none. */
+  /** The name of the held item, such as `quarantine`; absent when it has none. */
   name?: string;
   /** What it lacks, `entry` before `exit`. */
   missing: Lack[];
@@ -46,7 +46,7 @@ export const inspectBalanceAction: ScflowActionDefinition<InspectBalanceParams, 
   title: "Inspect the balance of the held items",
   description:
     "Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint that names how to close it. " +
-    "Each held item is judged on its own, so the held item of the owner of an interior is judged like any other. " +
+    "Each held item is judged on its own. " +
     "A held item has an entry when a flow reaches it (a bidirectional flow counts both ways), a transformation line produces it, " +
     "a conversion results in it, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. " +
     "It is a diagnostic: a network that is not balanced is valid, and nothing is refused or written. " +
@@ -55,7 +55,7 @@ export const inspectBalanceAction: ScflowActionDefinition<InspectBalanceParams, 
   parameters: {
     type: "object",
     properties: {
-      scope: refParam("scope", "Id or name of a scope: only the held items of its actors are judged."),
+      scope: refParam("scope", "Id or name of a scope: only the held items of the actors it classifies are judged."),
       actor: refParam("actor", "Id or name of an actor: only its held items are judged. Not with scope."),
     },
     additionalProperties: false,

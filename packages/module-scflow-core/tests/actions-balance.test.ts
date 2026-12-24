@@ -132,24 +132,6 @@ describe("scflow/inspect_balance", () => {
     await expect(run("scflow/inspect_balance", { scope: "Ghost" })).rejects.toThrow(/(designates|names) no instance/);
   });
 
-  it("gives a qualified reference when two actors share a name", async () => {
-    const { run } = await setup();
-    await run("scflow/create_actor_type", { name: "Site", domains: ["physical"] });
-    await run("scflow/create_actor", { name: "Lyon", type: "Site" });
-    await run("scflow/create_actor", { name: "Paris", type: "Site" });
-    await run("scflow/create_scope", { name: "Inside Lyon", owner_actor: "Lyon" });
-    await run("scflow/create_scope", { name: "Inside Paris", owner_actor: "Paris" });
-    await run("scflow/create_actor", { name: "Line 1", type: "Site", scope: "Inside Lyon" });
-    await run("scflow/create_actor", { name: "Line 1", type: "Site", scope: "Inside Paris" });
-    await run("scflow/create_item_type", { name: "Good", domain: "physical" });
-    await run("scflow/create_item", { name: "Pasta", type: "Good" });
-    await run("scflow/hold_item", { actor: "Lyon / Line 1", item: "Pasta" });
-
-    const result = await run("scflow/inspect_balance", {});
-
-    expect(result.open[0].actor).toBe("Lyon / Line 1");
-  });
-
   it("changes nothing", async () => {
     const { run, query } = await world();
     const before = [await query("item_at_actor"), await query("source"), await query("demand")].map((rows) => rows.length);
