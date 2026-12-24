@@ -107,11 +107,12 @@ export function referenceHint(schema: string): string {
   if (localized === undefined) {
     return "";
   }
-  return (
-    " Give a name as short as it stays unambiguous, for example `Line 1`, or `Lyon / Line 1` when two plants have a line of that name; " +
-    "never give an id you were not given. An ambiguity error lists the candidates to choose from." +
-    (localized ? " A localized name may be given in any language, but it is written in the source language of the project." : "")
-  );
+  const hint =
+    schema === "transformation"
+      ? " Give a name as short as it stays unambiguous, for example `Assembly`, or `Lyon / Assembly` when two actors have a transformation of that name; " +
+        "never give an id you were not given. An ambiguity error lists the candidates to choose from."
+      : " Give its name; never give an id you were not given.";
+  return hint + (localized ? " A localized name may be given in any language, but it is written in the source language of the project." : "");
 }
 
 /**

@@ -49,7 +49,7 @@ Extends `annotable`.
 - `name`: string
 - `description`: localized_markdown
 - `type`: → actor_type (required, inverse `actors`)
-- `scope`: → scope (required, inverse `actors`)
+- `scope`: → scope (inverse `actors`)
 - `location`: → location (inverse `actors`)
 
 ### flow
@@ -179,7 +179,7 @@ Extends `annotable`.
 
 ### scope_type
 
-A type of scope, what a lane means such as a region, a market, a subsidiary or a partner.
+A type of scope, what a scope stands for such as a region, a market, a subsidiary or a partner.
 
 Extends `annotable`.
 
@@ -188,24 +188,13 @@ Extends `annotable`.
 
 ### scope
 
-A node of the tree that structures the network, a lane of another scope or the interior of an actor.
+A classification of actors, such as sourcing, production or a region.
 
 Extends `annotable`.
 
 - `name`: localized_string
 - `description`: localized_markdown
-- `parent_scope`: → scope (inverse `lanes`)
-- `owner_actor`: → actor (inverse `interior`)
-- `type`: → scope_type (inverse `scopes`)
-- `level`: → scope
-
-### global_scope
-
-The root of the tree of scopes, the one scope with no container.
-
-Extends `scope`.
-
-- `name`: localized_string
+- `type`: → scope_type (required, inverse `scopes`)
 
 ### location
 

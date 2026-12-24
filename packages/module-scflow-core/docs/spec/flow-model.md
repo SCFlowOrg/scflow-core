@@ -8,7 +8,9 @@ A **flow network** describes a supply chain through four entities: [items](#item
 
 The same entities describe every [flow domain](#flow-domain) — a plant shipping products, an ERP system sending orders, a bank transferring payments, a service provider delivering interventions — so one network holds all four domains and the links between them, per [All Flow Domains](why-modelling-flows.md#all-flow-domains).
 
-Every actor, flow and item has a [type](#typing) that gives it its business meaning. [Scopes](#scope) form a tree that structures the network: every actor is in one scope, and a scope is either a lane of a larger scope, which has a type, or the interior of an actor.
+Every actor, flow and item has a [type](#typing) that gives it its business meaning. A [scope](#scope) classifies actors: an actor has at most one.
+
+The network has one level: an actor holds no actor, and a scope holds no scope. A site that needs a network of its own is described in [another document](why-modelling-flows.md#detail-in-another-document).
 
 A dataset describes one flow network: its actors, flows, items, transformations and scopes are instances of the dataset, and no instance stands for the network itself.
 
@@ -34,10 +36,10 @@ The domain of an item is the domain of its type, and is exactly one. A [flow](#f
 An **actor** is a place in the network where items are held, consumed, produced or queued: a customer, a supplier, a plant, a production line, a warehouse, an ERP system, a planner, a bank, a service provider.
 
 - Its `actor_type` is mandatory, can change, and gives its [domains](#flow-domain), one or more.
-- It has a name, unique in its [level](#scope): two plants each have a line called `Line 1`, and `Lyon / Line 1` refers to one of them. Its qualified name follows the actors that own the interiors above it, and never the lanes. See [Names](schemas.md#names).
+- It has a name, unique among the actors of the dataset. See [Names](schemas.md#names).
 - It owns its [items at actor](#item-at-actor) — the items it holds — and its [transformations](#transformation).
-- It is in exactly one [scope](#scope), through its mandatory `scope` relation. An actor created with no scope is in the global scope, per [Actor Creation](implementation.md#actor-creation).
-- It can own one [interior](#scope), the scope that holds its inner actors: the lines of a plant. The interior is the detail of the actor in the same dataset, per [Hierarchical Networks](why-modelling-flows.md#hierarchical-networks).
+- It has at most one [scope](#scope), through its optional `scope` relation, which can change.
+- It holds no actor. Its inside is its held items, its transformations, its [conversions](#conversion) and the [flows](#flow) between its own held items.
 - It can be at one [location](#location), through its optional `location` relation, which can change. Several actors can share a location.
 
 ## Flow
@@ -50,7 +52,7 @@ A **flow** connects two held items, an [item at actor](#item-at-actor) that it l
 - Its **source actor**, its **destination actor** and its **item** are derived and never stored: the actor and the item of `from_held_item` for the source side, and the actor of `to_held_item` for the destination. They are read through the paths `from_held_item.actor`, `to_held_item.actor` and `from_held_item.item`. Where this specification says the source, the destination or the item of a flow, it means these.
 - The two held items carry **the same item** (`flow_same_item`) and are **two** (`flow_distinct_held_items`): a flow does not loop on one held item. They may belong to the same actor, which models a transfer between two stocks of one item, such as available stock and quarantine, told apart by the [name](#item-at-actor) of the held item.
 - A flow always has an item, so the structure makes true what rules used to state: the ends of a flow hold its item, and the item's domain is among the domains of both actors, since each held item satisfies `held_item_domain`.
-- A flow stays in its level: its two actors are in the same [level](#scope), or one of them owns an interior whose level is the level of the other (`flow_stays_in_level`). A flow between an actor and an actor of its interior ends at the held item of the owner, where the two levels meet (see [Interior](#interior)).
+- A flow joins any two held items of one item, whatever their actors and the scopes of these actors.
 - Its [flow type](#typing) is optional and can change. Deleting a flow type keeps its flows, with no type. It says what the flow means, such as a delivery, a return or a disposal, which its item cannot say: one item moves in flows of opposite meaning, a drug delivered and then returned.
 - The item belongs to the domain of the flow type (`flow_item_type_domain`), which is therefore among the domains of both actors.
 - Its `bidirectional` flag is a boolean, `false` by default. When `true`, the item may move in both directions; when `false`, only from `from_held_item` to `to_held_item`.
@@ -68,7 +70,6 @@ A **route** says **how** flows travel, where a [flow](#flow) says **what** moves
 - It owns its ordered **stops**. A stop is an [actor](#actor), a `sequence` and the `lead_time` from the previous stop, an ISO 8601 duration such as `P2D`, unknown when empty. A point-to-point route has two stops; a round trip has more, and an actor may appear at several stops, so a round trip that returns to its start repeats it last (A, B, C, A). A stop may be the end of no flow, such as a transit hub, or a truck depot where a round trip starts and ends. Two consecutive stops make a **leg**.
 - Its `bidirectional` flag, `false` by default, says that its stops are served in both orders, such as a shuttle between two plants. Each leg then has a lead time in each direction: the reverse lead time of a stop, from it back to the previous stop, equals its lead time unless given.
 - A flow with a route has its source actor and its destination actor among the stops of the route (`route_stops_hold_flow_ends`).
-- Two consecutive stops, a leg, follow the constraint of the ends of a flow: their actors are in the same [level](#scope), or one of them owns an interior whose level is the level of the other (`route_leg_in_level`). A route compares the positions of two stops, so this is checked by the actions, per [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions).
 - The domain of the item of a flow with a route is the domain of the route type (`route_item_domain`).
 - The domain of the flow type of a flow with a route is the domain of the route type (`route_flow_type_domain`).
 - The route **serves** the flow (`route_serves_flow`): a stop of the source comes before a stop of the destination, unless the route is bidirectional. A [bidirectional](#flow) flow is served in both directions: the route is bidirectional, or its stops also hold a stop of the destination before a stop of the source, as a round trip A, B, A does.
@@ -91,7 +92,7 @@ At [scoping granularity](why-modelling-flows.md#scoping-granularity), an item is
 
 *Concept.*
 
-Every [actor](#actor), [item](#item) and [transformation](#transformation) has a type, instance of `actor_type`, `item_type` or `transformation_type` respectively, a [route](#route) has a `route_type`, instance of `route_type`, a [scope](#scope) that is a lane has a `type`, instance of `scope_type`, and a [flow](#flow) may have a `type`, instance of `flow_type`. The type of an actor, an item or a transformation, the route type of a route and the type of a lane is mandatory; the type of a flow is optional. Each can change.
+Every [actor](#actor), [item](#item) and [transformation](#transformation) has a type, instance of `actor_type`, `item_type` or `transformation_type` respectively, a [route](#route) has a `route_type`, instance of `route_type`, a [scope](#scope) has a `type`, instance of `scope_type`, and a [flow](#flow) may have a `type`, instance of `flow_type`. The type of an actor, an item, a transformation or a scope and the route type of a route are mandatory; the type of a flow is optional. Each can change.
 
 A type, like a route type, is data: an instance with a name and a description, each in one or more languages, the description written for human and AI readers, per [Natural Language Capture](why-modelling-flows.md#natural-language-capture), and its [domains](#flow-domain) — exactly one for `item_type`, `route_type` and `flow_type`, one or more for `actor_type`, none for `transformation_type` and `scope_type`. Adding a type adds an instance and leaves the model unchanged, which is what [Typed Vocabulary](why-modelling-flows.md#typed-vocabulary) requires. A transformation has no domain: the domain of each item it consumes or produces comes from that item.
 
@@ -116,7 +117,7 @@ Types are grouped in libraries, which hold types only. SCFLOW provides a base li
 An **item at actor** states that an [actor](#actor) holds an [item](#item): an inventory of products, a queue of orders, a cash balance, a backlog of service work.
 
 - It is owned by its actor, and references its item.
-- An actor may hold the same item several times. A held item has an optional `name`, empty by default, and an actor holds a given item at most once under a given name (`held_item_unique`): a held item with no name is the single one of its item. The name tells apart two stocks of one item, such as available stock and quarantine, or the held items of the owner of an interior. It is not a [name scope](schemas.md#names): it may be empty, and a held item is reached through its actor.
+- An actor may hold the same item several times. A held item has an optional `name`, empty by default, and an actor holds a given item at most once under a given name (`held_item_unique`): a held item with no name is the single one of its item. The name tells apart two stocks of one item, such as available stock and quarantine. It is not a [name scope](schemas.md#names): it may be empty, and a held item is reached through its actor.
 - It is the end of a [flow](#flow): a flow leaves one held item and reaches another. It owns its [sources](#source) and its [demands](#demand), which state where the item enters or leaves the network, per [Balance](#balance).
 - The item's domain is among the actor's domains.
 - An item held by an actor cannot be deleted: the relation to the item is mandatory, so its deletion is restricted.
@@ -190,8 +191,7 @@ A held item without an entry, or without an exit, is **open**. The balance lists
 
 - It is a diagnostic, not a rule. A network goes through incomplete states while it is built, one flow at a time, so the balance refuses nothing: a rule only refuses, per [Network Check](implementation.md#network-check).
 - The boundary is declared, never guessed from the shape of the network.
-- A held item is judged on its own. An actor and its interior need no special case: the held item of the owner of an interior is where the two levels meet (see [Interior](#interior)): an outer flow reaches it and an inner flow leaves it, so it has an entry and an exit like any held item. The balance reads no link between the held items of an actor and the actors of its interior beyond these flows.
-- The transformations of the owner of an interior stay on it and count as any transformation: they describe the actor seen from outside, as its interior describes it from within, and the model checks no agreement between the two.
+- A held item is judged on its own.
 - A transformation is the richer way to link two items when the link is known, such as a product consumed and its empty packaging produced at a customer. A source and a demand state the boundary when it is not.
 
 See [Balance](implementation.md#balance-of-held-items) for the action that lists the open held items.
@@ -200,54 +200,30 @@ See [Balance](implementation.md#balance-of-held-items) for the action that lists
 
 *Definition.*
 
-A **scope** structures the network. It is a lane read on its own — sourcing, production, distribution, a region, a business unit — or the inside of an actor, such as the lines of a plant. Scopes form a tree, and every [actor](#actor) is in exactly one of them. Nesting has one meaning, to structure the model: regions of a company, zones of a factory. It says nothing about drawing.
+A **scope** classifies actors: sourcing, production, distribution, a region, a business unit, a partner. It structures nothing else.
 
-- A dataset has one **global scope**, the root of the tree. The engine creates it with the dataset, as it creates every singleton, and it is never deleted. An actor created with no scope is in the global scope.
-- A scope other than the global scope has exactly one **container**: either **a scope**, which the scope is then a **lane** of, or **an actor**, which the scope is then the **interior** of. It is never both (`scope_one_container`), and it has one unless it is the global scope (`scope_has_container`). The global scope has none.
-- An actor owns at most one interior (`interior_unique`). The containers of a scope never lead back to it: a scope is never inside itself, through lanes or through the interiors of its actors (`container_acyclic`).
-- A **level** is the global scope or an interior, with the lanes it holds at any depth. The level of a scope is the level that holds it, and the level of an actor is the level of its scope. Whether two scopes are in the same level is the language's [derived relation](implementation.md#needs-of-the-language) `level`, the scope at the root of the lanes that lead to it.
-- A lane has a **type**, an instance of `scope_type` such as a region, a market, a subsidiary or a partner, which says what the lane stands for and which a tool uses for its look. The type is mandatory for a lane (`lane_has_type`) and can change. The interior of an actor and the global scope have none (`container_has_no_type`): they are of another nature.
-- A scope is named among the scopes that share its container, and a lane can be renamed. The interior of an actor takes no new name: it is the detail of its actor, which is renamed instead. An actor is named in its level (see [Actor](#actor) and [Names](schemas.md#names)).
-- A flow connecting actors of different scopes crosses their boundary, and a flow stays in its level (see [Flow](#flow)).
-- Scopes are instances of the dataset, never of a type library: a library holds types only. How lanes sit side by side in a drawing belongs to the graph module and not to the model.
-
-## Interior
-
-*Definition.*
-
-The **interior** of an actor is a scope that holds the actors inside it: the lines of a plant, the applications of an IT landscape. It is the detail of the actor, in the same dataset, and the level it opens is read on its own.
-
-The held item of the owner of an interior is where the two levels meet. An outer flow reaches it and an inner flow leaves it, so what links the outside to the inside is the held item the two flows share. No link from flow to flow exists, and the model has no other way to link the two levels.
-
-- An actor with an interior keeps its held items, which are where the two levels meet. It may also hold items that no inner flow uses.
-- The [name](#item-at-actor) of a held item tells the held items of one item apart. When an item enters the plant for two lines through one stock, the plant holds it once; when each line has its own supply, the plant holds it twice, under two names.
-- The [Balance](#balance) judges each of these held items on its own, as every held item.
+- An actor has at most one scope. A scope holds no scope, and no rule of the network reads the scope of an actor.
+- A scope has a name, unique among the scopes of the dataset, which can change.
+- A scope has a **type**, an instance of `scope_type` such as a region, a market, a subsidiary or a partner, which says what the scope stands for and which a tool uses for its look. The type is mandatory and can change.
+- Deleting a scope keeps its actors, which have no scope afterwards.
+- Scopes are instances of the dataset, never of a type library: a library holds types only. How a tool draws them belongs to the graph module and not to the model.
 
 ## Worked Example
 
 *Example.*
 
-The plant `Lyon` has an interior with two lines, `Line 1` and `Line 2`. Two suppliers, `Supplier 1` and `Supplier 2`, deliver the component `Part A`. All the actors hold `Part A`; the held items of the lines and the suppliers have no name.
+A supplier, `Supplier 1`, delivers the component `Part A` to the plant `Lyon`, which assembles the finished product `Pump` and ships it to the customer `Customer 1`. A second supplier, `Supplier 2`, delivers `Part A` for quality control first.
 
-**Each supplier feeds one line.** `Lyon` holds `Part A` twice, under the names `for Line 1` and `for Line 2`, which are its two held items.
-
-| Flow | From | To |
-| --- | --- | --- |
-| Delivery | `Supplier 1` / `Part A` | `Lyon` / `Part A` named `for Line 1` |
-| Delivery | `Supplier 2` / `Part A` | `Lyon` / `Part A` named `for Line 2` |
-| Supply | `Lyon` / `Part A` named `for Line 1` | `Lyon / Line 1` / `Part A` |
-| Supply | `Lyon` / `Part A` named `for Line 2` | `Lyon / Line 2` / `Part A` |
-
-**Both suppliers feed both lines.** `Lyon` holds `Part A` once, with no name, which is its one held item.
+`Lyon` holds `Part A` twice, under no name and under the name `to inspect`, and holds `Pump`.
 
 | Flow | From | To |
 | --- | --- | --- |
 | Delivery | `Supplier 1` / `Part A` | `Lyon` / `Part A` |
-| Delivery | `Supplier 2` / `Part A` | `Lyon` / `Part A` |
-| Supply | `Lyon` / `Part A` | `Lyon / Line 1` / `Part A` |
-| Supply | `Lyon` / `Part A` | `Lyon / Line 2` / `Part A` |
+| Delivery | `Supplier 2` / `Part A` | `Lyon` / `Part A` named `to inspect` |
+| Release | `Lyon` / `Part A` named `to inspect` | `Lyon` / `Part A` |
+| Delivery | `Lyon` / `Pump` | `Customer 1` / `Pump` |
 
-The two cases differ by the held items of the plant, and nothing else changes: the actors, the flows between actors and the lines are the same. Each delivery is a flow of the outer level, between the global scope's actors and `Lyon`, and each supply is a flow between `Lyon` and an actor of its interior, so both satisfy `flow_stays_in_level`. A flow from `Supplier 1` straight to `Line 1` would not: the two actors are in different levels, and `Supplier 1` owns no interior. The balance judges each of the held items of the plant, `Lyon` / `Part A` named `for Line 1` and `for Line 2` in the first case and the single `Lyon` / `Part A` in the second: each has an entry, a delivery, and an exit, a supply.
+The inside of `Lyon` is what it holds, the flow `Release` between two of its own held items, and a transformation that consumes `Part A` and produces `Pump`. The balance judges each held item of the plant on its own: `Part A` named `to inspect` has an entry, a delivery, and an exit, the release; `Part A` has two entries and an exit, the transformation; `Pump` has an entry, the transformation, and an exit, a delivery.
 
 ## Location
 
@@ -303,10 +279,8 @@ flowchart TB
     FLOW_TYPE -->|"0..1 types 0..*"| FLOW
     ROUTE_TYPE -->|"1 categorizes 0..*"| ROUTE
     LOCATION -->|"0..1 locates 0..*"| ACTOR
-    SCOPE_TYPE -->|"0..1 types lanes 0..*"| SCOPE
-    SCOPE -->|"1 holds 0..*"| ACTOR
-    SCOPE -->|"0..1 contains lanes 0..*"| SCOPE
-    ACTOR -->|"0..1 owns interior 0..1"| SCOPE
+    SCOPE_TYPE -->|"1 types 0..*"| SCOPE
+    SCOPE -->|"0..1 classifies 0..*"| ACTOR
     ACTOR -->|"1 owns 0..*"| ITEM_AT_ACTOR
     ACTOR -->|"1 owns 0..*"| TRANSFORMATION
     ITEM -->|"1 held as 0..*"| ITEM_AT_ACTOR

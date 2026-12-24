@@ -61,7 +61,6 @@ describe("SCFLOW schemas", () => {
       "route_stop",
       "scope_type",
       "scope",
-      "global_scope",
       "location",
       "document_note",
     ]);
@@ -103,7 +102,7 @@ describe("SCFLOW schemas", () => {
   it("gives a name of the right type and a name_scope to every schema referred to by name, and a name to no other", () => {
     type Schema = { name: string; name_scope?: string[]; properties?: { name: string; type: string; default_value?: unknown; mandatory?: boolean }[] };
     const expected: Record<string, { type: string; scope: string[] }> = {
-      actor: { type: "string", scope: ["scope.level.owner_actor"] },
+      actor: { type: "string", scope: [] },
       transformation: { type: "string", scope: ["actor"] },
       item: { type: "string", scope: [] },
       route: { type: "string", scope: [] },
@@ -114,7 +113,7 @@ describe("SCFLOW schemas", () => {
       route_type: { type: "localized_string", scope: [] },
       transformation_type: { type: "localized_string", scope: [] },
       scope_type: { type: "localized_string", scope: [] },
-      scope: { type: "localized_string", scope: ["parent_scope", "owner_actor"] },
+      scope: { type: "localized_string", scope: [] },
     };
     for (const schema of SCHEMAS.schemas as unknown as Schema[]) {
       const name = schema.properties?.find((p) => p.name === "name");
@@ -347,21 +346,10 @@ describe("SCFLOW schemas", () => {
     expect(SCHEMAS.schemas.map((s) => s.name)).not.toContain("flow_network");
   });
 
-  it("keeps a scope to a name, a description, a container and its level", () => {
-    const scope = SCHEMAS.schemas.find((s) => s.name === "scope") as { properties: { name: string }[] };
-    expect(scope.properties.map((p) => p.name)).toEqual(["name", "description", "parent_scope", "owner_actor", "type", "level"]);
-  });
-
-  it("creates a scope as a lane of the global scope", async () => {
-    const { mcl, locator } = await setup();
-    const { after } = await mcl.runCommand(locator, {
-      kind: "create",
-      schema: "scope",
-      input: { name: { en: "Make" } },
-    });
-    const global = (await mcl.runCommand(locator, { kind: "query", schema: "global_scope" })).after[0];
-    expect(after[0]).toMatchObject({ name: { en: "Make" }, parent_scope: global.id, level: global.id });
-    expect(typeof after[0].id).toBe("string");
+  it("keeps a scope to a name, a description and a mandatory type", () => {
+    const scope = SCHEMAS.schemas.find((s) => s.name === "scope") as { properties: { name: string; mandatory?: boolean }[] };
+    expect(scope.properties.map((p) => p.name)).toEqual(["name", "description", "type"]);
+    expect(scope.properties.find((p) => p.name === "type")?.mandatory).toBe(true);
   });
 
   it("refuses a scope without any name language", async () => {
@@ -834,32 +822,23 @@ describe("SCFLOW schemas", () => {
     return actorType.after[0].id;
   }
 
-  it("gives an actor no parent_actor, and a mandatory scope that its type does not default", () => {
+  it("gives an actor no parent_actor, and an optional scope with no default", () => {
     const actor = SCHEMAS.schemas.find((s) => s.name === "actor") as {
       properties: { name: string; mandatory?: boolean; default_value?: unknown }[];
     };
     expect(actor.properties.map((p) => p.name)).not.toContain("parent_actor");
-    expect(actor.properties.find((p) => p.name === "scope")).toMatchObject({ mandatory: true });
+    expect(actor.properties.find((p) => p.name === "scope")?.mandatory).toBeFalsy();
     expect(actor.properties.find((p) => p.name === "scope")?.default_value).toBeUndefined();
   });
 
-  it("holds the actors of a scope in actors, its lanes in lanes, and the interior of an actor in interior", async () => {
+  it("holds the actors of a scope in actors", async () => {
     const { mcl, locator } = await setup();
     const type = await createSiteType(mcl, locator);
-    const global = (await mcl.runCommand(locator, { kind: "query", schema: "global_scope" })).after[0];
-    const plant = (await mcl.runCommand(locator, { kind: "create", schema: "actor", input: { name: "Plant", type } })).after[0];
-    const interior = (await mcl.runCommand(locator, { kind: "create", schema: "scope", input: { name: { en: "Lines" }, owner_actor: plant.id } })).after[0];
-    const lane = (await mcl.runCommand(locator, { kind: "create", schema: "scope", input: { name: { en: "Cell" }, parent_scope: interior.id } })).after[0];
-    const line = (await mcl.runCommand(locator, { kind: "create", schema: "actor", input: { name: "Line 1", type, scope: lane.id } })).after[0];
+    const scope = (await mcl.runCommand(locator, { kind: "create", schema: "scope", input: { name: { en: "Make" } } })).after[0];
+    const actor = (await mcl.runCommand(locator, { kind: "create", schema: "actor", input: { name: "Plant", type, scope: scope.id } })).after[0];
 
-    const read = async (schema: string, id: string) => (await mcl.runCommand(locator, { kind: "query", schema, filters: { id } })).after[0];
-    expect((await read("actor", plant.id)).interior).toBe(interior.id);
-    expect((await read("scope", interior.id)).lanes).toEqual([lane.id]);
-    expect((await read("scope", lane.id)).actors).toEqual([line.id]);
-    expect((await read("global_scope", global.id)).actors).toEqual([plant.id]);
-    // the level of a lane is the interior it sits in, the level of the interior is itself
-    expect((await read("scope", lane.id)).level).toBe(interior.id);
-    expect((await read("scope", interior.id)).level).toBe(interior.id);
+    const read = (await mcl.runCommand(locator, { kind: "query", schema: "scope", filters: { id: scope.id } })).after[0];
+    expect(read.actors).toEqual([actor.id]);
   });
 
 

@@ -16,12 +16,12 @@ Give the name as short as it stays unambiguous, and never an id that you were no
 | `actor_type` | localized | the dataset | `<actor_type>` |
 | `item_type` | localized | the dataset | `<item_type>` |
 | `flow_type` | localized | the dataset | `<flow_type>` |
-| `actor` | plain text | the first of `scope.level.owner_actor` that is set | `<scope.level.owner_actor> / <actor>` |
+| `actor` | plain text | the dataset | `<actor>` |
 | `item` | plain text | the dataset | `<item>` |
 | `transformation_type` | localized | the dataset | `<transformation_type>` |
 | `transformation` | plain text | the first of `actor` that is set | `<actor> / <transformation>` |
 | `route_type` | localized | the dataset | `<route_type>` |
 | `route` | plain text | the dataset | `<route>` |
 | `scope_type` | localized | the dataset | `<scope_type>` |
-| `scope` | localized | the first of `parent_scope`, `owner_actor` that is set | `<parent_scope> / <scope>` |
+| `scope` | localized | the dataset | `<scope>` |
 | `location` | plain text | the dataset | `<location>` |

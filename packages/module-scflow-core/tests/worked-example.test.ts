@@ -2,85 +2,42 @@ import { describe, expect, it } from "vitest";
 import { setupActions } from "./actions-helpers.js";
 
 /**
- * The worked example of `docs/spec/flow-model.md`, Worked Example: the plant `Lyon` has an interior with two lines,
- * two suppliers deliver `Part A`, and the plant holds it twice (two held items) or once (one held item).
+ * The worked example of `docs/spec/flow-model.md`, Worked Example: the plant `Lyon` receives `Part A` from two
+ * suppliers, one of them for quality control first, assembles `Pump` and ships it to a customer.
  */
-async function plant() {
+async function lyon() {
   const ctx = await setupActions();
   const { run } = ctx;
   await run("scflow/create_actor_type", { name: "Site", domains: ["physical"] });
   await run("scflow/create_item_type", { name: "Component", domain: "physical" });
   await run("scflow/create_item", { name: "Part A", type: "Component" });
-  await run("scflow/create_actor", { name: "Supplier 1", type: "Site" });
-  await run("scflow/create_actor", { name: "Supplier 2", type: "Site" });
-  await run("scflow/create_actor", { name: "Lyon", type: "Site" });
-  await run("scflow/create_scope", { name: "Lyon lines", owner_actor: "Lyon" });
-  await run("scflow/create_actor", { name: "Line 1", type: "Site", scope: "Lyon lines" });
-  await run("scflow/create_actor", { name: "Line 2", type: "Site", scope: "Lyon lines" });
-  // each supplier is a source of the part, each line a demand for it
+  await run("scflow/create_item", { name: "Pump", type: "Component" });
+  for (const name of ["Supplier 1", "Supplier 2", "Lyon", "Customer 1"]) await run("scflow/create_actor", { name, type: "Site" });
   for (const actor of ["Supplier 1", "Supplier 2"]) await run("scflow/add_source", { actor, item: "Part A" });
-  for (const actor of ["Line 1", "Line 2"]) await run("scflow/add_demand", { actor, item: "Part A" });
+  await run("scflow/add_demand", { actor: "Customer 1", item: "Pump" });
+  await run("scflow/create_flow", { source: "Supplier 1", destination: "Lyon", item: "Part A" });
+  await run("scflow/create_flow", { source: "Supplier 2", destination: "Lyon", item: "Part A", destination_name: "to inspect" });
+  await run("scflow/create_transformation_type", { name: "Assembly" });
+  await run("scflow/define_process", { actor: "Lyon", transformation_type: "Assembly", name: "Assemble", consumed_items: ["Part A"], produced_items: ["Pump"] });
+  await run("scflow/create_flow", { source: "Lyon", destination: "Customer 1", item: "Pump" });
   return ctx;
 }
 
-const flow = (run: Awaited<ReturnType<typeof plant>>["run"], params: Record<string, unknown>) =>
-  run("scflow/create_flow", { item: "Part A", ...params });
+describe("the worked example of a plant drawn with its held items", () => {
+  it("closes the balance with the flow between two held items of the plant", async () => {
+    const { run, query } = await lyon();
 
-describe("the worked example of interiors and the held items of their owner", () => {
-  it("each supplier feeds one line: the plant holds the part twice, and each of its two held items is judged on its own", async () => {
-    const { run, query } = await plant();
+    await run("scflow/create_flow", { source: "Lyon", source_name: "to inspect", destination: "Lyon", item: "Part A" });
 
-    await flow(run, { source: "Supplier 1", destination: "Lyon", destination_name: "for Line 1" });
-    await flow(run, { source: "Supplier 2", destination: "Lyon", destination_name: "for Line 2" });
-    await flow(run, { source: "Lyon", source_name: "for Line 1", destination: "Line 1" });
-    await flow(run, { source: "Lyon", source_name: "for Line 2", destination: "Line 2" });
-
-    const held = (await query("item_at_actor")).filter((record) => record.name !== "");
-    expect(held.map((record) => record.name).sort()).toEqual(["for Line 1", "for Line 2"]);
-    expect((await query("flow")).length).toBe(4);
-    // the two held items of the plant have an entry and an exit, and so do the suppliers and the lines: nothing is open
+    expect(await query("flow")).toHaveLength(4);
     expect((await run<any>("scflow/inspect_balance", {})).open).toEqual([]);
   });
 
-  it("both suppliers feed both lines: the plant holds the part once, a single held item", async () => {
-    const { run, query } = await plant();
-
-    await flow(run, { source: "Supplier 1", destination: "Lyon" });
-    await flow(run, { source: "Supplier 2", destination: "Lyon" });
-    await flow(run, { source: "Lyon", destination: "Line 1" });
-    await flow(run, { source: "Lyon", destination: "Line 2" });
-
-    const lyon = (await query("actor", { name: "Lyon" }))[0];
-    expect(await query("item_at_actor", { actor: lyon.id })).toHaveLength(1);
-    expect((await run<any>("scflow/inspect_balance", {})).open).toEqual([]);
-  });
-
-  it("judges each held item of the plant on its own: one with no exit is reported, the other one is not", async () => {
-    const { run } = await plant();
-
-    await flow(run, { source: "Supplier 1", destination: "Lyon", destination_name: "for Line 1" });
-    await flow(run, { source: "Supplier 2", destination: "Lyon", destination_name: "for Line 2" });
-    await flow(run, { source: "Lyon", source_name: "for Line 1", destination: "Line 1" });
+  it("judges each held item of the plant on its own: the one with no exit is reported", async () => {
+    const { run } = await lyon();
 
     const { open } = await run<any>("scflow/inspect_balance", {});
-    expect(open).toHaveLength(2);
-    expect(open).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ actor: "Lyon", item: "Part A", name: "for Line 2", missing: ["exit"] }),
-        expect.objectContaining({ actor: "Line 2", item: "Part A", missing: ["entry"] }),
-      ]),
-    );
-  });
 
-  it("refuses a flow from Supplier 1 straight to Line 1, which are in different levels, and writes nothing", async () => {
-    const { run, query } = await plant();
-
-    await expect(flow(run, { source: "Supplier 1", destination: "Line 1" })).rejects.toMatchObject({
-      code: "rule_violation",
-      details: { rule: "flow_stays_in_level" },
-    });
-
-    expect(await query("flow")).toHaveLength(0);
-    expect((await query("item_at_actor")).filter((record) => record.actor !== undefined && record.name === "")).toHaveLength(4);
+    expect(open).toEqual([expect.objectContaining({ actor: "Lyon", item: "Part A", name: "to inspect", missing: ["exit"] })]);
   });
 });

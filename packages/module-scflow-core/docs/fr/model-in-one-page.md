@@ -1,6 +1,6 @@
 # Le modèle en une page
 
-Un modèle de flux de la supply chain est une carte du fonctionnement d'une supply chain. Il répond à quatre questions : **qui** est dans le réseau, **quoi** circule ou est détenu, **comment** cela circule, et **à quel niveau de détail** on le regarde. Cette page donne tout le modèle avec un seul exemple, une usine qui approvisionne un client par un entrepôt. Rien ici ne demande l'application : c'est le vocabulaire qu'elle affiche.
+Un modèle de flux de la supply chain est une carte du fonctionnement d'une supply chain. Il répond à quatre questions : **qui** est dans le réseau, **quoi** circule ou est détenu, **comment** cela circule, et **comment les acteurs sont classés**. Cette page donne tout le modèle avec un seul exemple, une usine qui approvisionne un client par un entrepôt. Rien ici ne demande l'application : c'est le vocabulaire qu'elle affiche.
 
 ## Acteurs, items et flux
 
@@ -37,11 +37,11 @@ Les transformations relient les flux qui arrivent chez un acteur à ceux qui en 
 
 Chaque acteur, item et flux a un **type** qui lui donne son sens métier : Usine, Client, Produit fini, Commande. Les types viennent de bibliothèques partagées, une bibliothèque de base par domaine. Un secteur ou une entreprise ajoute ses propres types sans changer le modèle. Les types rendent les cartes comparables d'un projet à l'autre.
 
-## Niveaux
+## Périmètres
 
-Un réseau se lit à plusieurs niveaux. L'usine est une case sur la carte du réseau entier. Ouvrez-la : son **intérieur** est un réseau plus fin, avec les lignes de production et les zones de stockage. Un acteur porte son détail en lui, et le stock de l'acteur est l'endroit où les deux niveaux se rejoignent. Dans un niveau, des **périmètres** regroupent les acteurs en couloirs, comme l'approvisionnement, la production ou la distribution, chacun lisible seul.
+Un **périmètre** classe les acteurs, comme l'approvisionnement, la production, la distribution ou une région. Un acteur en a au plus un.
 
-Un flux reste dans son niveau. Pour suivre un produit d'un fournisseur jusqu'à une ligne de production, il entre dans l'usine au niveau extérieur et atteint la ligne au niveau intérieur.
+Le réseau n'a qu'un niveau : un acteur ne contient aucun acteur. Ce qui se passe dans l'usine se lit sur l'usine elle-même : ce qu'elle détient, ce qu'elle transforme et les flux entre ses propres stocks. Un site qui demande son propre réseau, avec ses lignes de production et ses zones de stockage, se décrit dans un autre document.
 
 ## Où le réseau commence et finit
 

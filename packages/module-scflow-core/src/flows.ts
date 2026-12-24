@@ -68,7 +68,7 @@ export async function getCommonFlowDomains(
  * `input.description` and `input.tags` when they are given. The source and the
  * destination of the flow are not stored: they are the actors of its held items.
  * The engine refuses a breach of the rules of a flow, such as `flow_same_item`,
- * `flow_stays_in_level`, `flow_unique` and `flow_item_type_domain`.
+ * `flow_unique` and `flow_item_type_domain`.
  *
  * @returns The created flow.
  * @throws When an actor, the item or a route does not exist, when the two held

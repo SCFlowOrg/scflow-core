@@ -43,8 +43,8 @@ function nextVersion(): Manifest {
   location.properties.find((property: Manifest) => property.name === "timezone").name = "time_zone";
   return {
     ...manifest,
-    version: "4.0.0",
-    migrations: [{ to: "4.0.0", rename_property: { schema: "location", from: "timezone", to: "time_zone" } }],
+    version: "4.1.0",
+    migrations: [{ to: "4.1.0", rename_property: { schema: "location", from: "timezone", to: "time_zone" } }],
   };
 }
 
@@ -118,8 +118,8 @@ describe("phase C", () => {
 
     const reopened = await environmentWith(nextVersion()).datasets.restore("js:upgraded", dump, "json");
 
-    expect(reopened.upgrades).toMatchObject([{ module: "scflow:core", to: "4.0.0" }]);
-    expect(reopened.modules).toMatchObject([{ module: "scflow:core", version: "4.0.0", state: "current" }]);
+    expect(reopened.upgrades).toMatchObject([{ module: "scflow:core", to: "4.1.0" }]);
+    expect(reopened.modules).toMatchObject([{ module: "scflow:core", version: "4.1.0", state: "current" }]);
     const [location] = (await reopened.query({ query: "scflow.location" })).after as TransientObject[];
     expect(location).toMatchObject({ time_zone: "Europe/Paris" });
     expect(location).not.toHaveProperty("timezone");
@@ -144,18 +144,17 @@ describe("phase C", () => {
     await dataset.run("scflow/create_item_type", { name: "Part", domain: "physical" });
     await dataset.run("scflow/create_item", { name: "Bolt", type: "Part" });
     await dataset.run("scflow/create_actor", { name: "Plant", type: "Site" });
-    await dataset.run("scflow/create_actor", { name: "Supplier", type: "Site" });
-    await dataset.run("scflow/create_scope", { name: "Lines", owner_actor: "Plant" });
-    await dataset.run("scflow/create_actor", { name: "Line", type: "Site", scope: "Lines" });
-    // the supplier is in the global level and the line in the interior of the plant: the rule would refuse this flow
-    const flow = await dataset.run("scflow/create_flow", { source: "Supplier", destination: "Line", item: "Bolt" });
-    const id = (flow.result as TransientObject).id;
+    await dataset.run("scflow/create_item_type", { name: "Money", domain: "financial" });
+    await dataset.run("scflow/create_item", { name: "Euro", type: "Money" });
+    // a site is physical only, so the rule would refuse that it holds money
+    const held = await dataset.run("scflow/hold_item", { actor: "Plant", item: "Euro" });
+    const id = (held.result as TransientObject).id;
 
     await expect(
       environmentWith(current()).datasets.restore("js:broken", await dataset.dump("json"), "json"),
     ).rejects.toMatchObject({
       code: "rule_violation",
-      details: { violations: [{ rule: "flow_stays_in_level", schema: "scflow.flow", key: id }] },
+      details: { violations: [{ rule: "held_item_domain", schema: "scflow.item_at_actor", key: id }] },
     });
   });
 });

@@ -10,7 +10,7 @@ import { setupActions } from "./actions-helpers.js";
 
 const SCHEMAS = ["scope_type", "scope", "actor_type", "item_type", "flow_type", "location", "actor", "item", "route_type", "route", "route_stop", "flow", "item_at_actor", "transformation_type", "transformation", "transformation_line", "conversion", "source", "demand", "note", "document_note"];
 
-/** A network with every kind of entity, in two languages, with two plants that each have a line. */
+/** A network with every kind of entity, in two languages, with two plants and two lines. */
 async function network() {
   const ctx = await setupActions({ languages: ["fr", "en"] });
   const { run } = ctx;
@@ -23,11 +23,8 @@ async function network() {
   await run("scflow/create_location", { name: "Lyon site", city: "Lyon", country_code: "FR" });
   await run("scflow/create_actor", { name: "Lyon", type: "Site", location: "Lyon site", description: { fr: "Usine de Lyon", en: "Lyon plant" }, tags: ["main"] });
   await run("scflow/create_actor", { name: "Paris", type: "Site" });
-  await run("scflow/create_scope", { name: "Lyon lines", owner_actor: "Lyon" });
-  await run("scflow/create_scope", { name: "Paris lines", owner_actor: "Paris" });
-  // the sheets do not yet tell two actors of one name apart by the owner of their level: one `Line` here
-  await run("scflow/create_actor", { name: "Line 1", type: "Machine", scope: "Lyon lines" });
-  await run("scflow/create_actor", { name: "Line 2", type: "Machine", scope: "Paris lines" });
+  await run("scflow/create_actor", { name: "Line 1", type: "Machine", scope: "Plants" });
+  await run("scflow/create_actor", { name: "Line 2", type: "Machine" });
   await run("scflow/create_item", { name: "Bolt", type: "Part" });
   await run("scflow/create_item", { name: "Frame", type: "Part" });
   await run("scflow/hold_item", { actor: "Lyon", item: "Bolt" });
@@ -66,10 +63,9 @@ describe("the whole dataset of scflow:core through sheets", () => {
     expect(skipped).toEqual([]);
     expect(JSON.stringify(sheets)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/);
     // a flow links two held items, each named by its actor and its item
-    // a scope sheet gives the type of a lane by its name, and none for an interior
+    // a scope sheet gives the type of a scope by its name
     const scopes = sheets.find((s) => s.name === "scope")!.rows;
     expect(scopes.find((r) => r["name (en)"] === "Plants")).toMatchObject({ type: "Marché" });
-    expect(scopes.filter((r) => r.owner_actor).map((r) => r.type)).toEqual([null, null]);
     expect(sheets.find((s) => s.name === "flow")!.rows.map((r) => [r.from_held_item, r.to_held_item])).toEqual([
       ["Lyon | Bolt", "Paris | Bolt"],
       ["Paris | Bolt", "Lyon | Bolt"],

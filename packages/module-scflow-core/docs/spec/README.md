@@ -11,7 +11,7 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [Cross-Functional Dialogue](why-modelling-flows.md#cross-functional-dialogue): One map supports dialogue between supply chain, operations, IT, finance and CSR
 - [Durable Flow Map](why-modelling-flows.md#durable-flow-map): A flow map outlives the tool and the mission that produced it: open, auditable, reusable
 - [Scoping Granularity](why-modelling-flows.md#scoping-granularity): The model works at scoping granularity, a macro network of up to several hundred actors, not operational detail
-- [Hierarchical Networks](why-modelling-flows.md#hierarchical-networks): An actor can open into an interior, a finer level of the same network, and a network groups its actors into swim lanes
+- [Detail In Another Document](why-modelling-flows.md#detail-in-another-document): The network has one level; a site that needs a network of its own is another document, and scopes classify actors
 - [Typed Vocabulary](why-modelling-flows.md#typed-vocabulary): Every actor and item has a type from a shared, extensible vocabulary (industry verticals, company-specific types)
 - [Cross-Functional Overlays](why-modelling-flows.md#cross-functional-overlays): Transverse dimensions (risk, carbon, tariffs, working capital) can be projected onto the network without changing the core
 - [Representation Independence](why-modelling-flows.md#representation-independence): Business content is complete on its own; representations (map, Sankey, tiering) reference it, never the reverse
@@ -22,8 +22,8 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 
 - [Flow Network](flow-model.md#flow-network): A network describes items moving between actors on flows
 - [Flow Domain](flow-model.md#flow-domain): The four domains: physical, information, financial, service
-- [Actor](flow-model.md#actor): Where items are consumed, created, transformed, stored or queued; belongs to one or more domains, to one scope, and may own an interior
-- [Flow](flow-model.md#flow): Links two held items that carry the same item; its actors and its item are derived; stays in its level; has an optional flow type
+- [Actor](flow-model.md#actor): Where items are consumed, created, transformed, stored or queued; belongs to one or more domains, has at most one scope, and holds no actor
+- [Flow](flow-model.md#flow): Links two held items that carry the same item; its actors and its item are derived; has an optional flow type
 - [Route](flow-model.md#route): How flows travel: the instance, with a route type, ordered stops, a schedule and lead times; optional on a flow
 - [Item](flow-model.md#item): What moves on a flow and is held at an actor; exactly one domain; a family at scoping granularity
 - [Typing](flow-model.md#typing): Every actor, item and transformation has a mandatory type and a flow an optional one, which can change and carries its description and, except for a transformation, its domains
@@ -33,9 +33,8 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [Source](flow-model.md#source): Where a held item enters the network from outside it; several per held item, each open to the facets of a module
 - [Demand](flow-model.md#demand): Where a held item leaves the network to outside it; the mirror of a source
 - [Balance](flow-model.md#balance): A held item needs an entry and an exit, by flow, transformation, conversion or boundary; the held items without are listed, never refused
-- [Scope](flow-model.md#scope): A tree that structures the network: a global scope, lanes, and the interior of an actor; every actor is in one scope, and a level is the global scope or an interior
-- [Interior](flow-model.md#interior): The inside of an actor, and the held item of its owner where the two levels meet
-- [Worked Example](flow-model.md#worked-example): A plant with an interior and two suppliers that each feed one line, then both lines
+- [Scope](flow-model.md#scope): A classification of actors, with a name and a type
+- [Worked Example](flow-model.md#worked-example): A plant drawn with its held items, its transformation and the flow between its own held items
 - [Location](flow-model.md#location): A geographic place or site where actors operate; shared by any number of actors
 - [Note](flow-model.md#note): A free-form annotation on any entity of the network, owned by it and written in one or more languages
 - [Flow Model Overview](flow-model.md#flow-model-overview): ER diagram of the flow model concepts
@@ -71,9 +70,8 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [route_type](schemas.md#route_type): A category of transport or exchange, such as road, sea or EDI, with the one flow domain it belongs to
 - [route](schemas.md#route): How flows travel, an instance of a route type: its route type, a schedule and the bidirectional flag
 - [route_stop](schemas.md#route_stop): One ordered stop of a route, at an actor, with the lead time from the previous stop
-- [scope_type](schemas.md#scope_type): A type of scope, what a lane means such as a region, a market, a subsidiary or a partner
-- [scope](schemas.md#scope): A node of the tree that structures the network, a lane of another scope or the interior of an actor
-- [global_scope](schemas.md#global_scope): The root of the tree of scopes, a singleton created with the dataset
+- [scope_type](schemas.md#scope_type): A type of scope, what a scope stands for such as a region, a market, a subsidiary or a partner
+- [scope](schemas.md#scope): A classification of actors
 - [location](schemas.md#location): A geographic place or site where actors operate
 - [document_note](schemas.md#document_note): A titled text about the document as a whole
 
@@ -86,11 +84,11 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [Schemas Package](implementation.md#schemas-package): `@scfloworg/module-scflow-core` is the module `scflow:core`, declared in its manifest `module.yaml`; the schemas are compiled to TypeScript at build time and exported as `SCHEMAS`
 - [SCFLOW Model Contribution](implementation.md#scflow-model-contribution): scflow-plugin installs the module `scflow:core` in its environment.
 - [Type Libraries](implementation.md#type-libraries): Type libraries are datasets of actor, item, flow and transformation type instances, imported by a network through CORE's import
-- [Network Rules](implementation.md#network-rules): The twenty-three rules a network satisfies, each declared on a schema with a stable name reported in `rule_violation`
-- [Needs Of The Language](implementation.md#needs-of-the-language): What the model asks of the meta-model that it does not give yet: a derived `level`, a path in `name_scope`, an `acyclic` through several relations, a `unique` that counts an empty relation
+- [Network Rules](implementation.md#network-rules): The sixteen rules a network satisfies, each declared on a schema with a stable name reported in `rule_violation`
+- [Needs Of The Language](implementation.md#needs-of-the-language): What the model asked of the meta-model: a `unique` that counts an empty relation
 - [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions): `route_serves_flow` cannot be declared, so the actions that can break it check it; a stop that ends no flow, such as a depot, is a normal case listed by inspect_route
 - [Lead Time Of A Flow](implementation.md#lead-time-of-a-flow): leadTimeOnRoute derives the lead time of a flow from the legs of its route, summing ISO 8601 durations component by component
 - [Network Check](implementation.md#network-check): The engine refuses a breach of a network rule at the end of any transaction; there is no separate check
 - [Balance Of Held Items](implementation.md#balance-of-held-items): balanceOf and the read action scflow/inspect_balance list the held items without an entry or an exit, for a person and for an assistant; nothing is refused
 - [Common Flow Domains And Flow Creation](implementation.md#common-flow-domains-and-flow-creation): getCommonFlowDomains lists the flow domains common to two actors, and createFlow creates one flow between the held items of two actors
-- [Actor Creation](implementation.md#actor-creation): createActor creates an actor and puts it in the global scope when no scope is given
+- [Actor Creation](implementation.md#actor-creation): createActor creates an actor, with a scope only when one is given

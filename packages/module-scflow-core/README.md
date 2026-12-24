@@ -33,9 +33,8 @@ its skill, and that the skill is offered by `use_skill` only with those actions.
 
 - `SCHEMAS`: the scalar types and schemas, compiled from `module.yaml`.
 - `createActor(mcl, locator, { name, type, scope?, location?, description?, tags? })`: creates an
-  actor and returns it. An actor is always in a scope: it takes `scope` when given, and the
-  global scope otherwise. It is at `location` when given and at none otherwise. It throws when
-  the type, the given scope or the given location does not exist.
+  actor and returns it. It has the `scope` and the `location` when given and none otherwise. It
+  throws when the type, the given scope or the given location does not exist.
 - `getCommonFlowDomains(mcl, locator, { source, destination })`: read-only; returns the flow
   domains common to the two actors. An interface uses it to accept or refuse a drag and
   drop: an empty list refuses it. It throws when an actor does not exist.

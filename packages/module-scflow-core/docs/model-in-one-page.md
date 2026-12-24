@@ -1,6 +1,6 @@
 # The model in one page
 
-A supply chain flow model is a map of how a supply chain works. It answers four questions: **who** is in the network, **what** moves or is held, **how** it moves, and **at which level of detail** you look at it. This page gives the whole model with one example, a plant that supplies a customer through a warehouse. Nothing here needs the application: it is the vocabulary the application shows.
+A supply chain flow model is a map of how a supply chain works. It answers four questions: **who** is in the network, **what** moves or is held, **how** it moves, and **how the actors are classified**. This page gives the whole model with one example, a plant that supplies a customer through a warehouse. Nothing here needs the application: it is the vocabulary the application shows.
 
 ## Actors, items and flows
 
@@ -37,11 +37,11 @@ Transformations are what connect the flows that reach an actor to the flows that
 
 Every actor, item and flow has a **type** that gives it its business meaning: Plant, Customer, Finished product, Order. The types come from shared libraries, one base library for each domain. A sector or a company adds its own types without changing the model. Types make maps comparable from one project to another.
 
-## Levels
+## Scopes
 
-A network is read at several levels. The plant is one box on the map of the whole network. Open it, and its **interior** is a finer network of its own: the production lines, the storage areas. An actor holds the detail inside itself, and the stock of the actor is where the two levels meet. Inside a level, **scopes** group actors into lanes, such as sourcing, production or distribution, each readable on its own.
+A **scope** classifies actors, such as sourcing, production, distribution or a region. An actor has at most one.
 
-A flow stays within its level. To follow a product from a supplier to a production line, it enters the plant on the outer level and reaches the line on the inner one.
+The network has one level: an actor holds no actor. What happens inside the plant is read on the plant itself: what it holds, what it transforms, and the flows between its own stocks. A site that needs a network of its own, with its production lines and storage areas, is described in another document.
 
 ## Where the network begins and ends
 
