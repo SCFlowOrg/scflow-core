@@ -686,13 +686,13 @@ scflow/connect_transformation_line {"transformation":"<transformation>","held_it
 
 ### `scflow/define_process`
 
-Define a process. Creates a named transformation of a given type at an actor, makes the actor hold the consumed and produced items that it does not hold yet, and attaches a line for each of them, in one step. Every item must be in a domain of the actor. Returns the transformation and its lines.
+Define a process. Creates a named transformation of a given type at an actor, makes the actor hold the consumed and produced items that it does not hold yet, and attaches a line for each of them, in one step. Every item must be in a domain of the actor. A transformation type that does not exist is created from its name and returned as created_type. Returns the transformation and its lines.
 
-Flags: writes `transformation`, `item_at_actor`, `transformation_line`.
+Flags: writes `transformation_type`, `transformation`, `item_at_actor`, `transformation_line`.
 
 Parameters:
 - `actor` (reference (name or id) of actor, required): Id or name of the actor. Give its name; never give an id you were not given.
-- `transformation_type` (reference (name or id) of transformation_type, required): Id or name of the transformation type. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
+- `transformation_type` (string, required): Id or name of the transformation type. Give its name; never give an id you were not given. A name no type has creates that type, so write the name of an existing type exactly as it is.
 - `name` (string, required): Name of the transformation, unique among the transformations of the actor, such as Assembly.
 - `consumed_items` (list of reference (name or id) of item): Items consumed, each an id or a name. Give its name; never give an id you were not given.
 - `consumed_names` (list of string): Names of the held items of the consumed items, in the order of consumed_items; an item with no entry, or an empty one, is held with no name.
@@ -702,8 +702,8 @@ Parameters:
 Examples:
 
 ```
-scflow/define_process {"actor":"<actor>","transformation_type":"<transformation_type>","name":"text"}
-scflow/define_process {"actor":"<actor>","transformation_type":"<transformation_type>","name":"text","consumed_items":["<item>"],"consumed_names":["text"],"produced_items":["<item>"],"produced_names":["text"]}
+scflow/define_process {"actor":"<actor>","transformation_type":"text","name":"text"}
+scflow/define_process {"actor":"<actor>","transformation_type":"text","name":"text","consumed_items":["<item>"],"consumed_names":["text"],"produced_items":["<item>"],"produced_names":["text"]}
 ```
 
 ### `scflow/delete_transformation`

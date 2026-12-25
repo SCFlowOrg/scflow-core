@@ -1305,15 +1305,17 @@ actions:
     description: >-
       Creates a named transformation of a given type at an actor, makes the actor hold the consumed
       and produced items that it does not hold yet, and attaches a line for each of them, in one step.
-      Every item must be in a domain of the actor. Returns the transformation and its lines.
+      Every item must be in a domain of the actor. A transformation type that does not exist is created from its name and returned as created_type.
+      Returns the transformation and its lines.
     kind: action
     writes:
+      - transformation_type
       - transformation
       - item_at_actor
       - transformation_line
     parameters:
       type: object
-      properties: {actor: {type: string, ref: actor, description: 'Id or name of the actor. Give its name; never give an id you were not given.'}, transformation_type: {type: string, ref: transformation_type, description: 'Id or name of the transformation type. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, name: {type: string, pattern: \S, description: 'Name of the transformation, unique among the transformations of the actor, such as Assembly.'}, consumed_items: {type: array, items: {type: string, ref: item}, description: 'Items consumed, each an id or a name. Give its name; never give an id you were not given.'}, consumed_names: {type: array, items: {type: string}, description: 'Names of the held items of the consumed items, in the order of consumed_items; an item with no entry, or an empty one, is held with no name.'}, produced_items: {type: array, items: {type: string, ref: item}, description: 'Items produced, each an id or a name. Give its name; never give an id you were not given.'}, produced_names: {type: array, items: {type: string}, description: 'Names of the held items of the produced items, in the order of produced_items; an item with no entry, or an empty one, is held with no name.'}}
+      properties: {actor: {type: string, ref: actor, description: 'Id or name of the actor. Give its name; never give an id you were not given.'}, transformation_type: {type: string, pattern: \S, description: 'Id or name of the transformation type. Give its name; never give an id you were not given. A name no type has creates that type, so write the name of an existing type exactly as it is.'}, name: {type: string, pattern: \S, description: 'Name of the transformation, unique among the transformations of the actor, such as Assembly.'}, consumed_items: {type: array, items: {type: string, ref: item}, description: 'Items consumed, each an id or a name. Give its name; never give an id you were not given.'}, consumed_names: {type: array, items: {type: string}, description: 'Names of the held items of the consumed items, in the order of consumed_items; an item with no entry, or an empty one, is held with no name.'}, produced_items: {type: array, items: {type: string, ref: item}, description: 'Items produced, each an id or a name. Give its name; never give an id you were not given.'}, produced_names: {type: array, items: {type: string}, description: 'Names of the held items of the produced items, in the order of produced_items; an item with no entry, or an empty one, is held with no name.'}}
       required: [actor, transformation_type, name]
       additionalProperties: false
   - id: scflow/delete_transformation
