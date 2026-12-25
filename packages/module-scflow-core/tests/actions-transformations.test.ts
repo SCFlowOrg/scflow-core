@@ -69,6 +69,31 @@ describe("scflow/create_transformation_type", () => {
   });
 });
 
+describe("a transformation type that does not exist", () => {
+  it("is created by define_process, returned, and reused by name afterwards", async () => {
+    const { run, query } = await world();
+
+    const first = await run("scflow/define_process", { actor: "Plant", transformation_type: "Welding", name: "Weld" });
+    const second = await run("scflow/define_process", { actor: "Plant", transformation_type: "Welding", name: "Weld again" });
+
+    expect(first.created_type).toMatchObject({ name: { en: "Welding" } });
+    expect(second.created_type).toBeUndefined();
+    expect(second.transformation.type).toBe(first.created_type.id);
+    expect((await query("transformation_type")).map((type) => type.id)).toHaveLength(2);
+  });
+
+  it("is not created for an id that designates no type", async () => {
+    const { run, query } = await world();
+
+    await expect(
+      run("scflow/define_process", { actor: "Plant", transformation_type: "00000000-0000-4000-8000-000000000000", name: "Weld" }),
+    ).rejects.toThrow(/designates no instance/);
+
+    expect(await query("transformation_type")).toHaveLength(1);
+    expect(await query("transformation")).toHaveLength(0);
+  });
+});
+
 describe("scflow/create_transformation", () => {
   it("creates a transformation at an actor, both given by name, with its own name", async () => {
     const { run, plant, assembly } = await world();
@@ -332,7 +357,7 @@ describe("scflow/define_process", () => {
       run("scflow/define_process", { actor: "Ghost", name: "Process", transformation_type: "Assembly" }),
     ).rejects.toThrow(/(designates|names) no instance/);
     await expect(
-      run("scflow/define_process", { actor: "Plant", name: "Process", transformation_type: "Ghost" }),
+      run("scflow/define_process", { actor: "Plant", name: "Process", transformation_type: "00000000-0000-4000-8000-000000000000" }),
     ).rejects.toThrow(/(designates|names) no instance/);
     await expect(
       run("scflow/define_process", { actor: "Plant", name: "Process", transformation_type: "Assembly", consumed_items: "Bolt" }),
