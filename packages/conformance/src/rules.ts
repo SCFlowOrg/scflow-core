@@ -554,6 +554,96 @@ ${body}
     });
   });
 
+  describe(`rule paths through an abstract schema — ${formatPrefix}`, () => {
+    /** A holding is held by a holder: a site, typed by \`type\`, or a truck, typed by \`truck_type\`. */
+    const holders = (extra = "") => `
+name: acme:hold
+namespace: hold
+version: 1.0.0
+mcl: ^1.0
+title: Holders
+schemas:
+  - name: site_type
+    is_root:
+    name_scope: []
+    properties:
+      - name: name
+        type: string
+      - name: domains
+        type: "[string]"
+  - name: truck_type
+    is_root:
+    name_scope: []
+    properties:
+      - name: name
+        type: string
+      - name: domains
+        type: "[string]"
+  - name: holder
+    abstract:
+    is_root:
+    name_scope: []
+    properties:
+      - name: name
+        type: string
+  - name: site
+    extends: holder
+    is_root:
+    properties:
+      - name: type
+        type: site_type
+  - name: truck
+    extends: holder
+    is_root:
+    properties:
+      - name: truck_type
+        type: truck_type
+  - name: holding
+    is_root:
+    properties:
+      - name: holder
+        type: holder
+      - name: domain
+        type: string
+    checks:
+      - name: holding_domain
+        require:
+          or:
+            - domain: { in: "\${this.holder.type.domains}" }
+            - domain: { in: "\${this.holder.truck_type.domains}" }
+${extra}`;
+
+    async function fleet() {
+      const locator = await datasetWith([readModuleManifest(holders())]);
+      const id = async (schema: string, input: Row) => ((await create(locator, schema, [input])).after as Row[])[0].id as string;
+      const port = await id("hold.site_type", { name: "port", domains: ["goods"] });
+      const van = await id("hold.truck_type", { name: "van", domains: ["goods", "fuel"] });
+      const site = await id("hold.site", { name: "Le Havre", type: port });
+      const truck = await id("hold.truck", { name: "T1", truck_type: van });
+      return { locator, id, port, van, site, truck };
+    }
+
+    it("reads a property that only an extending schema declares, and nothing on the others", async () => {
+      const { id, site, truck } = await fleet();
+      await id("hold.holding", { holder: site, domain: "goods" });
+      await id("hold.holding", { holder: truck, domain: "fuel" });
+      await expect(id("hold.holding", { holder: site, domain: "fuel" })).rejects.toMatchObject({ code: "rule_violation", details: { rule: "holding_domain" } });
+    });
+
+    it("re-evaluates the rule when what the path reads changes", async () => {
+      const { locator, id, van, truck } = await fleet();
+      await id("hold.holding", { holder: truck, domain: "fuel" });
+      await expect(runCommand(locator, { update: "hold.truck_type", filters: { id: van }, input: { domains: ["goods"] } })).rejects.toMatchObject({ code: "rule_violation", details: { rule: "holding_domain" } });
+    });
+
+    it("refuses a path that no extending schema declares", async () => {
+      const wrong = holders(`      - name: wrong
+        require: { holder.colour: { exists: true } }
+`);
+      await expect(datasetWith([readModuleManifest(wrong)])).rejects.toMatchObject({ code: "unknown_property" });
+    });
+  });
+
   describe(`names and keys — ${formatPrefix}`, () => {
     it("refuses shared_by_name outside the meta-model, in a module and in a dataset, and accepts name_scope", async () => {
       const module = (constraint: string) => `

@@ -20,19 +20,21 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 
 ## [The flow model](flow-model.md)
 
-- [Flow Network](flow-model.md#flow-network): A network describes items moving between actors on flows
+- [Flow Network](flow-model.md#flow-network): A network describes items moving between holders, actors and routes, on flows
 - [Flow Domain](flow-model.md#flow-domain): The four domains: physical, information, financial, service
+- [Holder](flow-model.md#holder): An actor or a route: what holds items and transforms them, under a name unique among holders
 - [Actor](flow-model.md#actor): Where items are consumed, created, transformed, stored or queued; belongs to one or more domains, has at most one scope, and holds no actor
-- [Flow](flow-model.md#flow): Links two held items that carry the same item; its actors and its item are derived; has an optional flow type
-- [Route](flow-model.md#route): How flows travel: the instance, with a route type, ordered stops, a schedule and lead times; optional on a flow
-- [Item](flow-model.md#item): What moves on a flow and is held at an actor; exactly one domain; a family at scoping granularity
+- [Flow](flow-model.md#flow): Links two held items that carry the same item; its ends and its item are derived; travels on the route that holds one of its ends; has an optional flow type
+- [Route](flow-model.md#route): How flows travel: the instance, a holder with a route type, ordered stops, a schedule and lead times
+- [Item](flow-model.md#item): What moves on a flow and is held by a holder; exactly one domain; a family at scoping granularity
 - [Typing](flow-model.md#typing): Every actor, item and transformation has a mandatory type and a flow an optional one, which can change and carries its description and, except for a transformation, its domains
-- [Item At Actor](flow-model.md#item-at-actor): An item held at an actor, under an optional name: inventory, waiting queue, cash, work in progress; the end of a flow
-- [Transformation](flow-model.md#transformation): At an actor, the items consumed and produced: a bill of materials generalized to every domain
-- [Conversion](flow-model.md#conversion): An actor turns one held item into another held item of the same domain; a shortcut for a transformation of one line consumed and one produced
+- [Held Item](flow-model.md#held-item): An item held by a holder, under an optional name: inventory, waiting queue, cash, work in progress; the end of a flow
+- [Transformation](flow-model.md#transformation): By an actor or a route, the items consumed and produced: a bill of materials generalized to every domain
+- [Conversion](flow-model.md#conversion): A holder turns one held item into another held item of the same domain; a shortcut for a transformation of one line consumed and one produced
 - [Source](flow-model.md#source): Where a held item enters the network from outside it; several per held item, each open to the facets of a module
 - [Demand](flow-model.md#demand): Where a held item leaves the network to outside it; the mirror of a source
 - [Balance](flow-model.md#balance): A held item needs an entry and an exit, by flow, transformation, conversion or boundary; the held items without are listed, never refused
+- [Missing Route](flow-model.md#missing-route): A flow between two actors without a route is reported, never refused
 - [Scope](flow-model.md#scope): A classification of actors, with a name and a type
 - [Worked Example](flow-model.md#worked-example): A plant drawn with its held items, its transformation and the flow between its own held items
 - [Location](flow-model.md#location): A geographic place or site where actors operate; shared by any number of actors
@@ -57,17 +59,18 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [actor_type](schemas.md#actor_type): A type of actor, with the flow domains it belongs to
 - [item_type](schemas.md#item_type): A type of item, with the one flow domain it belongs to
 - [flow_type](schemas.md#flow_type): A type of flow, with its one flow domain and the direction of its flows
+- [holder](schemas.md#holder): What holds items and transforms them, an actor or a route
 - [actor](schemas.md#actor): A place in the network where items are held, consumed, produced or queued
 - [flow](schemas.md#flow): A connection moving an item from one held item to another
 - [item](schemas.md#item): A family of things the network moves and holds
-- [item_at_actor](schemas.md#item_at_actor): An item held at an actor, under an optional name
+- [held_item](schemas.md#held_item): An item held by an actor or a route, under an optional name
 - [transformation_type](schemas.md#transformation_type): A type of transformation, with no flow domain
-- [transformation](schemas.md#transformation): A transformation of consumed items into produced items at an actor
+- [transformation](schemas.md#transformation): A transformation of consumed items into produced items by a holder
 - [transformation_line](schemas.md#transformation_line): One item consumed or produced by a transformation
-- [conversion](schemas.md#conversion): A conversion of one held item into another held item of the same actor
+- [conversion](schemas.md#conversion): A conversion of one held item into another held item of the same holder
 - [source](schemas.md#source): A place where a held item enters the network from outside it
 - [demand](schemas.md#demand): A place where a held item leaves the network to outside it
-- [route_type](schemas.md#route_type): A category of transport or exchange, such as road, sea or EDI, with the one flow domain it belongs to
+- [route_type](schemas.md#route_type): A category of transport or exchange, such as road, sea or EDI, with the flow domains it belongs to
 - [route](schemas.md#route): How flows travel, an instance of a route type: its route type, a schedule and the bidirectional flag
 - [route_stop](schemas.md#route_stop): One ordered stop of a route, at an actor, with the lead time from the previous stop
 - [scope_type](schemas.md#scope_type): A type of scope, what a scope stands for such as a region, a market, a subsidiary or a partner
@@ -84,11 +87,12 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [Schemas Package](implementation.md#schemas-package): `@scfloworg/module-scflow-core` is the module `scflow:core`, declared in its manifest `module.yaml`; the schemas are compiled to TypeScript at build time and exported as `SCHEMAS`
 - [SCFLOW Model Contribution](implementation.md#scflow-model-contribution): scflow-plugin installs the module `scflow:core` in its environment.
 - [Type Libraries](implementation.md#type-libraries): Type libraries are datasets of actor, item, flow and transformation type instances, imported by a network through CORE's import
-- [Network Rules](implementation.md#network-rules): The sixteen rules a network satisfies, each declared on a schema with a stable name reported in `rule_violation`
-- [Needs Of The Language](implementation.md#needs-of-the-language): What the model asked of the meta-model: a `unique` that counts an empty relation
+- [Network Rules](implementation.md#network-rules): The nineteen rules a network satisfies, each declared on a schema with a stable name reported in `rule_violation`
+- [Needs Of The Language](implementation.md#needs-of-the-language): What the model asked of the meta-model: a `unique` that counts an empty relation and a rule path through an abstract schema
 - [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions): `route_serves_flow` cannot be declared, so the actions that can break it check it; a stop that ends no flow, such as a depot, is a normal case listed by inspect_route
 - [Lead Time Of A Flow](implementation.md#lead-time-of-a-flow): leadTimeOnRoute derives the lead time of a flow from the legs of its route, summing ISO 8601 durations component by component
 - [Network Check](implementation.md#network-check): The engine refuses a breach of a network rule at the end of any transaction; there is no separate check
 - [Balance Of Held Items](implementation.md#balance-of-held-items): balanceOf and the read action scflow/inspect_balance list the held items without an entry or an exit, for a person and for an assistant; nothing is refused
-- [Common Flow Domains And Flow Creation](implementation.md#common-flow-domains-and-flow-creation): getCommonFlowDomains lists the flow domains common to two actors, and createFlow creates one flow between the held items of two actors
+- [Missing Routes](implementation.md#missing-routes): flowsWithoutRoute and the read action scflow/inspect_missing_routes list the flows between two actors without a route
+- [Common Flow Domains And Flow Creation](implementation.md#common-flow-domains-and-flow-creation): getCommonFlowDomains lists the flow domains common to two holders, and createFlow creates one flow between the held items of two holders
 - [Actor Creation](implementation.md#actor-creation): createActor creates an actor, with a scope only when one is given

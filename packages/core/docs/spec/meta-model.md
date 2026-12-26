@@ -756,6 +756,7 @@ checks:
 - `exists` gives a schema and the values an instance of it must have, and it holds when at least one such instance exists. It searches the instances of the dataset, imported ones included.
 - `each`, allowed only with `exists`, lists values, each tested in turn under the name `each`.
 - A path in `when` or `require` crosses single-valued relations only, [derived](#derived-relation) ones included. It can end on an array property. A rule has no quantifier over instances, so that every rule stays translatable.
+- A path of a rule can read a property that the schema it has reached does not declare, when schemas [extending](#schema) it declare it: with a `holder` extended by `actor` and `route`, a rule reads `holder.type` and `holder.route_type`. On an instance whose schema does not declare the property, the path reaches nothing, as through a null relation. When two extending schemas declare the property with different types, the path is refused with `constraint_violation`. A change of what the path reads re-evaluates the rule, as for a declared property.
 
 **`message`.** A text of a `checks` entry or a `unique` group saying in words what the rule requires. A refusal gives it, so that a person or an assistant knows what to fix.
 

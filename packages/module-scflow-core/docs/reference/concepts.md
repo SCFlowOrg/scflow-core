@@ -44,10 +44,8 @@ Extends `annotable`.
 
 A place in the network where items are held, consumed, produced or queued.
 
-Extends `annotable`.
+Extends `holder`.
 
-- `name`: string
-- `description`: localized_markdown
 - `type`: → actor_type (required, inverse `actors`)
 - `scope`: → scope (inverse `actors`)
 - `location`: → location (inverse `actors`)
@@ -59,8 +57,8 @@ A connection moving an item from one held item to another.
 Extends `annotable`.
 
 - `description`: localized_markdown
-- `from_held_item`: → item_at_actor (required, inverse `outgoing_flows`)
-- `to_held_item`: → item_at_actor (required, inverse `incoming_flows`)
+- `from_held_item`: → held_item (required, inverse `outgoing_flows`)
+- `to_held_item`: → held_item (required, inverse `incoming_flows`)
 - `type`: → flow_type (inverse `flows`)
 - `bidirectional`: boolean
 - `route`: → route (inverse `flows`)
@@ -75,13 +73,13 @@ Extends `annotable`.
 - `description`: localized_markdown
 - `type`: → item_type (required, inverse `items`)
 
-### item_at_actor
+### held_item
 
-An item held at an actor.
+An item held by an actor or a route, under an optional name.
 
 Extends `annotable`.
 
-- `actor`: → actor (owner, inverse `held_items`)
+- `holder`: → holder (owner, inverse `held_items`)
 - `item`: → item (required, inverse `held_at`)
 - `name`: string
 
@@ -96,14 +94,14 @@ Extends `annotable`.
 
 ### transformation
 
-A transformation of consumed items into produced items at an actor.
+A transformation of consumed items into produced items by an actor or a route.
 
 Extends `annotable`.
 
 - `name`: string
 - `description`: localized_markdown
 - `type`: → transformation_type (required, inverse `transformations`)
-- `actor`: → actor (owner, inverse `transformations`)
+- `holder`: → holder (owner, inverse `transformations`)
 
 ### transformation_line
 
@@ -113,17 +111,17 @@ Extends `annotable`.
 
 - `transformation`: → transformation (owner, inverse `lines`)
 - `role`: consumed | produced
-- `held_item`: → item_at_actor (required, inverse `transformation_lines`)
+- `held_item`: → held_item (required, inverse `transformation_lines`)
 
 ### conversion
 
-A conversion of one held item into another held item of the same actor.
+A conversion of one held item into another held item of the same holder.
 
 Extends `annotable`.
 
 - `description`: localized_markdown
-- `from_held_item`: → item_at_actor (required, inverse `outgoing_conversions`)
-- `to_held_item`: → item_at_actor (required, inverse `incoming_conversions`)
+- `from_held_item`: → held_item (required, inverse `outgoing_conversions`)
+- `to_held_item`: → held_item (required, inverse `incoming_conversions`)
 
 ### source
 
@@ -132,7 +130,7 @@ A place where a held item enters the network from outside it.
 Extends `annotable`.
 
 - `description`: localized_markdown
-- `held_item`: → item_at_actor (owner, inverse `sources`)
+- `held_item`: → held_item (owner, inverse `sources`)
 
 ### demand
 
@@ -141,26 +139,24 @@ A place where a held item leaves the network to outside it.
 Extends `annotable`.
 
 - `description`: localized_markdown
-- `held_item`: → item_at_actor (owner, inverse `demands`)
+- `held_item`: → held_item (owner, inverse `demands`)
 
 ### route_type
 
-A category of transport or exchange, such as road, sea, air, rail, EDI or payment, with the one flow domain it belongs to.
+A category of transport or exchange, such as road, sea, air, rail, EDI or payment, with the flow domains it belongs to.
 
 Extends `annotable`.
 
 - `name`: localized_string
 - `description`: localized_markdown
-- `domain`: physical | information | financial | service
+- `domains`: physical | information | financial | service (many)
 
 ### route
 
 How flows travel, an instance of a route type, such as a shuttle or a weekly round trip, serving ordered stops with a schedule and lead times.
 
-Extends `annotable`.
+Extends `holder`.
 
-- `name`: string
-- `description`: localized_markdown
 - `route_type`: → route_type (required, inverse `routes`)
 - `schedule`: localized_string
 - `bidirectional`: boolean

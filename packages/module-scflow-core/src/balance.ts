@@ -6,10 +6,10 @@
  * records and write nothing.
  */
 
-/** A held item, an `item_at_actor` record. */
+/** A held item, a `held_item` record. */
 export interface BalanceHeldItem {
   id: string;
-  actor: string;
+  holder: string;
   item: string;
 }
 
@@ -53,7 +53,7 @@ export type Lack = "entry" | "exit";
 /** A held item without an entry, or without an exit. */
 export interface OpenHeldItem {
   id: string;
-  actor: string;
+  holder: string;
   item: string;
   /** `entry` before `exit`. */
   missing: Lack[];
@@ -62,12 +62,12 @@ export interface OpenHeldItem {
 /**
  * Lists the held items that have no entry, no exit, or neither, in the order of `network.heldItems`.
  *
- * The whole network is read, so a flow that leaves a restricted actor still counts.
+ * The whole network is read, so a flow that leaves a restricted holder still counts.
  *
  * @param network The held items and everything that can give one an entry or an exit.
- * @param options `actors`: the ids of the actors whose held items are judged; every actor when absent.
+ * @param options `holders`: the ids of the holders whose held items are judged; every holder when absent.
  */
-export function balanceOf(network: BalanceNetwork, options: { actors?: ReadonlySet<string> } = {}): OpenHeldItem[] {
+export function balanceOf(network: BalanceNetwork, options: { holders?: ReadonlySet<string> } = {}): OpenHeldItem[] {
   // Each held item is judged on its own, by its id.
   const entries = new Set<string>();
   const exits = new Set<string>();
@@ -91,11 +91,11 @@ export function balanceOf(network: BalanceNetwork, options: { actors?: ReadonlyS
 
   const open: OpenHeldItem[] = [];
   for (const held of network.heldItems) {
-    if (options.actors && !options.actors.has(held.actor)) continue;
+    if (options.holders && !options.holders.has(held.holder)) continue;
     const missing: Lack[] = [];
     if (!entries.has(held.id)) missing.push("entry");
     if (!exits.has(held.id)) missing.push("exit");
-    if (missing.length > 0) open.push({ id: held.id, actor: held.actor, item: held.item, missing });
+    if (missing.length > 0) open.push({ id: held.id, holder: held.holder, item: held.item, missing });
   }
   return open;
 }
@@ -106,10 +106,10 @@ export function balanceOf(network: BalanceNetwork, options: { actors?: ReadonlyS
  */
 export function hintFor(missing: readonly Lack[]): string {
   const entry =
-    "nothing brings it in: add a flow that carries it to the actor, a transformation line that produces it or a conversion that results in it, " +
+    "nothing brings it in: add a flow that carries it to the holder, a transformation line that produces it or a conversion that results in it, " +
     "or declare a source with scflow/add_source";
   const exit =
-    "nothing takes it out: add a flow that carries it from the actor, a transformation line that consumes it or a conversion that starts from it, " +
+    "nothing takes it out: add a flow that carries it from the holder, a transformation line that consumes it or a conversion that starts from it, " +
     "or declare a demand with scflow/add_demand";
   return missing.length === 2 ? `${entry}; ${exit}` : missing[0] === "entry" ? entry : exit;
 }

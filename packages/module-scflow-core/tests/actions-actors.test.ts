@@ -35,7 +35,7 @@ describe("ACTIONS", () => {
 
 /** Holds the item at each of two actors and links the two held items. */
 async function flowBetweenActors(ctx: Awaited<ReturnType<typeof setup>>, source: string, destination: string, item: string) {
-  const held = async (actor: string) => ctx.create("item_at_actor", { actor, item });
+  const held = async (actor: string) => ctx.create("held_item", { holder: actor, item });
   return ctx.create("flow", { from_held_item: await held(source), to_held_item: await held(destination) });
 }
 
@@ -309,9 +309,9 @@ describe("scflow/delete_actor", () => {
     const itemType = await create("item_type", { name: { en: "Part" }, domain: "physical" });
     const item = await create("item", { name: "Bolt", type: itemType });
     const flow = await flowBetweenActors(ctx, a.id, b.id, item);
-    const held = (await ctx.query("item_at_actor", { actor: a.id }))[0].id as string;
+    const held = (await ctx.query("held_item", { holder: a.id }))[0].id as string;
     const transformationType = await create("transformation_type", { name: { en: "Assembly" } });
-    const transformation = await create("transformation", { name: "Assemble", type: transformationType, actor: a.id });
+    const transformation = await create("transformation", { name: "Assemble", type: transformationType, holder: a.id });
     await create("transformation_line", { transformation, role: "consumed", held_item: held });
     return { ...ctx, a, b, item, flow, held, transformation };
   }
@@ -342,12 +342,12 @@ describe("scflow/delete_actor", () => {
     const actor = await run("scflow/create_actor", { name: "Depot", type: "Site" });
     const itemType = await create("item_type", { name: { en: "Part" }, domain: "physical" });
     const item = await create("item", { name: "Bolt", type: itemType });
-    await create("item_at_actor", { actor: actor.id, item });
+    await create("held_item", { holder: actor.id, item });
 
     await expect(run("scflow/delete_actor", { id: "Depot" })).rejects.toMatchObject({ code: "constraint_violation" });
 
     expect(await query("actor")).toHaveLength(1);
-    expect(await query("item_at_actor")).toHaveLength(1);
+    expect(await query("held_item")).toHaveLength(1);
   });
 
   it("refuses to delete an actor that runs a transformation, and removes nothing", async () => {
@@ -355,7 +355,7 @@ describe("scflow/delete_actor", () => {
     await run("scflow/create_actor_type", { name: "Site" });
     const actor = await run("scflow/create_actor", { name: "Plant", type: "Site" });
     const transformationType = await create("transformation_type", { name: { en: "Assembly" } });
-    await create("transformation", { name: "Assemble", type: transformationType, actor: actor.id });
+    await create("transformation", { name: "Assemble", type: transformationType, holder: actor.id });
 
     await expect(run("scflow/delete_actor", { id: "Plant" })).rejects.toMatchObject({ code: "constraint_violation" });
 
@@ -370,7 +370,7 @@ describe("scflow/delete_actor", () => {
 
     expect(await query("actor", { id: a.id })).toHaveLength(0);
     expect(await query("flow")).toHaveLength(0);
-    expect((await query("item_at_actor")).map((held) => held.actor)).toEqual([b.id]);
+    expect((await query("held_item")).map((held) => held.holder)).toEqual([b.id]);
     expect(await query("transformation")).toHaveLength(0);
     expect(await query("transformation_line")).toHaveLength(0);
     expect(await query("actor", { id: b.id })).toHaveLength(1);
@@ -427,7 +427,7 @@ describe("scflow/delete_actor_type", () => {
     expect((await query("actor")).map((actor) => actor.id)).toEqual([truck.id]);
     expect((await query("actor_type")).map((type) => type.id)).toEqual([carrier]);
     expect(await query("flow")).toHaveLength(0);
-    expect(await query("item_at_actor")).toHaveLength(0);
+    expect(await query("held_item")).toHaveLength(0);
     expect(await query("note")).toHaveLength(0);
   });
 

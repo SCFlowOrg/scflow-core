@@ -46,7 +46,7 @@ describe("phase B", () => {
     });
     expect(dataset.readOnly).toBe(false);
     expect(dataset.modules).toEqual([
-      { module: "scflow:core", version: "4.0.0", installed: "4.0.0", state: "current" },
+      { module: "scflow:core", version: "5.0.0", installed: "5.0.0", state: "current" },
       { module: "acme:carbon", version: "1.0.0", installed: "1.0.0", state: "current" },
     ]);
 

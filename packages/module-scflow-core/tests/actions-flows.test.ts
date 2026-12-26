@@ -43,7 +43,7 @@ describe("scflow/create_flow", () => {
     const stored = (await query("flow", { id: flow.id as string }))[0];
     expect(stored).toMatchObject({ from_held_item: flow.from_held_item, to_held_item: flow.to_held_item });
     for (const derived of ["source", "destination", "item"]) expect(stored).not.toHaveProperty(derived);
-    const held = (await query("item_at_actor")).map((record) => `${record.actor}/${record.item}`).sort();
+    const held = (await query("held_item")).map((record) => `${record.holder}/${record.item}`).sort();
     expect(held).toEqual([`${source.id}/${item}`, `${target.id}/${item}`].sort());
   });
 
@@ -76,7 +76,7 @@ describe("scflow/create_flow", () => {
     await expect(run("scflow/create_flow", { source: "Source", destination: "Target" })).rejects.toThrow(/item/);
 
     expect(await query("flow")).toHaveLength(0);
-    expect(await query("item_at_actor")).toHaveLength(0);
+    expect(await query("held_item")).toHaveLength(0);
   });
 
   it("refuses an item whose domain does not fit an end, and creates nothing", async () => {
@@ -87,7 +87,7 @@ describe("scflow/create_flow", () => {
     });
 
     expect(await query("flow")).toHaveLength(0);
-    expect(await query("item_at_actor")).toHaveLength(0);
+    expect(await query("held_item")).toHaveLength(0);
   });
 
   it("holds an item under a name at an end, so that one actor holds it twice", async () => {
@@ -101,8 +101,8 @@ describe("scflow/create_flow", () => {
       destination_name: "picking",
     });
 
-    const held = await query("item_at_actor");
-    expect(held.map((record) => `${record.actor}/${record.name}`).sort()).toEqual([`${source.id}/bulk`, `${target.id}/picking`].sort());
+    const held = await query("held_item");
+    expect(held.map((record) => `${record.holder}/${record.name}`).sort()).toEqual([`${source.id}/bulk`, `${target.id}/picking`].sort());
     expect(flow).toMatchObject({ source: source.id, destination: target.id });
   });
 
@@ -120,7 +120,7 @@ describe("scflow/create_flow", () => {
       destination_name: "finished",
     });
     expect(flow).toMatchObject({ source: source.id, destination: source.id });
-    expect(await query("item_at_actor")).toHaveLength(2);
+    expect(await query("held_item")).toHaveLength(2);
   });
 
   it("creates a bidirectional flow when asked, a one-way flow otherwise", async () => {
@@ -307,7 +307,7 @@ describe("scflow/delete_flow", () => {
 
     expect(result).toEqual({ id: flow.id });
     expect(await query("flow")).toHaveLength(0);
-    expect(await query("item_at_actor")).toHaveLength(2);
+    expect(await query("held_item")).toHaveLength(2);
     expect(await query("item", { id: item })).toHaveLength(1);
     expect(await query("actor", { id: source.id })).toHaveLength(1);
     expect(await query("actor", { id: target.id })).toHaveLength(1);

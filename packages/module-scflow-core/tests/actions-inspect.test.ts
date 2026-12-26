@@ -14,18 +14,18 @@ async function withNetwork() {
   const itemType = await create("item_type", { name: { en: "Part" }, domain: "physical" });
   const bolt = await create("item", { name: "Bolt", type: itemType });
   const nut = await create("item", { name: "Nut", type: itemType });
-  const heldDock = await create("item_at_actor", { actor: dock.id, item: bolt });
-  const heldBay = await create("item_at_actor", { actor: bay.id, item: bolt });
-  const heldOutside = await create("item_at_actor", { actor: outside.id, item: bolt });
-  const heldCampus = await create("item_at_actor", { actor: campus.id, item: bolt });
-  const heldHub = await create("item_at_actor", { actor: hub.id, item: bolt });
+  const heldDock = await create("held_item", { holder: dock.id, item: bolt });
+  const heldBay = await create("held_item", { holder: bay.id, item: bolt });
+  const heldOutside = await create("held_item", { holder: outside.id, item: bolt });
+  const heldCampus = await create("held_item", { holder: campus.id, item: bolt });
+  const heldHub = await create("held_item", { holder: hub.id, item: bolt });
   const flowIn = await create("flow", { from_held_item: heldDock, to_held_item: heldBay });
   const flowOut = await create("flow", { from_held_item: heldDock, to_held_item: heldCampus });
   await create("flow", { from_held_item: heldHub, to_held_item: heldOutside });
-  const heldNut = await create("item_at_actor", { actor: outside.id, item: nut });
+  const heldNut = await create("held_item", { holder: outside.id, item: nut });
   const transformationType = await create("transformation_type", { name: { en: "Assembly" } });
-  const assemble = await create("transformation", { name: "Assemble", type: transformationType, actor: bay.id });
-  await create("transformation", { name: "Pack", type: transformationType, actor: dock.id });
+  const assemble = await create("transformation", { name: "Assemble", type: transformationType, holder: bay.id });
+  await create("transformation", { name: "Pack", type: transformationType, holder: dock.id });
   const line = await create("transformation_line", { transformation: assemble, role: "consumed", held_item: heldBay });
   await create("note", { annotated: bay.id, content: { en: "Bay note" } });
   await create("note", { annotated: heldDock, content: { en: "Held note" } });
@@ -60,6 +60,7 @@ describe("scflow/inspect_delete_impact", () => {
     expect(impact.cascaded.items).toEqual([]);
     expect(impact.counts).toEqual({
       actors: 0,
+      routes: 0,
       scopes: 0,
       flows: 2,
       items: 0,
@@ -78,12 +79,12 @@ describe("scflow/inspect_delete_impact", () => {
 
   it("counts the sources and the demands of the held items that a cascade deletes", async () => {
     const { run, heldDock } = await withNetwork();
-    await run("scflow/add_source", { actor: "Dock", item: "Bolt" });
-    await run("scflow/add_source", { actor: "Dock", item: "Bolt" });
-    await run("scflow/add_demand", { actor: "Bay", item: "Bolt" });
-    await run("scflow/add_demand", { actor: "Outside", item: "Bolt" });
+    await run("scflow/add_source", { holder: "Dock", item: "Bolt" });
+    await run("scflow/add_source", { holder: "Dock", item: "Bolt" });
+    await run("scflow/add_demand", { holder: "Bay", item: "Bolt" });
+    await run("scflow/add_demand", { holder: "Outside", item: "Bolt" });
 
-    const held = await run("scflow/inspect_delete_impact", { targets: [{ schema: "item_at_actor", ref: heldDock }] });
+    const held = await run("scflow/inspect_delete_impact", { targets: [{ schema: "held_item", ref: heldDock }] });
     const actor = await run("scflow/inspect_delete_impact", { targets: [{ schema: "actor", ref: "Bay" }] });
 
     expect(held.counts).toMatchObject({ sources: 2, demands: 0 });
@@ -107,6 +108,7 @@ describe("scflow/inspect_delete_impact", () => {
     expect(impact.cascaded.actors).toEqual([]);
     expect(impact.counts).toEqual({
       actors: 0,
+      routes: 0,
       scopes: 0,
       flows: 2,
       items: 0,
@@ -165,7 +167,7 @@ describe("scflow/inspect_delete_impact", () => {
   it("reports no side effect for a held item that no line uses", async () => {
     const { run, heldNut } = await withNetwork();
 
-    const impact = await run<any>("scflow/inspect_delete_impact", { targets: [{ schema: "item_at_actor", ref: heldNut }] });
+    const impact = await run<any>("scflow/inspect_delete_impact", { targets: [{ schema: "held_item", ref: heldNut }] });
 
     expect(impact.counts.total).toBe(0);
     expect(impact.hasSideEffects).toBe(false);

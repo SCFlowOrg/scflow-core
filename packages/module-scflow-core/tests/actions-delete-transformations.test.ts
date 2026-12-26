@@ -8,23 +8,23 @@ async function withTransformations() {
   const plant = await run("scflow/create_actor", { name: "Plant", type: "Site" });
   const itemType = await create("item_type", { name: { en: "Part" }, domain: "physical" });
   const bolt = await create("item", { name: "Bolt", type: itemType });
-  const heldBolt = await create("item_at_actor", { actor: plant.id, item: bolt });
+  const heldBolt = await create("held_item", { holder: plant.id, item: bolt });
   const assembly = await create("transformation_type", { name: { en: "Assembly" } });
   const inspection = await create("transformation_type", { name: { en: "Inspection" } });
   const assemble = await create("transformation", {
     name: "Assemble",
     type: assembly,
-    actor: plant.id,
+    holder: plant.id,
   });
   const assembleAgain = await create("transformation", {
     name: "Assemble again",
     type: assembly,
-    actor: plant.id,
+    holder: plant.id,
   });
   const inspect = await create("transformation", {
     name: "Inspect",
     type: inspection,
-    actor: plant.id,
+    holder: plant.id,
   });
   const lineAssemble = await create("transformation_line", {
     transformation: assemble,
@@ -52,7 +52,7 @@ describe("scflow/delete_transformation", () => {
       inspect,
     ]);
     expect((await query("note")).map((note) => note.content)).toEqual([{ en: "Inspect note" }]);
-    expect(await query("item_at_actor", { id: heldBolt })).toHaveLength(1);
+    expect(await query("held_item", { id: heldBolt })).toHaveLength(1);
   });
 
   it("deletes the transformation whether cascade is true or false", async () => {
@@ -99,7 +99,7 @@ describe("scflow/delete_transformation_type", () => {
     expect((await query("transformation")).map((transformation) => transformation.id)).toEqual([inspect]);
     expect(await query("transformation_line")).toHaveLength(1);
     expect((await query("note")).map((note) => note.content)).toEqual([{ en: "Inspect note" }]);
-    expect(await query("item_at_actor", { id: heldBolt })).toHaveLength(1);
+    expect(await query("held_item", { id: heldBolt })).toHaveLength(1);
   });
 
   it("refuses an unknown type", async () => {

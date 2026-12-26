@@ -36,8 +36,9 @@ Map the diagram to the simplest supported model:
   the detail of a site belongs in another document. What the site holds,
   transforms and moves between its own stocks stays on its actor.
 - Items represent what is held or moved. Each item needs an item type with one
-  domain. A held item is an `item_at_actor`, not a new item definition for each box.
-  Multiple boxes can represent the same held item. When one actor holds an item in
+  domain. A held item is a `held_item`, not a new item definition for each box.
+  Multiple boxes can represent the same held item. A **holder** holds items and
+  transforms them: an actor or a route. When one actor holds an item in
   several places, such as available stock and quarantine, name each held item
   (`name`); an unnamed one is the default.
 - A flow links two held items of one item, and so carries exactly one item. It
@@ -55,14 +56,19 @@ Map the diagram to the simplest supported model:
   Do not create one flow per shared domain or invent a multi-item flow/channel.
 - A route says how flows travel: a truck shuttle, a weekly milk run, an EDI link,
   a payment term. `route` is the instance; its category (road, sea, air, rail,
-  EDI, payment) is a `route_type`, with one domain, the domain of the items its
-  flows carry. A route has ordered stops at actors, each with the lead time from
+  EDI, payment) is a `route_type`, with one or more domains, which contain the
+  domain of every item the route holds or its flows carry. A route has ordered stops at actors, each with the lead time from
   the previous stop; a round trip repeats its start as its last stop (A, B, C,
   A). Create a route only when the image shows how goods or messages travel,
   such as a vehicle, a line, a schedule or a transit time shared by flows;
   never one per flow by default. A flow travels on at most one route, and its
   source and destination must be stops of it, in that order unless the route is
   bidirectional.
+- A route holds items only when the image shows what happens on the way, such as
+  goods in transit that are transformed, ripened or repacked: a flow then ends on
+  the route itself, its other end being an actor of one of its stops, and a
+  transformation of the route consumes and produces items of the route or of its
+  stop actors. A route and an actor never share a name.
 - A flow joins any two held items of one item, of two actors or of one actor,
   whatever their scopes. The item's domain must be supported by both actor types.
 - A simple item A-to-B change within one actor is a conversion, a shortcut for a
@@ -118,8 +124,8 @@ Typical business actions include:
 - `scflow/create_flow_type`, then `scflow/create_flow` with its `item`, its optional
   `type`, and `source_name` and `destination_name` for a named held item;
 - `scflow/create_conversion`;
-- `scflow/add_source` and `scflow/add_demand`, which hold the item at the actor
-  when it is not held yet;
+- `scflow/add_source` and `scflow/add_demand`, whose `holder` is an actor or a
+  route, which hold the item there when it is not held yet;
 - `scflow/create_route_type`, then `scflow/create_route_from_flows` for flows
   that share their source and destination, or `scflow/create_route`,
   `scflow/add_route_stop` and `scflow/set_flow_route` for a round trip;
@@ -157,6 +163,8 @@ After approved actions complete, read the affected schemas again to confirm the
 resulting relationships, then call `scflow/inspect_balance`. It lists the held
 items without an entry or an exit and says how to close each: fix what it reports
 with a flow, a source or a demand, in a new approved batch, and quote what remains
-open. Report what was created and reused, which
+open. When the model has routes, also call `scflow/inspect_missing_routes`: it
+lists the flows between two actors that travel on no route. Report them as such;
+a flow without a route is accepted. Report what was created and reused, which
 details remain ambiguous or unsupported, and any action failure. Do not claim
 that a diagram was reproduced exactly or that changes succeeded without readback.

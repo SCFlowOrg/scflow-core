@@ -27,8 +27,8 @@ async function world() {
   const drug = await run("scflow/create_flow_type", { name: "Drug", domain: "physical" });
   await run("scflow/create_flow_type", { name: "Return", domain: "physical", direction: "reverse" });
   await run("scflow/create_flow_type", { name: "Ordering", domain: "information" });
-  await run("scflow/create_route_type", { name: "Road", domain: "physical" });
-  await run("scflow/create_route_type", { name: "EDI", domain: "information" });
+  await run("scflow/create_route_type", { name: "Road", domains: ["physical"] });
+  await run("scflow/create_route_type", { name: "EDI", domains: ["information"] });
   return { ...ctx, drug };
 }
 
@@ -93,7 +93,7 @@ describe("the rules of a flow type", () => {
       refusedBy("flow_item_type_domain"),
     );
     expect(await query("flow")).toHaveLength(0);
-    expect(await query("item_at_actor")).toHaveLength(0);
+    expect(await query("held_item")).toHaveLength(0);
 
     const flow = await run("scflow/create_flow", { source: "Plant", destination: "Pharmacy", type: "Drug", item: "Pill" });
     await expect(run("scflow/update_flow", { id: flow.id, type: "Ordering" })).rejects.toMatchObject(refusedBy("flow_item_type_domain"));
@@ -109,7 +109,7 @@ describe("the rules of a flow type", () => {
       refusedBy("held_item_domain"),
     );
     expect(await query("flow")).toHaveLength(0);
-    expect(await query("item_at_actor")).toHaveLength(0);
+    expect(await query("held_item")).toHaveLength(0);
 
     await run("scflow/create_flow", { source: "Plant", destination: "System", item: "Order", type: "Ordering" });
     await expect(run("scflow/update_actor", { id: "System", type: "Site" })).resolves.toBeDefined();

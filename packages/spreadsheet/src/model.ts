@@ -73,6 +73,22 @@ export function candidatesOf(model: DatasetModel, target: NormalizedSchema): Nor
   return names.map((n) => model.schemas.get(n) as NormalizedSchema).filter(isSheetSchema);
 }
 
+/** The topmost schema of the `extends` chain of `schema` that has a `name_scope`: names are unique within a family. */
+export function familyOf(model: DatasetModel, schema: NormalizedSchema): string {
+  let current = schema;
+  while (current.extends) {
+    const parent = model.schemas.get(current.extends);
+    if (!parent || !hasNameScope(parent)) break;
+    current = parent;
+  }
+  return current.name;
+}
+
+/** Whether a name alone designates one instance among `candidates`: they are one family of names. */
+export function shareNames(model: DatasetModel, candidates: readonly NormalizedSchema[]): boolean {
+  return candidates.every(hasNameScope) && new Set(candidates.map((c) => familyOf(model, c))).size === 1;
+}
+
 /** The short name of a qualified schema name: `scflow.actor` gives `actor`. */
 export const shortName = (qualified: string): string => qualified.slice(qualified.indexOf(".") + 1);
 

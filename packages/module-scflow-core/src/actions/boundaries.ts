@@ -17,7 +17,7 @@ type Text = string | Record<string, string>;
 
 /** Parameters of `scflow/add_source` and `scflow/add_demand`. */
 export interface AddBoundaryParams {
-  actor: string;
+  holder: string;
   item: string;
   name?: string;
   description?: Text;
@@ -45,19 +45,19 @@ export type RemoveDemandParams = RemoveBoundaryParams;
 /** The result of `scflow/add_source` and `scflow/add_demand`. */
 export interface BoundarySummary {
   id: string;
-  /** The `item_at_actor` record that carries it. */
+  /** The `held_item` record that carries it. */
   held_item: string;
-  actor: string;
+  holder: string;
   item: string;
 }
 
-/** Adds a source or a demand to the held item of an actor, which it holds first when needed. */
+/** Adds a source or a demand to the held item of a holder, which it holds first when needed. */
 async function addBoundary(
   context: ActionAccess,
   schema: "scflow.source" | "scflow.demand",
   params: AddBoundaryParams,
 ): Promise<BoundarySummary> {
-  const held = await holdItem(context, params.actor, params.item, { name: params.name });
+  const held = await holdItem(context, params.holder, params.item, { name: params.name });
   const input: Record<string, unknown> = { held_item: held.id };
   if (params.description !== undefined) {
     input.description = await localizedText(context, params.description);
@@ -68,29 +68,29 @@ async function addBoundary(
   }
   const { after } = await context.runCommand(context.locator, { kind: "create", schema, input });
   const created = after[0] as unknown as Instance;
-  return { id: created.id, held_item: held.id, actor: held.actor as string, item: held.item as string };
+  return { id: created.id, held_item: held.id, holder: held.holder as string, item: held.item as string };
 }
 
 /** Declares that an item enters the network; see `scflow/add_source` in the topic `scflow/actions`. */
 export const addSourceAction: ScflowActionDefinition<AddSourceParams, BoundarySummary> = {
   id: "scflow/add_source",
-  writes: ["item_at_actor", "source"],
+  writes: ["held_item", "source"],
   title: "Add a source to a held item",
   description:
-    "Declares that an item enters the network at an actor from outside it, with no flow, transformation or conversion behind it, " +
+    "Declares that an item enters the network at an actor or a route from outside it, with no flow, transformation or conversion behind it, " +
     "such as what a supplier delivers or the empty packaging a customer ends up with. It returns the source. " +
-    "The actor holds the item afterwards: the action holds it first when it does not, and the domain of the item must be among " +
-    "the domains of the actor. A held item may carry several sources, each added by its own call.",
+    "The holder holds the item afterwards: the action holds it first when it does not, and the domain of the item must be among " +
+    "the domains of the holder. A held item may carry several sources, each added by its own call.",
   parameters: {
     type: "object",
     properties: {
-      actor: refParam("actor", "Id or name of the actor where the item enters the network."),
+      holder: refParam("holder", "Id or name of the actor or route where the item enters the network."),
       item: refParam("item", "Id or name of the item that enters."),
-      name: { type: "string", description: "Name of the held item among those of the same item at the actor; empty when omitted." },
+      name: { type: "string", description: "Name of the held item among those of the same item at the holder; empty when omitted." },
       description: localizedTextParam("Markdown description of the source."),
       tags: tagsParam("Tags of the source."),
     },
-    required: ["actor", "item"],
+    required: ["holder", "item"],
     additionalProperties: false,
   },
   async run(params, context) {
@@ -125,23 +125,23 @@ export const removeSourceAction: ScflowActionDefinition<RemoveSourceParams, { id
 /** Declares that an item leaves the network; see `scflow/add_demand` in the topic `scflow/actions`. */
 export const addDemandAction: ScflowActionDefinition<AddDemandParams, BoundarySummary> = {
   id: "scflow/add_demand",
-  writes: ["item_at_actor", "demand"],
+  writes: ["held_item", "demand"],
   title: "Add a demand to a held item",
   description:
-    "Declares that an item leaves the network at an actor, to outside it, with no flow, transformation or conversion after it, " +
+    "Declares that an item leaves the network at an actor or a route, to outside it, with no flow, transformation or conversion after it, " +
     "such as what a customer consumes. It returns the demand. " +
-    "The actor holds the item afterwards: the action holds it first when it does not, and the domain of the item must be among " +
-    "the domains of the actor. A held item may carry several demands, each added by its own call.",
+    "The holder holds the item afterwards: the action holds it first when it does not, and the domain of the item must be among " +
+    "the domains of the holder. A held item may carry several demands, each added by its own call.",
   parameters: {
     type: "object",
     properties: {
-      actor: refParam("actor", "Id or name of the actor where the item leaves the network."),
+      holder: refParam("holder", "Id or name of the actor or route where the item leaves the network."),
       item: refParam("item", "Id or name of the item that leaves."),
-      name: { type: "string", description: "Name of the held item among those of the same item at the actor; empty when omitted." },
+      name: { type: "string", description: "Name of the held item among those of the same item at the holder; empty when omitted." },
       description: localizedTextParam("Markdown description of the demand."),
       tags: tagsParam("Tags of the demand."),
     },
-    required: ["actor", "item"],
+    required: ["holder", "item"],
     additionalProperties: false,
   },
   async run(params, context) {

@@ -16,7 +16,7 @@ export interface CreateTransformationTypeParams {
 
 /** Parameters of `scflow/create_transformation`. */
 export interface CreateTransformationParams {
-  actor: string;
+  holder: string;
   type: string;
   name: string;
   description?: Text;
@@ -33,7 +33,7 @@ export interface ConnectTransformationLineParams {
 
 /** Parameters of `scflow/define_process`. */
 export interface DefineProcessParams {
-  actor: string;
+  holder: string;
   transformation_type: string;
   name: string;
   consumed_items?: string[];
@@ -66,10 +66,10 @@ export interface TransformationTypeSummary {
 export interface TransformationSummary {
   id: string;
   name: string;
-  /** The name as short as it stays unambiguous, with its actor when another actor has a transformation of that name. */
+  /** The name as short as it stays unambiguous, with its holder when another holder has a transformation of that name. */
   reference: string;
   type: string;
-  actor: string;
+  holder: string;
 }
 
 /** A transformation line as the actions return it. */
@@ -151,22 +151,22 @@ export const createTransformationAction: ScflowActionDefinition<CreateTransforma
   writes: ["transformation"],
   title: "Create a transformation",
   description:
-    "Creates a transformation of a given type inside an actor, with no line yet, and returns it. " +
-    "Its name is required and has no default; it is unique among the transformations of the actor.",
+    "Creates a transformation of a given type inside an actor or a route, with no line yet, and returns it. " +
+    "Its name is required and has no default; it is unique among the transformations of the actor or route.",
   parameters: {
     type: "object",
     properties: {
-      actor: refParam("actor", "Id or name of the actor that executes the transformation."),
+      holder: refParam("holder", "Id or name of the actor or route that executes the transformation."),
       type: refParam("transformation_type", "Id or name of the transformation type."),
-      name: textParam("Name of the transformation, unique among the transformations of the actor, such as Assembly."),
+      name: textParam("Name of the transformation, unique among the transformations of the actor or route, such as Assembly."),
       description: localizedTextParam("Markdown description of the transformation."),
       tags: tagsParam("Tags of the transformation."),
     },
-    required: ["actor", "type", "name"],
+    required: ["holder", "type", "name"],
     additionalProperties: false,
   },
   async run(params, context) {
-    return insertTransformation(context, params.actor, params.type, {
+    return insertTransformation(context, params.holder, params.type, {
       name: params.name,
       ...(params.description === undefined ? {} : { description: await localizedText(context, params.description) }),
       ...(params.tags === undefined ? {} : { tags: unique(params.tags) }),
@@ -183,13 +183,14 @@ export const connectTransformationLineAction: ScflowActionDefinition<
   writes: ["transformation_line"],
   title: "Connect a transformation line",
   description:
-    "Connects an item held by the actor of a transformation to that transformation, as an input (consumed) or an output " +
-    "(produced), and returns the line. When the same line exists, it is returned. Give the id of the held-item record.",
+    "Connects a held item to a transformation, as an input (consumed) or an output (produced), and returns the line. " +
+    "The held item is held by the actor or route of the transformation; a transformation of a route may also reference an item held by an actor " +
+    "of one of its stops, when the route loads or unloads what it transforms. When the same line exists, it is returned. Give the id of the held-item record.",
   parameters: {
     type: "object",
     properties: {
       transformation: refParam("transformation", "Id or name of the transformation."),
-      held_item: refParam("item_at_actor", "Id of the item-at-actor record, held by the actor of the transformation."),
+      held_item: refParam("held_item", "Id of the held-item record, held by the actor or route of the transformation, or by an actor of a stop of its route."),
       role: { type: "string", enum: ["consumed", "produced"], description: "Whether the transformation consumes or produces the item." },
       tags: tagsParam("Tags of the line, when the action creates it."),
     },
@@ -204,19 +205,20 @@ export const connectTransformationLineAction: ScflowActionDefinition<
 /** Defines a whole process in one step; see `scflow/define_process` in the topic `scflow/actions`. */
 export const defineProcessAction: ScflowActionDefinition<DefineProcessParams, DefinedProcess> = {
   id: "scflow/define_process",
-  writes: ["transformation_type", "transformation", "item_at_actor", "transformation_line"],
+  writes: ["transformation_type", "transformation", "held_item", "transformation_line"],
   title: "Define a process",
   description:
-    "Creates a named transformation of a given type at an actor, makes the actor hold the consumed and produced items that it does not " +
-    "hold yet, and attaches a line for each of them, in one step. Every item must be in a domain of the actor. " +
+    "Creates a named transformation of a given type at an actor or a route, makes it hold the consumed and produced items that it does not " +
+    "hold yet, and attaches a line for each of them, in one step. Every item must be in a domain of the holder. " +
+    "For a route that transforms the item of a stop, connect that held item with scflow/connect_transformation_line. " +
     "A transformation type that does not exist is created from its name and returned as created_type. " +
     "Returns the transformation and its lines.",
   parameters: {
     type: "object",
     properties: {
-      actor: refParam("actor", "Id or name of the actor."),
+      holder: refParam("holder", "Id or name of the actor or route."),
       transformation_type: textParam(TYPE_PARAMETER),
-      name: textParam("Name of the transformation, unique among the transformations of the actor, such as Assembly."),
+      name: textParam("Name of the transformation, unique among the transformations of the actor or route, such as Assembly."),
       consumed_items: {
         type: "array",
         items: { type: "string", ref: "item" },
@@ -238,12 +240,12 @@ export const defineProcessAction: ScflowActionDefinition<DefineProcessParams, De
         description: "Names of the held items of the produced items, in the order of produced_items; an item with no entry, or an empty one, is held with no name.",
       },
     },
-    required: ["actor", "transformation_type", "name"],
+    required: ["holder", "transformation_type", "name"],
     additionalProperties: false,
   },
   async run(params, context) {
     const type = await transformationTypeOf(context, params.transformation_type);
-    const transformation = await insertTransformation(context, params.actor, type.id, { name: params.name });
+    const transformation = await insertTransformation(context, params.holder, type.id, { name: params.name });
     const consumed = unique(params.consumed_items) ?? [];
     const produced = unique(params.produced_items) ?? [];
     const lines: TransformationLineSummary[] = [];
@@ -252,7 +254,7 @@ export const defineProcessAction: ScflowActionDefinition<DefineProcessParams, De
       ["produced", produced, params.produced_names ?? []],
     ] as const) {
       for (const [index, item] of items.entries()) {
-        const held = await holdItem(context, params.actor, item, { name: names[index] || undefined });
+        const held = await holdItem(context, params.holder, item, { name: names[index] || undefined });
         lines.push(summarizeLine(await insertLine(context, transformation.id, held.id, role)));
       }
     }
@@ -321,14 +323,14 @@ export const TRANSFORMATION_ACTIONS = [
 /** Creates a transformation. */
 async function insertTransformation(
   context: ActionAccess,
-  actor: string,
+  holder: string,
   type: string,
   extra: Record<string, unknown>,
 ): Promise<TransformationSummary> {
   const { after } = await context.runCommand(context.locator, {
     kind: "create",
     schema: "scflow.transformation",
-    input: { ...extra, type, actor },
+    input: { ...extra, type, holder },
   });
   const transformation = after[0] as unknown as Instance;
   return {
@@ -336,7 +338,7 @@ async function insertTransformation(
     name: transformation.name as string,
     reference: await context.referenceOf("scflow.transformation", transformation.id),
     type: transformation.type as string,
-    actor: transformation.actor as string,
+    holder: transformation.holder as string,
   };
 }
 

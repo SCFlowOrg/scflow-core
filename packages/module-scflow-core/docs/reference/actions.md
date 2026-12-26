@@ -49,7 +49,7 @@ scflow/update_actor {"id":"<actor>","name":"text","description":"text","type":"<
 
 Delete an actor. Deletes an actor. It is refused while flows, held items, transformations, conversions or stops of routes reference the actor, unless cascade is true, which deletes the flows that leave or reach its held items, the items it holds, its transformations and conversions, the stops of routes at it, and the notes of every deleted entity.
 
-Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`.
+Flags: destructive; writes `actor`, `flow`, `held_item`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`.
 
 Parameters:
 - `id` (reference (name or id) of actor, required): Id or name of the actor to delete. Give its name; never give an id you were not given.
@@ -66,7 +66,7 @@ scflow/delete_actor {"id":"<actor>","cascade":true}
 
 Delete an actor type. Deletes an actor type. It is refused while actors have this type, unless cascade is true, which deletes those actors first, each with the cascade of scflow/delete_actor.
 
-Flags: destructive; writes `actor`, `flow`, `item_at_actor`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`, `actor_type`.
+Flags: destructive; writes `actor`, `flow`, `held_item`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`, `route_stop`, `actor_type`.
 
 Parameters:
 - `id` (reference (name or id) of actor_type, required): Id or name of the actor type to delete. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
@@ -228,16 +228,16 @@ scflow/delete_flow_type {"id":"<flow_type>","cascade":true}
 
 ### `scflow/create_flow`
 
-Create a flow. Creates a flow that carries an item from a source actor to a destination actor and returns it. Give source, destination and item, or from_held_item and to_held_item, the held items that exist, as a sheet does; the two forms are not mixed. A flow links two held items: the held item of the item at the source, found by source_name (empty by default), and the one at the destination, found by destination_name; the actor that does not hold the item under that name yet holds it afterwards, and the domain of the item must be among the domains of both actors. The same held item twice is refused: to transfer an item between two stocks of one actor, such as available stock and quarantine, give a source_name or a destination_name that differs. Set bidirectional to true so that the flow carries items in both directions; it is one-way otherwise. A flow has no name: its two held items and its route identify it, and the description holds what else there is to say. Give type to say what the flow means: its domain must be the domain of the item. Give route to make the flow travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route.
+Create a flow. Creates a flow that carries an item from a source to a destination, each an actor or a route, and returns it. Give source, destination and item, or from_held_item and to_held_item, the held items that exist, as a sheet does; the two forms are not mixed. A flow links two held items: the held item of the item at the source, found by source_name (empty by default), and the one at the destination, found by destination_name; the holder that does not hold the item under that name yet holds it afterwards, and the domain of the item must be among the domains of both. The same held item twice is refused: to transfer an item between two stocks of one holder, such as available stock and quarantine, give a source_name or a destination_name that differs. Set bidirectional to true so that the flow carries items in both directions; it is one-way otherwise. A flow has no name: its two held items and its route identify it, and the description holds what else there is to say. Give type to say what the flow means: its domain must be the domain of the item. Give route to make the flow travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route. A flow from or to a route, which loads or unloads the item, travels on that route without giving it, and its other end is an actor of one of its stops. A flow between two actors needs a route: without one it is accepted and reported by scflow/inspect_missing_routes.
 
-Flags: writes `flow`, `item_at_actor`.
+Flags: writes `flow`, `held_item`.
 
 Parameters:
-- `source` (reference (name or id) of actor): Id or name of the actor the flow starts from; required with destination and item, unless the held items are given. Give its name; never give an id you were not given.
-- `destination` (reference (name or id) of actor): Id or name of the actor the flow arrives at; required with source and item, unless the held items are given. Give its name; never give an id you were not given.
+- `source` (reference (name or id) of holder): Id or name of the actor or route the flow starts from; required with destination and item, unless the held items are given. Give its name; never give an id you were not given.
+- `destination` (reference (name or id) of holder): Id or name of the actor or route the flow arrives at; required with source and item, unless the held items are given. Give its name; never give an id you were not given.
 - `item` (reference (name or id) of item): Id or name of the item the flow carries; required with source and destination, unless the held items are given. Give its name; never give an id you were not given.
-- `from_held_item` (id of item_at_actor): Id of the held item the flow leaves, in place of source, item and source_name.
-- `to_held_item` (id of item_at_actor): Id of the held item the flow reaches, in place of destination, item and destination_name.
+- `from_held_item` (id of held_item): Id of the held item the flow leaves, in place of source, item and source_name.
+- `to_held_item` (id of held_item): Id of the held item the flow reaches, in place of destination, item and destination_name.
 - `source_name` (string): Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted.
 - `destination_name` (string): Name of the held item the flow reaches at the destination, such as `quarantine`; empty when omitted.
 - `type` (reference (name or id) of flow_type): Id or name of the flow type; none when omitted. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
@@ -250,7 +250,7 @@ Examples:
 
 ```
 scflow/create_flow {}
-scflow/create_flow {"source":"<actor>","destination":"<actor>","item":"<item>","from_held_item":"<item_at_actor>","to_held_item":"<item_at_actor>","source_name":"text","destination_name":"text","type":"<flow_type>","bidirectional":true,"route":"<route>","description":"text","tags":["text"]}
+scflow/create_flow {"source":"<holder>","destination":"<holder>","item":"<item>","from_held_item":"<held_item>","to_held_item":"<held_item>","source_name":"text","destination_name":"text","type":"<flow_type>","bidirectional":true,"route":"<route>","description":"text","tags":["text"]}
 ```
 
 ### `scflow/update_flow`
@@ -292,32 +292,32 @@ scflow/delete_flow {"id":"<flow>","cascade":true}
 
 ### `scflow/create_route_type`
 
-Create a route type. Creates a route type, the category of transport or exchange such as road, sea, air, rail, EDI or payment, bound to one flow domain (physical, information, financial or service), and returns it. A route type is the category; a route is the instance.
+Create a route type. Creates a route type, the category of transport or exchange such as road, sea, air, rail, EDI or payment, with one or more flow domains (physical, information, financial or service) of what its routes hold and transport, and returns it. A route type is the category; a route is the instance.
 
 Flags: writes `route_type`.
 
 Parameters:
 - `name` (text or map language → text, required): Name of the route type, a string or a map of language to string.
-- `domain` (physical | information | financial | service, required): The flow domain of the routes of this route type.
+- `domains` (list of physical | information | financial | service, required): The flow domains of the routes of this route type.
 - `description` (text or map language → text): Markdown description of the route type.
 - `tags` (list of string): Tags of the route type.
 
 Examples:
 
 ```
-scflow/create_route_type {"name":"text","domain":"physical"}
-scflow/create_route_type {"name":"text","domain":"physical","description":"text","tags":["text"]}
+scflow/create_route_type {"name":"text","domains":["physical"]}
+scflow/create_route_type {"name":"text","domains":["physical"],"description":"text","tags":["text"]}
 ```
 
 ### `scflow/delete_route_type`
 
-Delete a route type. Deletes a route type. It is refused while routes have this route type, unless cascade is true, which deletes those routes first, each with the cascade of scflow/delete_route: their stops are deleted and their flows are kept, on no route.
+Delete a route type. Deletes a route type. It is refused while routes have this route type, unless cascade is true, which deletes those routes first, each with the cascade of scflow/delete_route.
 
-Flags: destructive; writes `route_type`, `route`, `route_stop`, `flow`.
+Flags: destructive; writes `route_type`, `route`, `route_stop`, `flow`, `held_item`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`.
 
 Parameters:
 - `id` (reference (name or id) of route_type, required): Id or name of the route type to delete. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
-- `cascade` (boolean): When true, also deletes the routes of this route type with their stops and notes; their flows are kept.
+- `cascade` (boolean): When true, also deletes the routes of this route type, each with the cascade of scflow/delete_route.
 
 Examples:
 
@@ -333,7 +333,7 @@ Create a route. Creates a route, the instance that says how flows travel (a shut
 Flags: writes `route`.
 
 Parameters:
-- `name` (string, required): Name of the route, unique among the routes.
+- `name` (string, required): Name of the route, unique among the actors and the routes.
 - `route_type` (reference (name or id) of route_type, required): Id or name of the route type. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
 - `description` (text or map language → text): Markdown description of the route.
 - `schedule` (text or map language → text): Schedule of the route as a free text, such as every Monday.
@@ -349,7 +349,7 @@ scflow/create_route {"name":"text","route_type":"<route_type>","description":"te
 
 ### `scflow/update_route`
 
-Update a route. Changes the name, description, route type, schedule, bidirectional flag or tags of a route and returns it. Only the given properties change; null clears the description or the schedule. A change of route type whose domain differs from the items or the types of the flows of the route is refused, and so is making a route one-way while a flow needs it in the other direction.
+Update a route. Changes the name, description, route type, schedule, bidirectional flag or tags of a route and returns it. Only the given properties change; null clears the description or the schedule. A change of route type whose domains lack those of the items it holds or carries, or of the types of its flows, is refused, and so is making a route one-way while a flow needs it in the other direction.
 
 Flags: writes `route`.
 
@@ -371,13 +371,13 @@ scflow/update_route {"id":"<route>","name":"text","description":"text","route_ty
 
 ### `scflow/delete_route`
 
-Delete a route. Deletes a route with its stops and notes, and returns its id. It is refused while flows travel on the route, unless cascade is true, which keeps those flows and clears their route.
+Delete a route. Deletes a route with its stops and notes, and returns its id. It is refused while flows travel on the route or the route holds items or transformations, unless cascade is true, which deletes its held items, with their flows, and its transformations; the flows it only transports are kept, on no route.
 
-Flags: destructive; writes `route`, `route_stop`, `flow`.
+Flags: destructive; writes `route`, `route_stop`, `flow`, `held_item`, `source`, `demand`, `transformation`, `transformation_line`, `conversion`.
 
 Parameters:
 - `id` (reference (name or id) of route, required): Id or name of the route to delete. Give its name; never give an id you were not given.
-- `cascade` (boolean): When true, also clears the route of the flows that travel on it; the flows are kept.
+- `cascade` (boolean): When true, also deletes what the route holds and clears the route of the flows it only transports.
 
 Examples:
 
@@ -446,7 +446,7 @@ scflow/remove_route_stop {"id":"<route_stop>","cascade":true}
 
 ### `scflow/set_flow_route`
 
-Set the route of a flow. Makes a flow travel on a route, or on none with null, and returns the flow. A flow travels on at most one route, so this replaces its route. The source and the destination of the flow must be stops of the route, a stop of the source before a stop of the destination unless the route is bidirectional; a bidirectional flow also needs the other direction. The item and the type of the flow must be in the domain of the route type.
+Set the route of a flow. Makes a flow travel on a route, or on none with null, and returns the flow. A flow travels on at most one route, so this replaces its route. The source and the destination of the flow must be stops of the route, a stop of the source before a stop of the destination unless the route is bidirectional; a bidirectional flow also needs the other direction. The item and the type of the flow must be in a domain of the route type.
 
 Flags: writes `flow`.
 
@@ -462,14 +462,14 @@ scflow/set_flow_route {"id":"<flow>","route":"<route>"}
 
 ### `scflow/create_route_from_flows`
 
-Create a route from flows. Creates a route of a given route type for flows that share their source and their destination and travel on no route yet, with two stops, the source then the destination, makes the flows travel on it and returns it. The items and the types of the flows must be in the domain of the route type. lead_time is the ISO 8601 duration from the source to the destination. The route is bidirectional when bidirectional is true, or when it is omitted and one of the flows is bidirectional.
+Create a route from flows. Creates a route of a given route type for flows that share their source and their destination and travel on no route yet, with two stops, the source then the destination, makes the flows travel on it and returns it. The items and the types of the flows must be in a domain of the route type. lead_time is the ISO 8601 duration from the source to the destination. The route is bidirectional when bidirectional is true, or when it is omitted and one of the flows is bidirectional.
 
 Flags: writes `route`, `route_stop`, `flow`.
 
 Parameters:
 - `flows` (list of id of flow, required): Ids of the flows, at least one.
 - `route_type` (reference (name or id) of route_type, required): Id or name of the route type. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
-- `name` (string, required): Name of the route, unique among the routes.
+- `name` (string, required): Name of the route, unique among the actors and the routes.
 - `description` (text or map language → text): Markdown description of the route.
 - `schedule` (text or map language → text): Schedule of the route as a free text, such as every Monday.
 - `bidirectional` (boolean): Whether the route serves its stops in both orders; true when omitted and a flow is bidirectional.
@@ -486,7 +486,7 @@ scflow/create_route_from_flows {"flows":["<flow>"],"route_type":"<route_type>","
 
 ### `scflow/inspect_route`
 
-Inspect a route. Describes a route: its route type and domain, its stops in order with their lead times, and each of its flows with its lead time, the sum of the lead times of the legs from a stop of its source to a stop of its destination; a bidirectional flow also has the lead time back. A lead time is null when a leg of the path has none. stops_without_flow lists the stops that are the end of no flow of the route, such as a transit hub or a truck depot where a round trip starts and ends. It changes nothing.
+Inspect a route. Describes a route: its route type and domains, its stops in order with their lead times, and each of its flows with its lead time, the sum of the lead times of the legs from a stop of its source to a stop of its destination; a bidirectional flow also has the lead time back. A lead time is null when a leg of the path has none, and for a flow from or to the route itself. stops_without_flow lists the stops that are the end of no flow of the route, such as a transit hub or a truck depot where a round trip starts and ends. It changes nothing.
 
 Flags: read-only.
 
@@ -559,45 +559,45 @@ scflow/update_item {"id":"<item>","name":"text","description":"text","type":"<it
 
 ### `scflow/hold_item`
 
-Hold an item at an actor. Makes an actor hold an item (inventory, queue, cash or backlog) and returns the record. The domain of the item must be among the domains of the actor. An actor holds a given item once under a given name: the name tells apart two stocks of one item, such as available stock and quarantine, and is empty by default. When the actor already holds the item under that name, the existing record is returned.
+Hold an item. Makes an actor or a route hold an item (inventory, queue, cash or backlog) and returns the record. The domain of the item must be among the domains of the holder. A route holds an item only when something happens to it in transit. A holder holds a given item once under a given name: the name tells apart two stocks of one item, such as available stock and quarantine, and is empty by default. When the holder already holds the item under that name, the existing record is returned.
 
-Flags: writes `item_at_actor`.
+Flags: writes `held_item`.
 
 Parameters:
-- `actor` (reference (name or id) of actor, required): Id or name of the actor. Give its name; never give an id you were not given.
+- `holder` (reference (name or id) of holder, required): Id or name of the actor or route. Give its name; never give an id you were not given.
 - `item` (reference (name or id) of item, required): Id or name of the item. Give its name; never give an id you were not given.
-- `name` (string): Name of the held item among those of the same item at the actor, such as `quarantine`; empty when omitted.
+- `name` (string): Name of the held item among those of the same item at the holder, such as `quarantine`; empty when omitted.
 - `tags` (list of string): Tags of the record, when the action creates it.
 
 Examples:
 
 ```
-scflow/hold_item {"actor":"<actor>","item":"<item>"}
-scflow/hold_item {"actor":"<actor>","item":"<item>","name":"text","tags":["text"]}
+scflow/hold_item {"holder":"<holder>","item":"<item>"}
+scflow/hold_item {"holder":"<holder>","item":"<item>","name":"text","tags":["text"]}
 ```
 
 ### `scflow/release_held_item`
 
-Release a held item. Removes an item from the actor that holds it, and returns the id of the removed record. It is refused while a transformation line, a source or a demand uses the record, unless cascade is true, which deletes those lines, sources and demands first. Give the id of the record returned by hold_item.
+Release a held item. Removes an item from the actor or route that holds it, and returns the id of the removed record. It is refused while a transformation line, a source or a demand uses the record, unless cascade is true, which deletes those lines, sources and demands first. Give the id of the record returned by hold_item.
 
-Flags: destructive; writes `item_at_actor`, `source`, `demand`, `transformation_line`.
+Flags: destructive; writes `held_item`, `source`, `demand`, `transformation_line`.
 
 Parameters:
-- `id` (id of item_at_actor, required): Id of the item-at-actor record to remove.
+- `id` (id of held_item, required): Id of the held-item record to remove.
 - `cascade` (boolean): When true, also deletes the transformation lines, the sources and the demands of the record.
 
 Examples:
 
 ```
-scflow/release_held_item {"id":"<item_at_actor>"}
-scflow/release_held_item {"id":"<item_at_actor>","cascade":true}
+scflow/release_held_item {"id":"<held_item>"}
+scflow/release_held_item {"id":"<held_item>","cascade":true}
 ```
 
 ### `scflow/delete_item`
 
-Delete an item. Deletes an item. It is refused while actors hold it, flows carry it or conversions link them, unless cascade is true, which deletes the held records, the flows that carry it and the conversions first, with the transformation lines that use the held records and the notes of every deleted entity.
+Delete an item. Deletes an item. It is refused while actors or routes hold it, flows carry it or conversions link them, unless cascade is true, which deletes the held records, the flows that carry it and the conversions first, with the transformation lines that use the held records and the notes of every deleted entity.
 
-Flags: destructive; writes `item`, `flow`, `item_at_actor`, `source`, `demand`, `transformation_line`, `conversion`.
+Flags: destructive; writes `item`, `flow`, `held_item`, `source`, `demand`, `transformation_line`, `conversion`.
 
 Parameters:
 - `id` (reference (name or id) of item, required): Id or name of the item to delete. Give its name; never give an id you were not given.
@@ -614,7 +614,7 @@ scflow/delete_item {"id":"<item>","cascade":true}
 
 Delete an item type. Deletes an item type. It is refused while items have this type, unless cascade is true, which deletes those items first, each with the cascade of scflow/delete_item.
 
-Flags: destructive; writes `item`, `item_type`, `flow`, `item_at_actor`, `source`, `demand`, `transformation_line`, `conversion`.
+Flags: destructive; writes `item`, `item_type`, `flow`, `held_item`, `source`, `demand`, `transformation_line`, `conversion`.
 
 Parameters:
 - `id` (reference (name or id) of item_type, required): Id or name of the item type to delete. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
@@ -647,53 +647,53 @@ scflow/create_transformation_type {"name":"text","description":"text","tags":["t
 
 ### `scflow/create_transformation`
 
-Create a transformation. Creates a transformation of a given type inside an actor, with no line yet, and returns it. Its name is required and has no default; it is unique among the transformations of the actor.
+Create a transformation. Creates a transformation of a given type inside an actor or a route, with no line yet, and returns it. Its name is required and has no default; it is unique among the transformations of the actor or route.
 
 Flags: writes `transformation`.
 
 Parameters:
-- `actor` (reference (name or id) of actor, required): Id or name of the actor that executes the transformation. Give its name; never give an id you were not given.
+- `holder` (reference (name or id) of holder, required): Id or name of the actor or route that executes the transformation. Give its name; never give an id you were not given.
 - `type` (reference (name or id) of transformation_type, required): Id or name of the transformation type. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
-- `name` (string, required): Name of the transformation, unique among the transformations of the actor, such as Assembly.
+- `name` (string, required): Name of the transformation, unique among the transformations of the actor or route, such as Assembly.
 - `description` (text or map language → text): Markdown description of the transformation.
 - `tags` (list of string): Tags of the transformation.
 
 Examples:
 
 ```
-scflow/create_transformation {"actor":"<actor>","type":"<transformation_type>","name":"text"}
-scflow/create_transformation {"actor":"<actor>","type":"<transformation_type>","name":"text","description":"text","tags":["text"]}
+scflow/create_transformation {"holder":"<holder>","type":"<transformation_type>","name":"text"}
+scflow/create_transformation {"holder":"<holder>","type":"<transformation_type>","name":"text","description":"text","tags":["text"]}
 ```
 
 ### `scflow/connect_transformation_line`
 
-Connect a transformation line. Connects an item held by the actor of a transformation to that transformation, as an input (consumed) or an output (produced), and returns the line. When the same line exists, it is returned. Give the id of the held-item record.
+Connect a transformation line. Connects a held item to a transformation, as an input (consumed) or an output (produced), and returns the line. The held item is held by the actor or route of the transformation; a transformation of a route may also reference an item held by an actor of one of its stops, when the route loads or unloads what it transforms. When the same line exists, it is returned. Give the id of the held-item record.
 
 Flags: writes `transformation_line`.
 
 Parameters:
-- `transformation` (reference (name or id) of transformation, required): Id or name of the transformation. Give a name as short as it stays unambiguous, for example `Assembly`, or `Lyon / Assembly` when two actors have a transformation of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
-- `held_item` (id of item_at_actor, required): Id of the item-at-actor record, held by the actor of the transformation.
+- `transformation` (reference (name or id) of transformation, required): Id or name of the transformation. Give a name as short as it stays unambiguous, for example `Assembly`, or `Lyon / Assembly` when two actors or routes have a transformation of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `held_item` (id of held_item, required): Id of the held-item record, held by the actor or route of the transformation, or by an actor of a stop of its route.
 - `role` (consumed | produced, required): Whether the transformation consumes or produces the item.
 - `tags` (list of string): Tags of the line, when the action creates it.
 
 Examples:
 
 ```
-scflow/connect_transformation_line {"transformation":"<transformation>","held_item":"<item_at_actor>","role":"consumed"}
-scflow/connect_transformation_line {"transformation":"<transformation>","held_item":"<item_at_actor>","role":"consumed","tags":["text"]}
+scflow/connect_transformation_line {"transformation":"<transformation>","held_item":"<held_item>","role":"consumed"}
+scflow/connect_transformation_line {"transformation":"<transformation>","held_item":"<held_item>","role":"consumed","tags":["text"]}
 ```
 
 ### `scflow/define_process`
 
-Define a process. Creates a named transformation of a given type at an actor, makes the actor hold the consumed and produced items that it does not hold yet, and attaches a line for each of them, in one step. Every item must be in a domain of the actor. A transformation type that does not exist is created from its name and returned as created_type. Returns the transformation and its lines.
+Define a process. Creates a named transformation of a given type at an actor or a route, makes it hold the consumed and produced items that it does not hold yet, and attaches a line for each of them, in one step. Every item must be in a domain of the holder. For a route that transforms the item of a stop, connect that held item with scflow/connect_transformation_line. A transformation type that does not exist is created from its name and returned as created_type. Returns the transformation and its lines.
 
-Flags: writes `transformation_type`, `transformation`, `item_at_actor`, `transformation_line`.
+Flags: writes `transformation_type`, `transformation`, `held_item`, `transformation_line`.
 
 Parameters:
-- `actor` (reference (name or id) of actor, required): Id or name of the actor. Give its name; never give an id you were not given.
+- `holder` (reference (name or id) of holder, required): Id or name of the actor or route. Give its name; never give an id you were not given.
 - `transformation_type` (string, required): Id or name of the transformation type. Give its name; never give an id you were not given. A name no type has creates that type, so write the name of an existing type exactly as it is.
-- `name` (string, required): Name of the transformation, unique among the transformations of the actor, such as Assembly.
+- `name` (string, required): Name of the transformation, unique among the transformations of the actor or route, such as Assembly.
 - `consumed_items` (list of reference (name or id) of item): Items consumed, each an id or a name. Give its name; never give an id you were not given.
 - `consumed_names` (list of string): Names of the held items of the consumed items, in the order of consumed_items; an item with no entry, or an empty one, is held with no name.
 - `produced_items` (list of reference (name or id) of item): Items produced, each an id or a name. Give its name; never give an id you were not given.
@@ -702,8 +702,8 @@ Parameters:
 Examples:
 
 ```
-scflow/define_process {"actor":"<actor>","transformation_type":"text","name":"text"}
-scflow/define_process {"actor":"<actor>","transformation_type":"text","name":"text","consumed_items":["<item>"],"consumed_names":["text"],"produced_items":["<item>"],"produced_names":["text"]}
+scflow/define_process {"holder":"<holder>","transformation_type":"text","name":"text"}
+scflow/define_process {"holder":"<holder>","transformation_type":"text","name":"text","consumed_items":["<item>"],"consumed_names":["text"],"produced_items":["<item>"],"produced_names":["text"]}
 ```
 
 ### `scflow/delete_transformation`
@@ -713,7 +713,7 @@ Delete a transformation. Deletes a transformation with its lines and notes, and 
 Flags: destructive; writes `transformation`, `transformation_line`.
 
 Parameters:
-- `id` (reference (name or id) of transformation, required): Id or name of the transformation to delete. Give a name as short as it stays unambiguous, for example `Assembly`, or `Lyon / Assembly` when two actors have a transformation of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
+- `id` (reference (name or id) of transformation, required): Id or name of the transformation to delete. Give a name as short as it stays unambiguous, for example `Assembly`, or `Lyon / Assembly` when two actors or routes have a transformation of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.
 - `cascade` (boolean): Has no effect: the lines and the notes of a transformation are always deleted with it.
 
 Examples:
@@ -742,18 +742,18 @@ scflow/delete_transformation_type {"id":"<transformation_type>","cascade":true}
 
 ### `scflow/create_conversion`
 
-Create a conversion. Creates a conversion, a shortcut for a transformation of one line consumed and one produced, which turns one held item of an actor into another held item of the same actor, and returns it. Give actor, from_item and to_item, or from_held_item and to_held_item, the held items that exist, as a sheet does; the two forms are not mixed. A conversion links two held items: the one of from_item at the actor, found by from_name (empty by default), and the one of to_item, found by to_name; the actor holds afterwards what it did not hold under that name, and the domain of each item must be among the domains of the actor. The two items must be in the same flow domain, and the two held items cannot change afterwards. The same held item twice is refused: to turn an item into itself, such as available stock into quarantine, give a from_name or a to_name that differs. A conversion has no name: its two held items identify it, and the description holds what else there is to say. The description and the tags are optional.
+Create a conversion. Creates a conversion, a shortcut for a transformation of one line consumed and one produced, which turns one held item of an actor or a route into another held item of the same one, and returns it. Give holder, from_item and to_item, or from_held_item and to_held_item, the held items that exist, as a sheet does; the two forms are not mixed. A conversion links two held items: the one of from_item at the holder, found by from_name (empty by default), and the one of to_item, found by to_name; the holder holds afterwards what it did not hold under that name, and the domain of each item must be among the domains of the holder. The two items must be in the same flow domain, and the two held items cannot change afterwards. The same held item twice is refused: to turn an item into itself, such as available stock into quarantine, give a from_name or a to_name that differs. A conversion has no name: its two held items identify it, and the description holds what else there is to say. The description and the tags are optional.
 
-Flags: writes `conversion`, `item_at_actor`.
+Flags: writes `conversion`, `held_item`.
 
 Parameters:
-- `actor` (reference (name or id) of actor): Id or name of the actor where the conversion takes place; required with from_item and to_item, unless the held items are given. Give its name; never give an id you were not given.
-- `from_item` (reference (name or id) of item): Id or name of the item that is converted; required with actor and to_item, unless the held items are given. Give its name; never give an id you were not given.
-- `to_item` (reference (name or id) of item): Id or name of the item that results; it has the domain of from_item; required with actor and from_item, unless the held items are given. Give its name; never give an id you were not given.
+- `holder` (reference (name or id) of holder): Id or name of the actor or route where the conversion takes place; required with from_item and to_item, unless the held items are given. Give its name; never give an id you were not given.
+- `from_item` (reference (name or id) of item): Id or name of the item that is converted; required with holder and to_item, unless the held items are given. Give its name; never give an id you were not given.
+- `to_item` (reference (name or id) of item): Id or name of the item that results; it has the domain of from_item; required with holder and from_item, unless the held items are given. Give its name; never give an id you were not given.
 - `from_name` (string): Name of the held item that is consumed, such as `available`; empty when omitted.
 - `to_name` (string): Name of the held item that is produced, such as `quarantine`; empty when omitted.
-- `from_held_item` (id of item_at_actor): Id of the held item that is consumed, in place of actor, from_item and from_name.
-- `to_held_item` (id of item_at_actor): Id of the held item that is produced, in place of actor, to_item and to_name.
+- `from_held_item` (id of held_item): Id of the held item that is consumed, in place of holder, from_item and from_name.
+- `to_held_item` (id of held_item): Id of the held item that is produced, in place of holder, to_item and to_name.
 - `description` (text or map language → text): Markdown description of the conversion.
 - `tags` (list of string): Tags of the conversion.
 
@@ -761,12 +761,12 @@ Examples:
 
 ```
 scflow/create_conversion {}
-scflow/create_conversion {"actor":"<actor>","from_item":"<item>","to_item":"<item>","from_name":"text","to_name":"text","from_held_item":"<item_at_actor>","to_held_item":"<item_at_actor>","description":"text","tags":["text"]}
+scflow/create_conversion {"holder":"<holder>","from_item":"<item>","to_item":"<item>","from_name":"text","to_name":"text","from_held_item":"<held_item>","to_held_item":"<held_item>","description":"text","tags":["text"]}
 ```
 
 ### `scflow/update_conversion`
 
-Update a conversion. Changes the description or the tags of a conversion and returns it. Only the given properties change; null clears the description, and tags replaces the whole list. The two held items of a conversion, so its actor and its two items, never change: to change them, delete the conversion and create another.
+Update a conversion. Changes the description or the tags of a conversion and returns it. Only the given properties change; null clears the description, and tags replaces the whole list. The two held items of a conversion, so its holder and its two items, never change: to change them, delete the conversion and create another.
 
 Flags: writes `conversion`.
 
@@ -784,7 +784,7 @@ scflow/update_conversion {"id":"<conversion>","description":"text","tags":["text
 
 ### `scflow/delete_conversion`
 
-Delete a conversion. Deletes a conversion with its notes, and returns its id. The actor, the items and the held items are kept. The cascade parameter is accepted for consistency with the other delete actions and changes nothing.
+Delete a conversion. Deletes a conversion with its notes, and returns its id. The holder, the items and the held items are kept. The cascade parameter is accepted for consistency with the other delete actions and changes nothing.
 
 Flags: destructive; writes `conversion`.
 
@@ -801,22 +801,22 @@ scflow/delete_conversion {"id":"<conversion>","cascade":true}
 
 ### `scflow/add_source`
 
-Add a source to a held item. Declares that an item enters the network at an actor from outside it, with no flow, transformation or conversion behind it, such as what a supplier delivers or the empty packaging a customer ends up with. It returns the source. The actor holds the item afterwards: the action holds it first when it does not, and the domain of the item must be among the domains of the actor. A held item may carry several sources, each added by its own call.
+Add a source to a held item. Declares that an item enters the network at an actor or a route from outside it, with no flow, transformation or conversion behind it, such as what a supplier delivers or the empty packaging a customer ends up with. It returns the source. The holder holds the item afterwards: the action holds it first when it does not, and the domain of the item must be among the domains of the holder. A held item may carry several sources, each added by its own call.
 
-Flags: writes `item_at_actor`, `source`.
+Flags: writes `held_item`, `source`.
 
 Parameters:
-- `actor` (reference (name or id) of actor, required): Id or name of the actor where the item enters the network. Give its name; never give an id you were not given.
+- `holder` (reference (name or id) of holder, required): Id or name of the actor or route where the item enters the network. Give its name; never give an id you were not given.
 - `item` (reference (name or id) of item, required): Id or name of the item that enters. Give its name; never give an id you were not given.
-- `name` (string): Name of the held item among those of the same item at the actor; empty when omitted.
+- `name` (string): Name of the held item among those of the same item at the holder; empty when omitted.
 - `description` (text or map language → text): Markdown description of the source.
 - `tags` (list of string): Tags of the source.
 
 Examples:
 
 ```
-scflow/add_source {"actor":"<actor>","item":"<item>"}
-scflow/add_source {"actor":"<actor>","item":"<item>","name":"text","description":"text","tags":["text"]}
+scflow/add_source {"holder":"<holder>","item":"<item>"}
+scflow/add_source {"holder":"<holder>","item":"<item>","name":"text","description":"text","tags":["text"]}
 ```
 
 ### `scflow/remove_source`
@@ -838,22 +838,22 @@ scflow/remove_source {"id":"<source>","cascade":true}
 
 ### `scflow/add_demand`
 
-Add a demand to a held item. Declares that an item leaves the network at an actor, to outside it, with no flow, transformation or conversion after it, such as what a customer consumes. It returns the demand. The actor holds the item afterwards: the action holds it first when it does not, and the domain of the item must be among the domains of the actor. A held item may carry several demands, each added by its own call.
+Add a demand to a held item. Declares that an item leaves the network at an actor or a route, to outside it, with no flow, transformation or conversion after it, such as what a customer consumes. It returns the demand. The holder holds the item afterwards: the action holds it first when it does not, and the domain of the item must be among the domains of the holder. A held item may carry several demands, each added by its own call.
 
-Flags: writes `item_at_actor`, `demand`.
+Flags: writes `held_item`, `demand`.
 
 Parameters:
-- `actor` (reference (name or id) of actor, required): Id or name of the actor where the item leaves the network. Give its name; never give an id you were not given.
+- `holder` (reference (name or id) of holder, required): Id or name of the actor or route where the item leaves the network. Give its name; never give an id you were not given.
 - `item` (reference (name or id) of item, required): Id or name of the item that leaves. Give its name; never give an id you were not given.
-- `name` (string): Name of the held item among those of the same item at the actor; empty when omitted.
+- `name` (string): Name of the held item among those of the same item at the holder; empty when omitted.
 - `description` (text or map language → text): Markdown description of the demand.
 - `tags` (list of string): Tags of the demand.
 
 Examples:
 
 ```
-scflow/add_demand {"actor":"<actor>","item":"<item>"}
-scflow/add_demand {"actor":"<actor>","item":"<item>","name":"text","description":"text","tags":["text"]}
+scflow/add_demand {"holder":"<holder>","item":"<item>"}
+scflow/add_demand {"holder":"<holder>","item":"<item>","name":"text","description":"text","tags":["text"]}
 ```
 
 ### `scflow/remove_demand`
@@ -1037,7 +1037,7 @@ scflow/remove_tags {"entity":"<annotable>","tags":["text"]}
 
 ### `scflow/inspect_delete_impact`
 
-Inspect the impact of a delete. Lists what deleting the given entities with cascade true would remove besides the entities themselves: actors, scopes (those of a deleted scope type), flows, items, held items, transformations, transformation lines, conversions, sources, demands, stops of routes and notes, with counts. An entity reached from several targets is counted once. It changes nothing.
+Inspect the impact of a delete. Lists what deleting the given entities with cascade true would remove besides the entities themselves: actors, routes (those of a deleted route type), scopes (those of a deleted scope type), flows, items, held items, transformations, transformation lines, conversions, sources, demands, stops of routes and notes, with counts. An entity reached from several targets is counted once. It changes nothing.
 
 Flags: read-only.
 
@@ -1052,17 +1052,34 @@ scflow/inspect_delete_impact {"targets":[{}]}
 
 ### `scflow/inspect_balance`
 
-Inspect the balance of the held items. Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint that names how to close it. Each held item is judged on its own. A held item has an entry when a flow reaches it (a bidirectional flow counts both ways), a transformation line produces it, a conversion results in it, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. It is a diagnostic: a network that is not balanced is valid, and nothing is refused or written. Call it after a batch of changes, fix what it reports and quote it in the summary. Give a scope or an actor to judge only its held items; the flows of the whole network are still read.
+Inspect the balance of the held items. Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint that names how to close it. Each held item is judged on its own. A held item has an entry when a flow reaches it (a bidirectional flow counts both ways), a transformation line produces it, a conversion results in it, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. It is a diagnostic: a network that is not balanced is valid, and nothing is refused or written. Call it after a batch of changes, fix what it reports and quote it in the summary. Give a scope or a holder to judge only its held items; the flows of the whole network are still read.
 
 Flags: read-only.
 
 Parameters:
 - `scope` (reference (name or id) of scope): Id or name of a scope: only the held items of the actors it classifies are judged. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
-- `actor` (reference (name or id) of actor): Id or name of an actor: only its held items are judged. Not with scope. Give its name; never give an id you were not given.
+- `holder` (reference (name or id) of holder): Id or name of an actor or a route: only its held items are judged. Not with scope. Give its name; never give an id you were not given.
 
 Examples:
 
 ```
 scflow/inspect_balance {}
-scflow/inspect_balance {"scope":"<scope>","actor":"<actor>"}
+scflow/inspect_balance {"scope":"<scope>","holder":"<holder>"}
+```
+
+### `scflow/inspect_missing_routes`
+
+Inspect the missing routes. Lists the flows between two actors that travel on no route, each with its two actors and its item. It is a diagnostic: such a flow is valid, and nothing is refused or written. Give it a route with scflow/set_flow_route or scflow/create_route_from_flows. Give a scope or an actor to list only the flows that leave or reach it.
+
+Flags: read-only.
+
+Parameters:
+- `scope` (reference (name or id) of scope): Id or name of a scope: only the flows that leave or reach an actor it classifies are listed. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
+- `actor` (reference (name or id) of actor): Id or name of an actor: only the flows that leave or reach it are listed. Not with scope. Give its name; never give an id you were not given.
+
+Examples:
+
+```
+scflow/inspect_missing_routes {}
+scflow/inspect_missing_routes {"scope":"<scope>","actor":"<actor>"}
 ```

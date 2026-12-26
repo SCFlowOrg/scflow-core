@@ -13,12 +13,12 @@ async function lyon() {
   await run("scflow/create_item", { name: "Part A", type: "Component" });
   await run("scflow/create_item", { name: "Pump", type: "Component" });
   for (const name of ["Supplier 1", "Supplier 2", "Lyon", "Customer 1"]) await run("scflow/create_actor", { name, type: "Site" });
-  for (const actor of ["Supplier 1", "Supplier 2"]) await run("scflow/add_source", { actor, item: "Part A" });
-  await run("scflow/add_demand", { actor: "Customer 1", item: "Pump" });
+  for (const actor of ["Supplier 1", "Supplier 2"]) await run("scflow/add_source", { holder: actor, item: "Part A" });
+  await run("scflow/add_demand", { holder: "Customer 1", item: "Pump" });
   await run("scflow/create_flow", { source: "Supplier 1", destination: "Lyon", item: "Part A" });
   await run("scflow/create_flow", { source: "Supplier 2", destination: "Lyon", item: "Part A", destination_name: "to inspect" });
   await run("scflow/create_transformation_type", { name: "Assembly" });
-  await run("scflow/define_process", { actor: "Lyon", transformation_type: "Assembly", name: "Assemble", consumed_items: ["Part A"], produced_items: ["Pump"] });
+  await run("scflow/define_process", { holder: "Lyon", transformation_type: "Assembly", name: "Assemble", consumed_items: ["Part A"], produced_items: ["Pump"] });
   await run("scflow/create_flow", { source: "Lyon", destination: "Customer 1", item: "Pump" });
   return ctx;
 }
@@ -38,6 +38,6 @@ describe("the worked example of a plant drawn with its held items", () => {
 
     const { open } = await run<any>("scflow/inspect_balance", {});
 
-    expect(open).toEqual([expect.objectContaining({ actor: "Lyon", item: "Part A", name: "to inspect", missing: ["exit"] })]);
+    expect(open).toEqual([expect.objectContaining({ holder: "Lyon", item: "Part A", name: "to inspect", missing: ["exit"] })]);
   });
 });

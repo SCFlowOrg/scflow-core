@@ -161,7 +161,7 @@ async function getPathValue(
     }
     const obj = current as TransientObject;
     // a segment is a property, or a namespace followed by a property of a facet or a virtual relation of another module
-    const { prop, name: segment, consumed } = currentSchema ? resolvePathSegment(currentSchema, path, i) : { prop: undefined, name: path[i], consumed: 1 };
+    const { prop, name: segment, consumed } = currentSchema ? ruleSegment(currentSchema, path, i, ctx) : { prop: undefined, name: path[i], consumed: 1 };
     i += consumed;
     const isLast = i >= path.length;
     if (!prop && segment !== "id" && segment !== "name") {
@@ -201,6 +201,24 @@ async function getPathValue(
 }
 
 /**
+ * The segment of a path at `i` on `schema`. For a rule, a property that `schema` does not declare
+ * is the one the schemas extending it declare, with one type among them: an instance that does not
+ * have it holds no value there, so the path reaches nothing on it.
+ */
+export function ruleSegment(schema: NormalizedSchema, path: readonly string[], i: number, ctx: TypeResolutionContext): ReturnType<typeof resolvePathSegment> {
+  const own = resolvePathSegment(schema, path, i);
+  if (own.prop || !ctx.ruleDescendants) return own;
+  const found = ctx.ruleDescendants(schema.name)
+    .map((descendant) => resolvePathSegment(descendant, path, i))
+    .filter((segment) => segment.prop !== undefined);
+  if (found.length === 0) return own;
+  if (found.some((segment) => segment.prop?.type !== found[0].prop?.type)) {
+    throw modelError("constraint_violation", `the path "${path.join(".")}" reads "${found[0].name}", which the schemas extending "${schema.name}" declare with different types`);
+  }
+  return found[0];
+}
+
+/**
  * Resolves a property path on the schema alone — no instance is read — the
  * same way `getPathValue` navigates it: a relation segment continues on its
  * target schema, `id` and `name` resolve as single-valued scalars when not
@@ -221,7 +239,7 @@ function resolvePathKind(
   const singleValued = { isArray: false, isSet: false };
   let currentSchema = schema;
   for (let i = 0; i < path.length; ) {
-    const { prop, name: segment, consumed } = resolvePathSegment(currentSchema, path, i);
+    const { prop, name: segment, consumed } = ruleSegment(currentSchema, path, i, ctx);
     i += consumed;
     const isLast = i >= path.length;
     if (!prop) {

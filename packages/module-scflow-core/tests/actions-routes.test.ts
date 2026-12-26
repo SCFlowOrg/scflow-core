@@ -22,8 +22,8 @@ async function world() {
   await run("scflow/create_item", { name: "Bolt", type: "Part" });
   await run("scflow/create_item", { name: "Nut", type: "Part" });
   await run("scflow/create_item", { name: "Order", type: "Message" });
-  await run("scflow/create_route_type", { name: "Road", domain: "physical" });
-  await run("scflow/create_route_type", { name: "EDI", domain: "information" });
+  await run("scflow/create_route_type", { name: "Road", domains: ["physical"] });
+  await run("scflow/create_route_type", { name: "EDI", domains: ["information"] });
   return { ...setup, plant, depot, shop, hub };
 }
 
@@ -43,7 +43,7 @@ describe("route types and routes", () => {
   it("creates a route type with one domain, and a one-way route of that route type with no stop", async () => {
     const { run, query } = await world();
     const routeType = (await query("route_type", { "name.en": "Road" }))[0];
-    expect(routeType).toMatchObject({ domain: "physical" });
+    expect(routeType).toMatchObject({ domains: ["physical"] });
 
     const route = await run("scflow/create_route", { name: "Shuttle", route_type: "Road", schedule: "daily" });
     expect(route).toEqual({
@@ -104,7 +104,7 @@ describe("the route of a flow", () => {
   it("needs the source and the destination among the stops of the route", async () => {
     const { run, query } = await roundTrip();
     await expect(run("scflow/create_flow", { source: "Plant", destination: "Hub", item: "Bolt", route: "Milk run" })).rejects.toMatchObject(
-      refusedBy("route_stops_hold_flow_ends"),
+      refusedBy("route_stops_hold_flow_destination"),
     );
     expect(await query("flow")).toHaveLength(0);
   });
@@ -169,7 +169,7 @@ describe("moving and removing stops", () => {
     await run("scflow/create_flow", { source: "Plant", destination: "Depot", item: "Bolt", route: "Milk run" });
     const { stops } = await run("scflow/inspect_route", { id: "Milk run" });
 
-    await expect(run("scflow/remove_route_stop", { id: stops[1].id })).rejects.toMatchObject(refusedBy("route_stops_hold_flow_ends"));
+    await expect(run("scflow/remove_route_stop", { id: stops[1].id })).rejects.toMatchObject(refusedBy("route_stops_hold_flow_destination"));
     await run("scflow/remove_route_stop", { id: stops[2].id });
     const after = (await run("scflow/inspect_route", { id: "Milk run" })).stops;
     expect(after.map((s: { sequence: number }) => s.sequence)).toEqual([1, 2, 3]);
@@ -184,7 +184,7 @@ describe("scflow/inspect_route", () => {
     const both = await run("scflow/create_flow", { source: "Plant", destination: "Depot", item: "Bolt", bidirectional: true, route: "Milk run" });
 
     const inspected = await run("scflow/inspect_route", { id: "Milk run" });
-    expect(inspected).toMatchObject({ id: route.id, domain: "physical", bidirectional: false, schedule: { en: "every Monday" } });
+    expect(inspected).toMatchObject({ id: route.id, domains: ["physical"], bidirectional: false, schedule: { en: "every Monday" } });
     expect(inspected.lead_times).toEqual([
       { id: out.id, source: plant.id, destination: shop.id, bidirectional: false, item: expect.any(String), lead_time: "P1DT6H" },
       { id: both.id, source: plant.id, destination: both.destination, bidirectional: true, item: expect.any(String), lead_time: "P1D", reverse_lead_time: "P1DT8H" },

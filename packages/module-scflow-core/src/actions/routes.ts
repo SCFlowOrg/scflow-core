@@ -21,7 +21,7 @@ import { flowEnds, type FlowSummary, summarizeFlow } from "./flows.js";
 /** Parameters of `scflow/create_route_type`. */
 export interface CreateRouteTypeParams {
   name: string | Record<string, string>;
-  domain: string;
+  domains: string[];
   description?: string | Record<string, string>;
   tags?: string[];
 }
@@ -112,7 +112,7 @@ export interface InspectRouteParams {
 export interface RouteTypeSummary {
   id: string;
   name: Record<string, string>;
-  domain: string;
+  domains: string[];
 }
 
 /** A stop of a route; `lead_time` and `reverse_lead_time` are absent when not given. */
@@ -151,8 +151,8 @@ export interface RouteFlowLeadTime {
 
 /** The result of `scflow/inspect_route`. */
 export interface InspectRouteResult extends RouteSummary {
-  /** The flow domain of the route, the domain of its route type. */
-  domain: string;
+  /** The flow domains of the route, those of its route type. */
+  domains: string[];
   /** The flows of the route with their lead times. */
   lead_times: RouteFlowLeadTime[];
   /**
@@ -178,44 +178,49 @@ export const createRouteTypeAction: ScflowActionDefinition<CreateRouteTypeParams
   writes: ["route_type"],
   title: "Create a route type",
   description:
-    "Creates a route type, the category of transport or exchange such as road, sea, air, rail, EDI or payment, bound to one flow domain " +
-    "(physical, information, financial or service), and returns it. A route type is the category; a route is the instance.",
+    "Creates a route type, the category of transport or exchange such as road, sea, air, rail, EDI or payment, with one or more flow domains " +
+    "(physical, information, financial or service) of what its routes hold and transport, and returns it. A route type is the category; a route is the instance.",
   parameters: {
     type: "object",
     properties: {
       name: localizedTextParam("Name of the route type, a string or a map of language to string."),
-      domain: { type: "string", enum: [...FLOW_DOMAINS], description: "The flow domain of the routes of this route type." },
+      domains: {
+        type: "array",
+        items: { type: "string", enum: [...FLOW_DOMAINS] },
+        minItems: 1,
+        description: "The flow domains of the routes of this route type.",
+      },
       description: localizedTextParam("Markdown description of the route type."),
       tags: tagsParam("Tags of the route type."),
     },
-    required: ["name", "domain"],
+    required: ["name", "domains"],
     additionalProperties: false,
   },
   async run(params, context) {
-    const input: Record<string, unknown> = { name: await localizedText(context, params.name), domain: params.domain };
+    const input: Record<string, unknown> = { name: await localizedText(context, params.name), domains: unique(params.domains) };
     if (params.description !== undefined) input.description = await localizedText(context, params.description);
     const tags = unique(params.tags);
     if (tags !== undefined) input.tags = tags;
     const { after } = await context.runCommand(context.locator, { kind: "create", schema: "scflow.route_type", input });
     const routeType = after[0] as unknown as Instance;
-    return { id: routeType.id, name: routeType.name as Record<string, string>, domain: routeType.domain as string };
+    return { id: routeType.id, name: routeType.name as Record<string, string>, domains: routeType.domains as string[] };
   },
 };
 
 /** Deletes a route type; see `scflow/delete_route_type` in the topic `scflow/actions`. */
 export const deleteRouteTypeAction: ScflowActionDefinition<DeleteRouteTypeParams, { id: string }> = {
   id: "scflow/delete_route_type",
-  writes: ["route_type", "route", "route_stop", "flow"],
+  writes: ["route_type", "route", "route_stop", "flow", "held_item", "source", "demand", "transformation", "transformation_line", "conversion"],
   destructive: true,
   title: "Delete a route type",
   description:
     "Deletes a route type. It is refused while routes have this route type, unless cascade is true, which deletes those routes first, " +
-    "each with the cascade of scflow/delete_route: their stops are deleted and their flows are kept, on no route.",
+    "each with the cascade of scflow/delete_route.",
   parameters: {
     type: "object",
     properties: {
       id: refParam("route_type", "Id or name of the route type to delete."),
-      cascade: cascadeParam("When true, also deletes the routes of this route type with their stops and notes; their flows are kept."),
+      cascade: cascadeParam("When true, also deletes the routes of this route type, each with the cascade of scflow/delete_route."),
     },
     required: ["id"],
     additionalProperties: false,
@@ -238,7 +243,7 @@ export const createRouteAction: ScflowActionDefinition<CreateRouteParams, RouteS
   parameters: {
     type: "object",
     properties: {
-      name: textParam("Name of the route, unique among the routes."),
+      name: textParam("Name of the route, unique among the actors and the routes."),
       route_type: refParam("route_type", "Id or name of the route type."),
       description: localizedTextParam("Markdown description of the route."),
       schedule: localizedTextParam("Schedule of the route as a free text, such as every Monday."),
@@ -261,8 +266,8 @@ export const updateRouteAction: ScflowActionDefinition<UpdateRouteParams, RouteS
   title: "Update a route",
   description:
     "Changes the name, description, route type, schedule, bidirectional flag or tags of a route and returns it. Only the given properties " +
-    "change; null clears the description or the schedule. A change of route type whose domain differs from the items or the types of the flows of the " +
-    "route is refused, and so is making a route one-way while a flow needs it in the other direction.",
+    "change; null clears the description or the schedule. A change of route type whose domains lack those of the items it holds or carries, or of the types of its " +
+    "flows, is refused, and so is making a route one-way while a flow needs it in the other direction.",
   parameters: {
     type: "object",
     properties: {
@@ -301,17 +306,18 @@ export const updateRouteAction: ScflowActionDefinition<UpdateRouteParams, RouteS
 /** Deletes a route; see `scflow/delete_route` in the topic `scflow/actions`. */
 export const deleteRouteAction: ScflowActionDefinition<DeleteRouteParams, { id: string }> = {
   id: "scflow/delete_route",
-  writes: ["route", "route_stop", "flow"],
+  writes: ["route", "route_stop", "flow", "held_item", "source", "demand", "transformation", "transformation_line", "conversion"],
   destructive: true,
   title: "Delete a route",
   description:
-    "Deletes a route with its stops and notes, and returns its id. It is refused while flows travel on the route, unless cascade is " +
-    "true, which keeps those flows and clears their route.",
+    "Deletes a route with its stops and notes, and returns its id. It is refused while flows travel on the route or the route holds items or " +
+    "transformations, unless cascade is true, which deletes its held items, with their flows, and its transformations; the flows it only " +
+    "transports are kept, on no route.",
   parameters: {
     type: "object",
     properties: {
       id: refParam("route", "Id or name of the route to delete."),
-      cascade: cascadeParam("When true, also clears the route of the flows that travel on it; the flows are kept."),
+      cascade: cascadeParam("When true, also deletes what the route holds and clears the route of the flows it only transports."),
     },
     required: ["id"],
     additionalProperties: false,
@@ -322,7 +328,7 @@ export const deleteRouteAction: ScflowActionDefinition<DeleteRouteParams, { id: 
       const route = await loadInstance(context, "scflow.route", params.id);
       throw new Error(`route "${labelOf(route)}" carries ${flows.length} flow(s): delete it with cascade true to clear their route`);
     }
-    await deleteById(context, "scflow.route", params.id);
+    await deleteById(context, "scflow.route", params.id, params.cascade);
     return { id: params.id };
   },
 };
@@ -442,7 +448,7 @@ export const setFlowRouteAction: ScflowActionDefinition<SetFlowRouteParams, Flow
     "Makes a flow travel on a route, or on none with null, and returns the flow. A flow travels on at most one route, so this replaces " +
     "its route. The source and the destination of the flow must be stops of the route, a stop of the source before a stop of the " +
     "destination unless the route is bidirectional; a bidirectional flow also needs the other direction. The item and the type of the flow must " +
-    "be in the domain of the route type.",
+    "be in a domain of the route type.",
   parameters: {
     type: "object",
     properties: {
@@ -471,7 +477,7 @@ export const createRouteFromFlowsAction: ScflowActionDefinition<CreateRouteFromF
   title: "Create a route from flows",
   description:
     "Creates a route of a given route type for flows that share their source and their destination and travel on no route yet, with two " +
-    "stops, the source then the destination, makes the flows travel on it and returns it. The items and the types of the flows must be in the " +
+    "stops, the source then the destination, makes the flows travel on it and returns it. The items and the types of the flows must be in a " +
     "domain of the route type. lead_time is the ISO 8601 duration from the source to the destination. The route is bidirectional " +
     "when bidirectional is true, or when it is omitted and one of the flows is bidirectional.",
   parameters: {
@@ -479,7 +485,7 @@ export const createRouteFromFlowsAction: ScflowActionDefinition<CreateRouteFromF
     properties: {
       flows: { type: "array", minItems: 1, items: { type: "string", ref: "flow" }, description: "Ids of the flows, at least one." } as unknown as ParamProperty,
       route_type: refParam("route_type", "Id or name of the route type."),
-      name: textParam("Name of the route, unique among the routes."),
+      name: textParam("Name of the route, unique among the actors and the routes."),
       description: localizedTextParam("Markdown description of the route."),
       schedule: localizedTextParam("Schedule of the route as a free text, such as every Monday."),
       bidirectional: { type: "boolean", description: "Whether the route serves its stops in both orders; true when omitted and a flow is bidirectional." },
@@ -528,9 +534,9 @@ export const inspectRouteAction: ScflowActionDefinition<InspectRouteParams, Insp
   kind: "read",
   title: "Inspect a route",
   description:
-    "Describes a route: its route type and domain, its stops in order with their lead times, and each of its flows with its lead time, the " +
+    "Describes a route: its route type and domains, its stops in order with their lead times, and each of its flows with its lead time, the " +
     "sum of the lead times of the legs from a stop of its source to a stop of its destination; a bidirectional flow also has the " +
-    "lead time back. A lead time is null when a leg of the path has none. stops_without_flow lists the stops that are the end of " +
+    "lead time back. A lead time is null when a leg of the path has none, and for a flow from or to the route itself. stops_without_flow lists the stops that are the end of " +
     "no flow of the route, such as a transit hub or a truck depot where a round trip starts and ends. It changes nothing.",
   parameters: {
     type: "object",
@@ -565,7 +571,7 @@ export const inspectRouteAction: ScflowActionDefinition<InspectRouteParams, Insp
       });
     }
     const stops_without_flow = stops.filter((stop) => !ends.has(stop.actor as string)).map((stop) => stop.id);
-    return { ...summary, domain: routeType.domain as string, lead_times, stops_without_flow };
+    return { ...summary, domains: routeType.domains as string[], lead_times, stops_without_flow };
   },
 };
 
@@ -588,7 +594,7 @@ export const ROUTE_ACTIONS = [
  * Refuses the flows of a route that it does not serve (rule `route_serves_flow`): a flow needs a stop
  * of its source before a stop of its destination, or the route bidirectional, and a bidirectional
  * flow needs the other direction too. A flow whose source or destination is not a stop is left to
- * the declared rule `route_stops_hold_flow_ends`.
+ * the declared rules of the stops, and so is a flow from or to the route itself.
  *
  * @param flowIds The flows to check; every flow of the route when absent.
  * @throws When the route does not serve a flow, naming the rule, the route and the flow.

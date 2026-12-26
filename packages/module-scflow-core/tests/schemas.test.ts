@@ -10,9 +10,9 @@ async function setup() {
 /** Holds `item` at both actors and creates a flow between the two held items; extra properties go to the flow. */
 async function flowBetween(mcl: any, locator: string, source: string, destination: string, item: string, extra: Record<string, unknown> = {}) {
   const held = async (actor: string) => {
-    const found = await mcl.runCommand(locator, { kind: "query", schema: "item_at_actor", filters: { actor, item } });
+    const found = await mcl.runCommand(locator, { kind: "query", schema: "held_item", filters: { holder: actor, item } });
     if (found.after.length > 0) return found.after[0].id;
-    return (await mcl.runCommand(locator, { kind: "create", schema: "item_at_actor", input: { actor, item } })).after[0].id;
+    return (await mcl.runCommand(locator, { kind: "create", schema: "held_item", input: { holder: actor, item } })).after[0].id;
   };
   return mcl.runCommand(locator, {
     kind: "create",
@@ -46,10 +46,11 @@ describe("SCFLOW schemas", () => {
       "actor_type",
       "item_type",
       "flow_type",
+      "holder",
       "actor",
       "flow",
       "item",
-      "item_at_actor",
+      "held_item",
       "transformation_type",
       "transformation",
       "transformation_line",
@@ -82,9 +83,9 @@ describe("SCFLOW schemas", () => {
     ).after.map((actor: any) => actor.id);
 
     const flow = await flowBetween(mcl, locator, a, b, item);
-    const held = (await mcl.runCommand(locator, { kind: "query", schema: "item_at_actor" })).after;
-    const from = held.find((record: any) => record.actor === a);
-    const to = held.find((record: any) => record.actor === b);
+    const held = (await mcl.runCommand(locator, { kind: "query", schema: "held_item" })).after;
+    const from = held.find((record: any) => record.holder === a);
+    const to = held.find((record: any) => record.holder === b);
 
     expect(flow.after[0]).toMatchObject({ from_held_item: from.id, to_held_item: to.id });
     for (const derived of ["source", "destination", "item"]) expect(flow.after[0]).not.toHaveProperty(derived);
@@ -102,10 +103,11 @@ describe("SCFLOW schemas", () => {
   it("gives a name of the right type and a name_scope to every schema referred to by name, and a name to no other", () => {
     type Schema = { name: string; name_scope?: string[]; properties?: { name: string; type: string; default_value?: unknown; mandatory?: boolean }[] };
     const expected: Record<string, { type: string; scope: string[] }> = {
-      actor: { type: "string", scope: [] },
-      transformation: { type: "string", scope: ["actor"] },
+      holder: { type: "string", scope: [] },
+      actor: { type: undefined as never, scope: [] },
+      transformation: { type: "string", scope: ["holder"] },
       item: { type: "string", scope: [] },
-      route: { type: "string", scope: [] },
+      route: { type: undefined as never, scope: [] },
       location: { type: "string", scope: [] },
       actor_type: { type: "localized_string", scope: [] },
       item_type: { type: "localized_string", scope: [] },
@@ -124,8 +126,8 @@ describe("SCFLOW schemas", () => {
         expect(schema.name_scope).toBeUndefined();
         continue;
       }
-      if (schema.name === "item_at_actor") {
-        // its name tells apart the held items of one item at one actor: it may be empty, and it is no name scope
+      if (schema.name === "held_item") {
+        // its name tells apart the held items of one item at one holder: it may be empty, and it is no name scope
         expect(name).toMatchObject({ type: "string" });
         expect(schema.name_scope).toBeUndefined();
         continue;
@@ -135,6 +137,7 @@ describe("SCFLOW schemas", () => {
         expect(schema.name_scope, `${schema.name} is not referred to by name`).toBeUndefined();
         continue;
       }
+      // actor and route take their name from holder, and only repeat its name_scope
       expect(name?.type, schema.name).toBe(want.type);
       expect(name?.default_value, `${schema.name}: a name has no default`).toBeUndefined();
       expect(schema.name_scope, schema.name).toEqual(want.scope);
@@ -401,8 +404,8 @@ describe("SCFLOW schemas", () => {
     });
     const held = await mcl.runCommand(locator, {
       kind: "create",
-      schema: "item_at_actor",
-      input: { actor: actor.after[0].id, item: item.after[0].id },
+      schema: "held_item",
+      input: { holder: actor.after[0].id, item: item.after[0].id },
     });
 
     await expect(
@@ -410,7 +413,7 @@ describe("SCFLOW schemas", () => {
     ).rejects.toMatchObject({ code: "constraint_violation" });
     expect((await mcl.runCommand(locator, { kind: "query", schema: "item" })).after).toHaveLength(1);
 
-    await mcl.runCommand(locator, { kind: "delete", schema: "item_at_actor", filters: { id: held.after[0].id } });
+    await mcl.runCommand(locator, { kind: "delete", schema: "held_item", filters: { id: held.after[0].id } });
     await mcl.runCommand(locator, { kind: "delete", schema: "item", filters: { id: item.after[0].id } });
     expect((await mcl.runCommand(locator, { kind: "query", schema: "item" })).after).toEqual([]);
   });
@@ -439,13 +442,13 @@ describe("SCFLOW schemas", () => {
     });
     await mcl.runCommand(locator, {
       kind: "create",
-      schema: "item_at_actor",
-      input: { actor: actor.after[0].id, item: item.after[0].id },
+      schema: "held_item",
+      input: { holder: actor.after[0].id, item: item.after[0].id },
     });
 
     const deleted = await mcl.runCommand(locator, { kind: "delete", schema: "actor", filters: { id: actor.after[0].id }, cascade: true });
     expect(deleted["cascade-deleted"]).toHaveLength(1);
-    expect((await mcl.runCommand(locator, { kind: "query", schema: "item_at_actor" })).after).toEqual([]);
+    expect((await mcl.runCommand(locator, { kind: "query", schema: "held_item" })).after).toEqual([]);
     expect((await mcl.runCommand(locator, { kind: "query", schema: "item" })).after).toHaveLength(1);
   });
 
@@ -928,7 +931,7 @@ describe("SCFLOW schemas", () => {
     "actor",
     "flow",
     "item",
-    "item_at_actor",
+    "held_item",
     "transformation_type",
     "transformation",
     "transformation_line",
@@ -942,8 +945,11 @@ describe("SCFLOW schemas", () => {
     expect(annotable.extends).toBeUndefined();
     expect(annotable.properties).toEqual([{ name: "tags", type: "tag", is_array: true, is_unique: true }]);
     for (const name of ANNOTATED) {
-      expect(SCHEMAS.schemas.find((s) => s.name === name)).toMatchObject({ extends: "annotable" });
+      // actor and route extend annotable through the abstract holder
+      const extended = name === "actor" || name === "route" ? "holder" : "annotable";
+      expect(SCHEMAS.schemas.find((s) => s.name === name)).toMatchObject({ extends: extended });
     }
+    expect(SCHEMAS.schemas.find((s) => s.name === "holder")).toMatchObject({ extends: "annotable" });
     expect(SCHEMAS.schemas.find((s) => s.name === "note")).toMatchObject({
       properties: [
         { name: "annotated", type: "annotable", owner: true, inverse_name: "notes", inverse_is_array: true },
@@ -1004,8 +1010,8 @@ describe("SCFLOW schemas", () => {
     const transformationType = await create("transformation_type", { name: { en: "Assembly" } });
     const actor = await create("actor", { name: "Plant", type: actorType });
     const item = await create("item", { name: "Pallet", type: itemType });
-    const held = await create("item_at_actor", { actor, item });
-    const transformation = await create("transformation", { name: "Build", actor, type: transformationType });
+    const held = await create("held_item", { holder: actor, item });
+    const transformation = await create("transformation", { name: "Build", holder: actor, type: transformationType });
     const line = await create("transformation_line", { transformation, held_item: held, role: "consumed" });
     const addNote = (annotated: string) => create("note", { annotated, content: { en: "n" } });
     const kept = await addNote(item);

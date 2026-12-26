@@ -3,14 +3,14 @@ import { clone, collectExtendingSchemas, isSchemaOrDescendant, keyOf, resolveVir
 import { modelError } from "./errors.js";
 import { isFacet } from "./facets.js";
 import { pathCrosses, pathReach } from "./paths.js";
-import { matchFilter, operandPath, valueOnPath } from "./filter.js";
+import { matchFilter, operandPath, ruleSegment, valueOnPath } from "./filter.js";
 import type { FilterEvalContext } from "./filter.js";
 import { isModelSchema } from "./modelUpgrade.js";
 import { acyclicGroupsOf, checksOf, uniqueGroupsOf } from "./ruleDeclarations.js";
 import type { CheckRule } from "./ruleDeclarations.js";
 import { subjectOf } from "./ruleLabels.js";
 import type { LabelSource } from "./ruleLabels.js";
-import { EACH, hasRules, thisPath } from "./ruleValidation.js";
+import { descendantsOf, EACH, hasRules, thisPath } from "./ruleValidation.js";
 import type { Resolvers } from "./resolvers.js";
 import { importNamespaceOf } from "./resolvers.js";
 import { loadNamedInstances, nameBreaches, namedSchemas, scopeLoops } from "./names.js";
@@ -71,7 +71,7 @@ function dependencies(schema: NormalizedSchema, check: CheckRule, resolvers: Res
   const follow = (path: string[]) => {
     let current: NormalizedSchema | undefined = schema;
     for (const segment of path) {
-      const prop = current ? findProperty(current, segment) : undefined;
+      const prop = current ? ruleSegment(current, [segment], 0, { ...resolvers.ctx, ruleDescendants: (name) => descendantsOf(name, resolvers.schemas) }).prop : undefined;
       if (!prop) return;
       let next: NormalizedSchema | undefined;
       try {
@@ -147,7 +147,7 @@ export async function evaluateRules(
   const named = namedSchemas(resolvers);
   if (schemas.length === 0 && named.length === 0) return [];
   const namespaces = resolvers.importNamespaces ?? [];
-  const ctx: FilterEvalContext = { ...resolvers.ctx, impl, rest };
+  const ctx: FilterEvalContext = { ...resolvers.ctx, ruleDescendants: (name) => descendantsOf(name, resolvers.schemas), impl, rest };
 
   // The keys written per stored schema, and the schemas whose instances changed. A facet's
   // instance carries the key of its target, so a change to it is a write of the target.

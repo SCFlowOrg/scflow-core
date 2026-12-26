@@ -13,7 +13,7 @@ import { loadCatalog } from "./catalog.js";
 import { DEFAULT_SEPARATOR, isBlank, parseScalar, sameValue, splitList } from "./cells.js";
 import { readValue } from "./export.js";
 import { layoutOf, splitQualified, type ColumnSpec, type Layout } from "./layout.js";
-import { keyOf, loadContext, sheetNames, sheetSchemas, shortName, type EntityKey } from "./model.js";
+import { keyOf, loadContext, sheetNames, sheetSchemas, shortName, type EntityKey, familyOf } from "./model.js";
 import { createActionOf, signatureOf, updateActionOf, violationOf, type Signature } from "./params.js";
 import {
   SpreadsheetError,
@@ -99,17 +99,6 @@ const isTemporary = (key: string): boolean => key.startsWith(TEMPORARY);
 
 const codeOf = (error: unknown): string => (error as { code?: unknown } | null)?.code as string ?? "action_failed";
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
-/** The topmost schema of the `extends` chain of `schema` that has a `name_scope`: names are unique within a family. */
-function familyOf(model: DatasetModel, schema: NormalizedSchema): string {
-  let current = schema;
-  while (current.extends) {
-    const parent = model.schemas.get(current.extends);
-    if (!parent || !hasNameScope(parent)) break;
-    current = parent;
-  }
-  return current.name;
-}
 
 const stringOf = (cell: CellValue): string => (typeof cell === "string" ? cell : String(cell));
 

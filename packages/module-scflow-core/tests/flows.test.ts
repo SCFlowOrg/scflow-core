@@ -42,10 +42,10 @@ async function createItem(mcl: Mcl, locator: string, domain: string, name = "Bol
   return item.after[0].id as string;
 }
 
-/** The `item_at_actor` records, as `actor/item` pairs, or `actor/item/name` for a named one. */
+/** The `held_item` records, as `actor/item` pairs, or `actor/item/name` for a named one. */
 async function heldPairs(mcl: Mcl, locator: string): Promise<string[]> {
-  const { after } = await mcl.runCommand(locator, { kind: "query", schema: "item_at_actor" });
-  return after.map((held: any) => `${held.actor}/${held.item}${held.name ? `/${held.name}` : ""}`).sort();
+  const { after } = await mcl.runCommand(locator, { kind: "query", schema: "held_item" });
+  return after.map((held: any) => `${held.holder}/${held.item}${held.name ? `/${held.name}` : ""}`).sort();
 }
 
 async function queryFlows(mcl: Mcl, locator: string) {
@@ -107,9 +107,9 @@ describe("createFlow", () => {
 
     const flow = await createFlow(mcl, locator, { source, destination, item });
 
-    const held = (await mcl.runCommand(locator, { kind: "query", schema: "item_at_actor" })).after as any[];
-    const from = held.find((record) => record.actor === source);
-    const to = held.find((record) => record.actor === destination);
+    const held = (await mcl.runCommand(locator, { kind: "query", schema: "held_item" })).after as any[];
+    const from = held.find((record) => record.holder === source);
+    const to = held.find((record) => record.holder === destination);
     expect(flow).toMatchObject({ from_held_item: from.id, to_held_item: to.id });
     for (const derived of ["source", "destination", "item"]) expect(flow).not.toHaveProperty(derived);
     expect(await heldPairs(mcl, locator)).toEqual([`${destination}/${item}`, `${source}/${item}`].sort());
@@ -120,7 +120,7 @@ describe("createFlow", () => {
     const source = await createActor(mcl, locator, ["physical"]);
     const destination = await createActor(mcl, locator, ["physical"]);
     const item = await createItem(mcl, locator, "physical");
-    await mcl.runCommand(locator, { kind: "create", schema: "item_at_actor", input: { actor: source, item } });
+    await mcl.runCommand(locator, { kind: "create", schema: "held_item", input: { holder: source, item } });
 
     await createFlow(mcl, locator, { source, destination, item });
 

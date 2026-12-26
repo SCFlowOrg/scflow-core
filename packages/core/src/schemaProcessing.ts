@@ -312,6 +312,12 @@ export interface TypeResolutionContext {
    * of a relation only.
    */
   extendingSchemas?(name: string): NormalizedSchema[];
+  /**
+   * The schemas extending `name`, given to the rules only: a path of a rule can read a property
+   * that only they declare (see Rules in meta-model.md). Absent for a command, whose filters stay
+   * checked against its own candidate schemas.
+   */
+  ruleDescendants?(name: string): NormalizedSchema[];
 }
 
 /**

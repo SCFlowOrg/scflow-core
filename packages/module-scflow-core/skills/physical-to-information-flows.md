@@ -136,7 +136,8 @@ unless the user asks for them.
 - **Flows.** One flow per information exchange, with `scflow/create_flow` and
   its `item`; it holds the item at both ends, unless a `source_name` or a
   `destination_name` points at a named held item. The item's domain must be among the domains of both ends: check the
-  actor types before creating the flow.
+  actor types before creating the flow. An end may also be a route, which then
+  carries the flow: derive information flows between actors.
 - **Conversions and transformations.** A one-to-one change of an order is a
   conversion with `scflow/create_conversion`, between two held items of one actor: a customer order turned into a
   production order at the order desk. A step that combines several inputs is a
