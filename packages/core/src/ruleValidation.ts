@@ -43,6 +43,16 @@ function checkDerivedRelation(schema: NormalizedSchema, prop: NormalizedProperty
   if (prop.default_value !== null && prop.default_value !== undefined) fail(`"${name}" is derived, which excludes a default_value`);
 }
 
+/** The schemas that extend `name`, directly or not. */
+export function descendantsOf(name: string, schemas: ReadonlyMap<string, NormalizedSchema>): NormalizedSchema[] {
+  return [...schemas.values()].filter((schema) => {
+    for (let parent = schema.extends; parent; parent = schemas.get(parent)?.extends ?? null) {
+      if (parent === name) return true;
+    }
+    return false;
+  });
+}
+
 /** The path a `${this...}` value names, or `undefined` for anything else. */
 export function thisPath(value: TransientValue): string[] | undefined {
   if (typeof value !== "string") return undefined;
@@ -59,7 +69,8 @@ export function thisPath(value: TransientValue): string[] | undefined {
  * an `acyclic` relation targets its own schema or an ancestor. Every other
  * breach is a `constraint_violation`.
  */
-export function validateRules(schemas: ReadonlyMap<string, NormalizedSchema>, ctx: TypeResolutionContext): void {
+export function validateRules(schemas: ReadonlyMap<string, NormalizedSchema>, types: TypeResolutionContext): void {
+  const ctx: TypeResolutionContext = { ...types, ruleDescendants: (name) => descendantsOf(name, schemas) };
   for (const schema of schemas.values()) {
     if ((!hasRules(schema) && !hasNameScope(schema) && !schema.properties.some(isDerivedRelation)) || isFacet(schema)) continue;
     const fail = (message: string): never => {
