@@ -68,7 +68,7 @@
     },
     "packages/core": {
       "name": "@scfloworg/core",
-      "version": "0.2.0-next.4",
+      "version": "0.2.0-next.5",
       "dependencies": {
         "js-yaml": "^4.1.0",
       },
@@ -173,9 +173,9 @@
     },
     "packages/module-scflow-core": {
       "name": "@scfloworg/module-scflow-core",
-      "version": "4.0.0-next.1",
+      "version": "5.0.0-next.0",
       "dependencies": {
-        "@scfloworg/core": "^0.2.0-next.4",
+        "@scfloworg/core": "^0.2.0-next.5",
       },
       "devDependencies": {
         "@scfloworg/docs": "^0.1.0",

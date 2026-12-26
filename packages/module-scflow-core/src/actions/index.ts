@@ -6,6 +6,7 @@ import { CONVERSION_ACTIONS } from "./conversions.js";
 import { FLOW_ACTIONS } from "./flows.js";
 import { INSPECT_ACTIONS } from "./inspect.js";
 import { ITEM_ACTIONS } from "./items.js";
+import { MISSING_ROUTE_ACTIONS } from "./missing-routes.js";
 import { ROUTE_ACTIONS } from "./routes.js";
 import { NOTE_ACTIONS } from "./notes.js";
 import { DOCUMENT_NOTE_ACTIONS } from "./document-notes.js";
@@ -35,6 +36,7 @@ export const ACTIONS: readonly ScflowAction[] = [
   ...TAG_ACTIONS,
   ...INSPECT_ACTIONS,
   ...BALANCE_ACTIONS,
+  ...MISSING_ROUTE_ACTIONS,
 ];
 
 /**
@@ -78,6 +80,7 @@ export type {
   DeleteConversionParams,
   UpdateConversionParams,
 } from "./conversions.js";
+export type { InspectMissingRoutesParams, InspectMissingRoutesResult, MissingRouteFlow } from "./missing-routes.js";
 export type {
   CreateFlowParams,
   CreateFlowTypeParams,

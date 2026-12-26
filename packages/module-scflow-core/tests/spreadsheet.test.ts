@@ -8,7 +8,7 @@ import { setupActions } from "./actions-helpers.js";
  * nothing is written that the actions of the module would refuse.
  */
 
-const SCHEMAS = ["scope_type", "scope", "actor_type", "item_type", "flow_type", "location", "actor", "item", "route_type", "route", "route_stop", "flow", "item_at_actor", "transformation_type", "transformation", "transformation_line", "conversion", "source", "demand", "note", "document_note"];
+const SCHEMAS = ["scope_type", "scope", "actor_type", "item_type", "flow_type", "location", "actor", "item", "route_type", "route", "route_stop", "flow", "held_item", "transformation_type", "transformation", "transformation_line", "conversion", "source", "demand", "note", "document_note"];
 
 /** A network with every kind of entity, in two languages, with two plants and two lines. */
 async function network() {
@@ -27,10 +27,10 @@ async function network() {
   await run("scflow/create_actor", { name: "Line 2", type: "Machine" });
   await run("scflow/create_item", { name: "Bolt", type: "Part" });
   await run("scflow/create_item", { name: "Frame", type: "Part" });
-  await run("scflow/hold_item", { actor: "Lyon", item: "Bolt" });
-  await run("scflow/hold_item", { actor: "Paris", item: "Bolt" });
-  const frame = await run("scflow/hold_item", { actor: "Lyon", item: "Frame" });
-  await run("scflow/create_route_type", { name: { fr: "Route", en: "Road" }, domain: "physical" });
+  await run("scflow/hold_item", { holder: "Lyon", item: "Bolt" });
+  await run("scflow/hold_item", { holder: "Paris", item: "Bolt" });
+  const frame = await run("scflow/hold_item", { holder: "Lyon", item: "Frame" });
+  await run("scflow/create_route_type", { name: { fr: "Route", en: "Road" }, domains: ["physical"] });
   await run("scflow/create_route", { name: "Shuttle", route_type: "Road", schedule: { fr: "Chaque lundi", en: "Every Monday" } });
   await run("scflow/add_route_stop", { route: "Shuttle", actor: "Lyon" });
   await run("scflow/add_route_stop", { route: "Shuttle", actor: "Paris", lead_time: "P1D" });
@@ -38,13 +38,13 @@ async function network() {
   await run("scflow/set_flow_route", { id: flow.id, route: "Shuttle" });
   await run("scflow/create_flow", { source: "Paris", destination: "Lyon", item: "Bolt", type: "Return" });
   await run("scflow/create_transformation_type", { name: "Assembly" });
-  await run("scflow/create_transformation", { actor: "Lyon", type: "Assembly", name: "Assemble" });
-  const held = (await ctx.query("item_at_actor")).find((h) => h.item === frame.item)!;
+  await run("scflow/create_transformation", { holder: "Lyon", type: "Assembly", name: "Assemble" });
+  const held = (await ctx.query("held_item")).find((h) => h.item === frame.item)!;
   await run("scflow/connect_transformation_line", { transformation: "Assemble", held_item: held.id, role: "produced" });
-  await run("scflow/create_conversion", { actor: "Lyon", from_item: "Bolt", to_item: "Frame" });
-  await run("scflow/add_source", { actor: "Lyon", item: "Bolt", description: "Contract A" });
-  await run("scflow/add_source", { actor: "Lyon", item: "Bolt", description: "Contract B" });
-  await run("scflow/add_demand", { actor: "Paris", item: "Bolt" });
+  await run("scflow/create_conversion", { holder: "Lyon", from_item: "Bolt", to_item: "Frame" });
+  await run("scflow/add_source", { holder: "Lyon", item: "Bolt", description: "Contract A" });
+  await run("scflow/add_source", { holder: "Lyon", item: "Bolt", description: "Contract B" });
+  await run("scflow/add_demand", { holder: "Paris", item: "Bolt" });
   const lyon = (await ctx.query("actor")).find((a) => a.name === "Lyon")!;
   await run("scflow/add_note", { annotated: lyon.id, content: { fr: "Vérifier", en: "Check" } });
   await run("scflow/add_note", { annotated: flow.id, content: "Weekly" });
@@ -95,7 +95,7 @@ describe("the whole dataset of scflow:core through sheets", () => {
     const ctx = await network();
     const { sheets } = await exportSheets(ctx.dataset as never);
     const flows = sheets.find((s) => s.name === "flow")!;
-    await ctx.run("scflow/hold_item", { actor: "Paris", item: "Frame" });
+    await ctx.run("scflow/hold_item", { holder: "Paris", item: "Frame" });
     flows.rows.push({ ...flows.rows[0], from_held_item: "Lyon | Frame", to_held_item: "Paris | Frame", route: null }); // both ends hold Frame
     const report = await importSheets(ctx.dataset as never, [flows]);
     expect(report).toMatchObject({ ok: true, created: 1, unchanged: 2 });

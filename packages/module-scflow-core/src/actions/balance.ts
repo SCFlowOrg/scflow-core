@@ -5,15 +5,15 @@ import { type ScflowActionDefinition, refParam } from "./params.js";
 /** Parameters of `scflow/inspect_balance`. */
 export interface InspectBalanceParams {
   scope?: string;
-  actor?: string;
+  holder?: string;
 }
 
 /** A held item without an entry or without an exit, as `scflow/inspect_balance` reports it. */
 export interface OpenHeldItemSummary {
-  /** The id of the `item_at_actor` record. */
+  /** The id of the `held_item` record. */
   id: string;
-  /** The reference of the actor: its name as short as it stays unambiguous. */
-  actor: string;
+  /** The reference of the actor or route: its name as short as it stays unambiguous. */
+  holder: string;
   /** The reference of the item. */
   item: string;
   /** The name of the held item, such as `quarantine`; absent when it has none. */
@@ -29,7 +29,7 @@ export interface InspectBalanceResult {
   /** True when no held item is open. */
   balanced: boolean;
   counts: {
-    /** The held items judged: those of the scope or the actor asked for, else all. */
+    /** The held items judged: those of the scope or the holder asked for, else all. */
     heldItems: number;
     open: number;
     missingEntry: number;
@@ -51,31 +51,32 @@ export const inspectBalanceAction: ScflowActionDefinition<InspectBalanceParams, 
     "a conversion results in it, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. " +
     "It is a diagnostic: a network that is not balanced is valid, and nothing is refused or written. " +
     "Call it after a batch of changes, fix what it reports and quote it in the summary. " +
-    "Give a scope or an actor to judge only its held items; the flows of the whole network are still read.",
+    "Give a scope or a holder to judge only its held items; the flows of the whole network are still read.",
   parameters: {
     type: "object",
     properties: {
       scope: refParam("scope", "Id or name of a scope: only the held items of the actors it classifies are judged."),
-      actor: refParam("actor", "Id or name of an actor: only its held items are judged. Not with scope."),
+      holder: refParam("holder", "Id or name of an actor or a route: only its held items are judged. Not with scope."),
     },
     additionalProperties: false,
   },
   async run(params, context) {
-    if (params.scope !== undefined && params.actor !== undefined) {
-      throw new Error('give either "scope" or "actor", not both');
+    if (params.scope !== undefined && params.holder !== undefined) {
+      throw new Error('give either "scope" or "holder", not both');
     }
     const all = async (schema: string): Promise<Instance[]> => {
       const { after } = await context.runCommand(context.locator, { kind: "query", schema });
       return after as unknown as Instance[];
     };
     const actors = await withReferences(context, "scflow.actor", await all("scflow.actor"));
+    const routes = await withReferences(context, "scflow.route", await all("scflow.route"));
     const items = await withReferences(context, "scflow.item", await all("scflow.item"));
-    const heldItems = await all("scflow.item_at_actor");
+    const heldItems = await all("scflow.held_item");
 
     const only = restriction(actors, params);
     const open = balanceOf(
       {
-        heldItems: heldItems.map((held) => ({ id: held.id, actor: held.actor as string, item: held.item as string })),
+        heldItems: heldItems.map((held) => ({ id: held.id, holder: held.holder as string, item: held.item as string })),
         flows: (await all("scflow.flow")).map((flow) => ({
           from_held_item: flow.from_held_item as string,
           to_held_item: flow.to_held_item as string,
@@ -89,14 +90,14 @@ export const inspectBalanceAction: ScflowActionDefinition<InspectBalanceParams, 
         sources: (await all("scflow.source")).map((source) => ({ held_item: source.held_item as string })),
         demands: (await all("scflow.demand")).map((demand) => ({ held_item: demand.held_item as string })),
       },
-      only ? { actors: only } : {},
+      only ? { holders: only } : {},
     );
 
     const reference = (instances: Instance[], id: string) => labelOf(instances.find((instance) => instance.id === id) ?? { id });
     const summaries = open.map(
       (entry): OpenHeldItemSummary => ({
         id: entry.id,
-        actor: reference(actors, entry.actor),
+        holder: reference([...actors, ...routes], entry.holder),
         item: reference(items, entry.item),
         ...(nameOf(heldItems, entry.id) ? { name: nameOf(heldItems, entry.id) } : {}),
         missing: entry.missing,
@@ -106,7 +107,7 @@ export const inspectBalanceAction: ScflowActionDefinition<InspectBalanceParams, 
     return {
       balanced: summaries.length === 0,
       counts: {
-        heldItems: only ? heldItems.filter((held) => only.has(held.actor as string)).length : heldItems.length,
+        heldItems: only ? heldItems.filter((held) => only.has(held.holder as string)).length : heldItems.length,
         open: summaries.length,
         missingEntry: summaries.filter((entry) => entry.missing.includes("entry")).length,
         missingExit: summaries.filter((entry) => entry.missing.includes("exit")).length,
@@ -120,10 +121,10 @@ function nameOf(heldItems: Instance[], id: string): string {
   return ((heldItems.find((held) => held.id === id)?.name as string | undefined) ?? "");
 }
 
-/** The actors whose held items are judged, or `undefined` for every actor. */
+/** The holders whose held items are judged, or `undefined` for every holder. */
 function restriction(actors: Instance[], params: InspectBalanceParams): ReadonlySet<string> | undefined {
-  if (params.actor !== undefined) {
-    return new Set([params.actor]);
+  if (params.holder !== undefined) {
+    return new Set([params.holder]);
   }
   if (params.scope !== undefined) {
     return new Set(actors.filter((actor) => actor.scope === params.scope).map((actor) => actor.id));

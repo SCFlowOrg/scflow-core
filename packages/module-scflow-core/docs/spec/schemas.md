@@ -461,7 +461,7 @@ properties:
     type: localized_markdown
 ```
 
-Per [Holder](flow-model.md#holder). `actor` and `route` extend it, so they share one [name scope](#names). Generated relations: `held_items` from `held_item`, `transformations` from `transformation`. A holder declares no type: an actor has a `type` and a route a `route_type`, which the rules read through a `holder` relation (see [Rules](../../../core/docs/spec/meta-model.md#rules)).
+Per [Holder](flow-model.md#holder). `actor` and `route` extend it, so they share one [name scope](#names); each repeats `name_scope: []`, which says it is referred to by name. Generated relations: `held_items` from `held_item`, `transformations` from `transformation`. A holder declares no type: an actor has a `type` and a route a `route_type`, which the rules read through a `holder` relation (see [Rules](../../../core/docs/spec/meta-model.md#rules)).
 
 ## actor
 
@@ -472,6 +472,7 @@ name: actor
 extends: holder
 description: A place in the network where items are held, consumed, produced or queued
 is_root:
+name_scope: []
 properties:
   - name: type
     type: actor_type
@@ -861,6 +862,7 @@ name: route
 extends: holder
 description: How flows travel, an instance of a route type, such as a shuttle or a weekly round trip, serving ordered stops with a schedule and lead times
 is_root:
+name_scope: []
 properties:
   - name: route_type
     type: route_type

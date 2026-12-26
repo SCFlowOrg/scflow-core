@@ -3,11 +3,11 @@ import type { DatasetAccess } from "./actions/params.js";
 import { holdItem } from "./actions/items.js";
 import { type Instance } from "./actions/refs.js";
 
-/** The two actors a flow connects, by id. */
+/** The two holders, actors or routes, a flow connects, by id. */
 export interface FlowEndsInput {
-  /** Id of the actor the flow starts from. */
+  /** Id of the holder the flow starts from. */
   source: string;
-  /** Id of the actor the flow arrives at. */
+  /** Id of the holder the flow arrives at. */
   destination: string;
 }
 
@@ -27,8 +27,9 @@ export interface CreateFlowInput extends FlowEndsInput {
    */
   bidirectional?: boolean;
   /**
-   * Id of the route the flow travels on; none when absent. The route is never created here: the
-   * engine refuses a route whose stops do not hold both ends (`route_stops_hold_flow_ends`).
+   * Id of the route the flow travels on; when absent, the route that holds one of its ends, else
+   * none. The route is never created here: the engine refuses a route whose stops do not hold the
+   * actors the flow leaves and reaches.
    */
   route?: string;
   /** Markdown description of the flow, one entry per language. The flow has none when absent. */
@@ -38,7 +39,7 @@ export interface CreateFlowInput extends FlowEndsInput {
 }
 
 /**
- * Lists the flow domains common to two actors, without writing anything.
+ * Lists the flow domains common to two holders, without writing anything.
  *
  * The common domains are the intersection of the `domains` of the types of
  * `source` and `destination`, in the declaration order of `flow_domain`.
@@ -53,8 +54,8 @@ export async function getCommonFlowDomains(
   locator: string,
   input: FlowEndsInput,
 ): Promise<string[]> {
-  const sourceDomains = await domainsOfActor(mcl, locator, input.source);
-  const destinationDomains = await domainsOfActor(mcl, locator, input.destination);
+  const sourceDomains = await domainsOfHolder(mcl, locator, input.source);
+  const destinationDomains = await domainsOfHolder(mcl, locator, input.destination);
   return sourceDomains.filter((domain) => destinationDomains.includes(domain));
 }
 
@@ -111,11 +112,12 @@ export async function createFlowBetween(
   locator: string,
   input: CreateFlowBetweenInput,
 ): Promise<Record<string, unknown>> {
-  const { from_held_item, to_held_item, type, bidirectional = false, route, description, tags } = input;
+  const { from_held_item, to_held_item, type, bidirectional = false, description, tags } = input;
   if (from_held_item === to_held_item) {
     throw new Error("a flow links two different held items: give a source_name or a destination_name that tells them apart");
   }
 
+  const route = input.route ?? (await routeHolding(mcl, locator, [from_held_item, to_held_item]));
   const { after } = await mcl.runCommand(locator, {
     kind: "create",
     schema: "scflow.flow",
@@ -146,13 +148,21 @@ async function loadInstance(mcl: MclAccess, locator: string, schema: string, id:
   return after[0] as unknown as Instance;
 }
 
-async function domainsOfActor(mcl: MclAccess, locator: string, actorId: string): Promise<string[]> {
-  const actor = await loadInstance(mcl, locator, "scflow.actor", actorId);
-  const types = await mcl.runCommand(locator, {
-    kind: "query",
-    schema: "scflow.actor_type",
-    filters: { id: actor.type as string },
-  });
-  const actorType = types.after[0] as unknown as { domains: string[] };
-  return actorType.domains;
+/** The route that holds one of the held items, which a flow from or to it travels on; `undefined` when actors hold both. */
+async function routeHolding(mcl: MclAccess, locator: string, heldItems: readonly string[]): Promise<string | undefined> {
+  for (const id of heldItems) {
+    const held = await loadInstance(mcl, locator, "scflow.held_item", id);
+    const { after } = await mcl.runCommand(locator, { kind: "query", schema: "scflow.route", filters: { id: held.holder as string } });
+    if (after.length > 0) return held.holder as string;
+  }
+  return undefined;
+}
+
+async function domainsOfHolder(mcl: MclAccess, locator: string, holderId: string): Promise<string[]> {
+  const route = await mcl.runCommand(locator, { kind: "query", schema: "scflow.route", filters: { id: holderId } });
+  const [schema, typeSchema, property] =
+    route.after.length > 0 ? ["scflow.route", "scflow.route_type", "route_type"] : ["scflow.actor", "scflow.actor_type", "type"];
+  const holder = await loadInstance(mcl, locator, schema, holderId);
+  const type = await loadInstance(mcl, locator, typeSchema, holder[property] as string);
+  return type.domains as string[];
 }

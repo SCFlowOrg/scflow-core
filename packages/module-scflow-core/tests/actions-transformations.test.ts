@@ -27,7 +27,7 @@ async function world() {
 }
 
 describe("transformation actions", () => {
-  it("are declared with scoped unique ids, and the catalog has all 58 actions", () => {
+  it("are declared with scoped unique ids, and the catalog has all 59 actions", () => {
     const ids = ACTIONS.map((action) => action.id);
 
     for (const id of [
@@ -41,7 +41,7 @@ describe("transformation actions", () => {
       expect(ids).toContain(id);
     }
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(58);
+    expect(ids).toHaveLength(59);
   });
 });
 
@@ -73,8 +73,8 @@ describe("a transformation type that does not exist", () => {
   it("is created by define_process, returned, and reused by name afterwards", async () => {
     const { run, query } = await world();
 
-    const first = await run("scflow/define_process", { actor: "Plant", transformation_type: "Welding", name: "Weld" });
-    const second = await run("scflow/define_process", { actor: "Plant", transformation_type: "Welding", name: "Weld again" });
+    const first = await run("scflow/define_process", { holder: "Plant", transformation_type: "Welding", name: "Weld" });
+    const second = await run("scflow/define_process", { holder: "Plant", transformation_type: "Welding", name: "Weld again" });
 
     expect(first.created_type).toMatchObject({ name: { en: "Welding" } });
     expect(second.created_type).toBeUndefined();
@@ -86,7 +86,7 @@ describe("a transformation type that does not exist", () => {
     const { run, query } = await world();
 
     await expect(
-      run("scflow/define_process", { actor: "Plant", transformation_type: "00000000-0000-4000-8000-000000000000", name: "Weld" }),
+      run("scflow/define_process", { holder: "Plant", transformation_type: "00000000-0000-4000-8000-000000000000", name: "Weld" }),
     ).rejects.toThrow(/designates no instance/);
 
     expect(await query("transformation_type")).toHaveLength(1);
@@ -98,13 +98,13 @@ describe("scflow/create_transformation", () => {
   it("creates a transformation at an actor, both given by name, with its own name", async () => {
     const { run, plant, assembly } = await world();
 
-    const transformation = await run("scflow/create_transformation", { actor: "Plant", type: "Assembly", name: "Line 1 assembly" });
+    const transformation = await run("scflow/create_transformation", { holder: "Plant", type: "Assembly", name: "Line 1 assembly" });
 
     expect(transformation).toMatchObject({
       name: "Line 1 assembly",
       reference: "Line 1 assembly",
       type: assembly.id,
-      actor: plant.id,
+      holder: plant.id,
     });
     expect(typeof transformation.id).toBe("string");
   });
@@ -112,9 +112,9 @@ describe("scflow/create_transformation", () => {
   it("refuses a transformation without a name, which has no default, and writes nothing", async () => {
     const { run, query } = await world();
 
-    await expect(run("scflow/create_transformation", { actor: "Plant", type: "Assembly" })).rejects.toThrow(/required property 'name'/);
-    await expect(run("scflow/create_transformation", { actor: "Plant", type: "Assembly", name: "" })).rejects.toThrow(/name/);
-    await expect(run("scflow/create_transformation", { actor: "Plant", type: "Assembly", name: { en: "Assembly" } })).rejects.toThrow(/name/);
+    await expect(run("scflow/create_transformation", { holder: "Plant", type: "Assembly" })).rejects.toThrow(/required property 'name'/);
+    await expect(run("scflow/create_transformation", { holder: "Plant", type: "Assembly", name: "" })).rejects.toThrow(/name/);
+    await expect(run("scflow/create_transformation", { holder: "Plant", type: "Assembly", name: { en: "Assembly" } })).rejects.toThrow(/name/);
 
     expect(await query("transformation")).toHaveLength(0);
   });
@@ -122,9 +122,9 @@ describe("scflow/create_transformation", () => {
   it("lets two actors each have a transformation of the same name, but not one actor", async () => {
     const { run, query } = await world();
 
-    await run("scflow/create_transformation", { actor: "Plant", type: "Assembly", name: "Assembly" });
-    await run("scflow/create_transformation", { actor: "Annex", type: "Assembly", name: "Assembly" });
-    await expect(run("scflow/create_transformation", { actor: "Plant", type: "Assembly", name: "Assembly" })).rejects.toThrow(/name_scope/);
+    await run("scflow/create_transformation", { holder: "Plant", type: "Assembly", name: "Assembly" });
+    await run("scflow/create_transformation", { holder: "Annex", type: "Assembly", name: "Assembly" });
+    await expect(run("scflow/create_transformation", { holder: "Plant", type: "Assembly", name: "Assembly" })).rejects.toThrow(/name_scope/);
 
     expect(await query("transformation")).toHaveLength(2);
   });
@@ -132,9 +132,9 @@ describe("scflow/create_transformation", () => {
   it("refuses an unknown actor or type and writes nothing", async () => {
     const { run, query } = await world();
 
-    await expect(run("scflow/create_transformation", { actor: "Ghost", type: "Assembly", name: "A" })).rejects.toThrow(/(designates|names) no instance/);
-    await expect(run("scflow/create_transformation", { actor: "Plant", type: "Ghost", name: "A" })).rejects.toThrow(/(designates|names) no instance/);
-    await expect(run("scflow/create_transformation", { type: "Assembly", name: "A" })).rejects.toThrow(/actor/);
+    await expect(run("scflow/create_transformation", { holder: "Ghost", type: "Assembly", name: "A" })).rejects.toThrow(/(designates|names) no instance/);
+    await expect(run("scflow/create_transformation", { holder: "Plant", type: "Ghost", name: "A" })).rejects.toThrow(/(designates|names) no instance/);
+    await expect(run("scflow/create_transformation", { type: "Assembly", name: "A" })).rejects.toThrow(/holder/);
 
     expect(await query("transformation")).toHaveLength(0);
   });
@@ -144,12 +144,12 @@ describe("scflow/connect_transformation_line", () => {
   async function withHeld() {
     const ctx = await world();
     const transformation = await ctx.run("scflow/create_transformation", {
-      actor: "Plant",
+      holder: "Plant",
       type: "Assembly",
       name: "Assemble",
     });
-    const heldBolt = await ctx.run("scflow/hold_item", { actor: "Plant", item: "Bolt" });
-    const heldFrame = await ctx.run("scflow/hold_item", { actor: "Plant", item: "Frame" });
+    const heldBolt = await ctx.run("scflow/hold_item", { holder: "Plant", item: "Bolt" });
+    const heldFrame = await ctx.run("scflow/hold_item", { holder: "Plant", item: "Frame" });
     return { ...ctx, transformation, heldBolt, heldFrame };
   }
 
@@ -196,7 +196,7 @@ describe("scflow/connect_transformation_line", () => {
 
   it("refuses an item held by another actor than the actor of the transformation", async () => {
     const { run, query } = await withHeld();
-    const heldAtAnnex = await run("scflow/hold_item", { actor: "Annex", item: "Bolt" });
+    const heldAtAnnex = await run("scflow/hold_item", { holder: "Annex", item: "Bolt" });
 
     await expect(
       run("scflow/connect_transformation_line", {
@@ -204,7 +204,7 @@ describe("scflow/connect_transformation_line", () => {
         held_item: heldAtAnnex.id,
         role: "consumed",
       }),
-    ).rejects.toMatchObject({ code: "rule_violation", details: { rule: "transformation_line_actor" } });
+    ).rejects.toMatchObject({ code: "rule_violation", details: { rule: "transformation_line_holder" } });
 
     expect(await query("transformation_line")).toHaveLength(0);
   });
@@ -233,7 +233,7 @@ describe("scflow/connect_transformation_line", () => {
 
   it("refuses a transformation name shared by several transformations, and lists the candidates", async () => {
     const { run, heldBolt } = await withHeld();
-    await run("scflow/create_transformation", { actor: "Annex", type: "Assembly", name: "Assemble" });
+    await run("scflow/create_transformation", { holder: "Annex", type: "Assembly", name: "Assemble" });
 
     const error = await run("scflow/connect_transformation_line", {
       transformation: "Assemble",
@@ -253,10 +253,10 @@ describe("scflow/connect_transformation_line", () => {
 describe("scflow/define_process", () => {
   it("creates the transformation, holds the missing items and attaches every line", async () => {
     const { run, query, plant, bolt, frame, assembly } = await world();
-    await run("scflow/hold_item", { actor: "Plant", item: "Bolt" });
+    await run("scflow/hold_item", { holder: "Plant", item: "Bolt" });
 
     const result = await run<Record<string, any>>("scflow/define_process", {
-      actor: "Plant",
+      holder: "Plant",
       name: "Process", transformation_type: "Assembly",
       consumed_items: ["Bolt"],
       produced_items: ["Frame"],
@@ -265,13 +265,13 @@ describe("scflow/define_process", () => {
     expect(result.transformation).toMatchObject({
       name: "Process",
       type: assembly.id,
-      actor: plant.id,
+      holder: plant.id,
     });
     expect(result.lines.map((line: any) => line.role)).toEqual(["consumed", "produced"]);
     for (const line of result.lines) {
       expect(line.transformation).toBe(result.transformation.id);
     }
-    const held = await query("item_at_actor");
+    const held = await query("held_item");
     expect(held).toHaveLength(2);
     expect(held.map((record) => record.item).sort()).toEqual([bolt.id, frame.id].sort());
     expect(await query("transformation_line")).toHaveLength(2);
@@ -279,50 +279,50 @@ describe("scflow/define_process", () => {
 
   it("reuses a held item that exists instead of creating a second record", async () => {
     const { run, query } = await world();
-    const existing = await run("scflow/hold_item", { actor: "Plant", item: "Bolt" });
+    const existing = await run("scflow/hold_item", { holder: "Plant", item: "Bolt" });
 
     const result = await run<Record<string, any>>("scflow/define_process", {
-      actor: "Plant",
+      holder: "Plant",
       name: "Process", transformation_type: "Assembly",
       consumed_items: ["Bolt"],
     });
 
     expect(result.lines[0].held_item).toBe(existing.id);
-    expect(await query("item_at_actor")).toHaveLength(1);
+    expect(await query("held_item")).toHaveLength(1);
   });
 
   it("counts an item listed twice once, and lets an item be consumed and produced", async () => {
     const { run, query } = await world();
 
     const result = await run<Record<string, any>>("scflow/define_process", {
-      actor: "Plant",
+      holder: "Plant",
       name: "Process", transformation_type: "Assembly",
       consumed_items: ["Bolt", "Bolt"],
       produced_items: ["Bolt"],
     });
 
     expect(result.lines.map((line: any) => line.role)).toEqual(["consumed", "produced"]);
-    expect(await query("item_at_actor")).toHaveLength(1);
+    expect(await query("held_item")).toHaveLength(1);
   });
 
   it("creates a transformation without lines when no item is given", async () => {
     const { run, query } = await world();
 
     const result = await run<Record<string, any>>("scflow/define_process", {
-      actor: "Plant",
+      holder: "Plant",
       name: "Process", transformation_type: "Assembly",
     });
 
     expect(result.lines).toEqual([]);
     expect(await query("transformation")).toHaveLength(1);
-    expect(await query("item_at_actor")).toHaveLength(0);
+    expect(await query("held_item")).toHaveLength(0);
   });
 
   it("accepts ids for the actor, the type and the items", async () => {
     const { run, plant, bolt, assembly } = await world();
 
     const result = await run<Record<string, any>>("scflow/define_process", {
-      actor: plant.id,
+      holder: plant.id,
       name: "Process", transformation_type: assembly.id,
       consumed_items: [bolt.id],
     });
@@ -335,7 +335,7 @@ describe("scflow/define_process", () => {
 
     await expect(
       run("scflow/define_process", {
-        actor: "Plant",
+        holder: "Plant",
         name: "Process", transformation_type: "Assembly",
         consumed_items: ["Bolt"],
         produced_items: ["Euro"],
@@ -343,7 +343,7 @@ describe("scflow/define_process", () => {
     ).rejects.toMatchObject({ code: "rule_violation", details: { rule: "held_item_domain" } });
 
     expect(await query("transformation")).toHaveLength(0);
-    expect(await query("item_at_actor")).toHaveLength(0);
+    expect(await query("held_item")).toHaveLength(0);
     expect(await query("transformation_line")).toHaveLength(0);
   });
 
@@ -351,19 +351,19 @@ describe("scflow/define_process", () => {
     const { run, query } = await world();
 
     await expect(
-      run("scflow/define_process", { actor: "Plant", name: "Process", transformation_type: "Assembly", consumed_items: ["Ghost"] }),
+      run("scflow/define_process", { holder: "Plant", name: "Process", transformation_type: "Assembly", consumed_items: ["Ghost"] }),
     ).rejects.toThrow(/(designates|names) no instance/);
     await expect(
-      run("scflow/define_process", { actor: "Ghost", name: "Process", transformation_type: "Assembly" }),
+      run("scflow/define_process", { holder: "Ghost", name: "Process", transformation_type: "Assembly" }),
     ).rejects.toThrow(/(designates|names) no instance/);
     await expect(
-      run("scflow/define_process", { actor: "Plant", name: "Process", transformation_type: "00000000-0000-4000-8000-000000000000" }),
+      run("scflow/define_process", { holder: "Plant", name: "Process", transformation_type: "00000000-0000-4000-8000-000000000000" }),
     ).rejects.toThrow(/(designates|names) no instance/);
     await expect(
-      run("scflow/define_process", { actor: "Plant", name: "Process", transformation_type: "Assembly", consumed_items: "Bolt" }),
+      run("scflow/define_process", { holder: "Plant", name: "Process", transformation_type: "Assembly", consumed_items: "Bolt" }),
     ).rejects.toThrow(/consumed_items/);
 
     expect(await query("transformation")).toHaveLength(0);
-    expect(await query("item_at_actor")).toHaveLength(0);
+    expect(await query("held_item")).toHaveLength(0);
   });
 });

@@ -22,8 +22,8 @@ async function world() {
   const france = await run("scflow/create_actor", { name: "France", type: "Place" });
   const lyon = await run("scflow/create_actor", { name: "Lyon", type: "Place" });
   const paris = await run("scflow/create_actor", { name: "Paris", type: "Place" });
-  const inLyon = await run("scflow/create_transformation", { actor: "Lyon", type: "Assembly", name: "Assemble" });
-  const inParis = await run("scflow/create_transformation", { actor: "Paris", type: "Assembly", name: "Assemble" });
+  const inLyon = await run("scflow/create_transformation", { holder: "Lyon", type: "Assembly", name: "Assemble" });
+  const inParis = await run("scflow/create_transformation", { holder: "Paris", type: "Assembly", name: "Assemble" });
   return { ...ctx, france, lyon, paris, inLyon, inParis };
 }
 

@@ -12,8 +12,8 @@ export interface ConversionDetailsInput {
 
 /** The input of {@link createConversion}. */
 export interface CreateConversionInput extends ConversionDetailsInput {
-  /** Id of the actor where the conversion takes place. */
-  actor: string;
+  /** Id of the actor or route where the conversion takes place. */
+  holder: string;
   /** Id of the item that is converted. */
   from_item: string;
   /** Id of the item that results. */
@@ -31,17 +31,17 @@ export interface CreateConversionBetweenInput extends ConversionDetailsInput {
 }
 
 /**
- * Creates one conversion between the held items of one actor.
+ * Creates one conversion between the held items of one actor or route.
  *
- * Each held item is found by the actor, the item and its name (`from_name` or
- * `to_name`, empty when absent), and created when the actor does not hold the
- * item under that name yet, as `createFlow` does. The actor and the two items
+ * Each held item is found by the holder, the item and its name (`from_name` or
+ * `to_name`, empty when absent), and created when the holder does not hold the
+ * item under that name yet, as `createFlow` does. The holder and the two items
  * of the conversion are not stored: they are those of its held items.
  * The engine refuses a breach of the rules of a conversion, such as
  * `conversion_item_domain` and `conversion_unique`.
  *
  * @returns The created conversion.
- * @throws When the actor or an item does not exist, when the two held items are
+ * @throws When the holder or an item does not exist, when the two held items are
  *   the same one (an item turned into itself under one name), or when a rule is broken.
  */
 export async function createConversion(
@@ -54,8 +54,8 @@ export async function createConversion(
     runCommand: (at, command) => mcl.runCommand(at, command),
     runScript: (at, script) => mcl.runScript(at, script),
   };
-  const from = await holdItem(access, input.actor, input.from_item, { name: input.from_name });
-  const to = await holdItem(access, input.actor, input.to_item, { name: input.to_name });
+  const from = await holdItem(access, input.holder, input.from_item, { name: input.from_name });
+  const to = await holdItem(access, input.holder, input.to_item, { name: input.to_name });
   return createConversionBetween(mcl, locator, {
     from_held_item: from.id as string,
     to_held_item: to.id as string,
@@ -66,7 +66,7 @@ export async function createConversion(
 
 /**
  * Creates one conversion between two held items that exist, given by id: the form of a sheet, which names the
- * held items and not the actor and the items. The engine refuses a breach of the rules of a conversion.
+ * held items and not the holder and the items. The engine refuses a breach of the rules of a conversion.
  */
 export async function createConversionBetween(
   mcl: MclAccess,

@@ -10,7 +10,7 @@ import {
   type NormalizedSchema,
   type TransientObject,
 } from "@scfloworg/core";
-import { candidatesOf, keyOf, loadIndex, sheetSchemas, shortName } from "./model.js";
+import { candidatesOf, keyOf, loadIndex, shareNames, sheetSchemas, shortName } from "./model.js";
 import { SpreadsheetError, type SpreadsheetDataset } from "./types.js";
 
 /** The separator of the parts of the label of an entity that has no name. */
@@ -107,10 +107,10 @@ export class Catalog {
     return this.labelOf(key, trail);
   }
 
-  /** The text that designates `key` in a cell whose relation can point at `candidates`: prefixed with the schema when there are several. */
+  /** The text that designates `key` in a cell whose relation can point at `candidates`: prefixed with the schema when there are several that do not share their names. */
   referenceIn(key: string, candidates: readonly NormalizedSchema[], trail: string[] = []): string {
     const text = this.reference(key, trail);
-    if (candidates.length < 2) return text;
+    if (candidates.length < 2 || shareNames(this.model, candidates)) return text;
     const schema = this.schemaOf(key) as string;
     const short = candidates.filter((c) => shortName(c.name) === shortName(schema)).length > 1 ? schema : shortName(schema);
     return `${short}: ${text}`;

@@ -6,13 +6,13 @@ import { balanceOf, type BalanceNetwork } from "../src/index.js";
 const empty: BalanceNetwork = { heldItems: [], flows: [], lines: [], conversions: [], sources: [], demands: [] };
 
 /** Actors A and B hold the item X as the records `ax` and `bx`. */
-const held = (actor: string, item: string) => ({ id: `${actor}${item}`.toLowerCase(), actor, item });
+const held = (holder: string, item: string) => ({ id: `${holder}${item}`.toLowerCase(), holder, item });
 
 describe("balanceOf", () => {
   it("reports a held item with no entry and no exit as missing both", () => {
     const network = { ...empty, heldItems: [held("A", "X")] };
 
-    expect(balanceOf(network)).toEqual([{ id: "ax", actor: "A", item: "X", missing: ["entry", "exit"] }]);
+    expect(balanceOf(network)).toEqual([{ id: "ax", holder: "A", item: "X", missing: ["entry", "exit"] }]);
   });
 
   it("reports nothing for a network with no held item", () => {
@@ -27,8 +27,8 @@ describe("balanceOf", () => {
     };
 
     expect(balanceOf(network)).toEqual([
-      { id: "ax", actor: "A", item: "X", missing: ["entry"] },
-      { id: "bx", actor: "B", item: "X", missing: ["exit"] },
+      { id: "ax", holder: "A", item: "X", missing: ["entry"] },
+      { id: "bx", holder: "B", item: "X", missing: ["exit"] },
     ]);
   });
 
@@ -66,8 +66,8 @@ describe("balanceOf", () => {
     };
 
     expect(balanceOf(network)).toEqual([
-      { id: "ax", actor: "A", item: "X", missing: ["entry"] },
-      { id: "ay", actor: "A", item: "Y", missing: ["exit"] },
+      { id: "ax", holder: "A", item: "X", missing: ["entry"] },
+      { id: "ay", holder: "A", item: "Y", missing: ["exit"] },
     ]);
   });
 
@@ -79,9 +79,9 @@ describe("balanceOf", () => {
     };
 
     expect(balanceOf(network)).toEqual([
-      { id: "ax", actor: "A", item: "X", missing: ["entry"] },
-      { id: "ay", actor: "A", item: "Y", missing: ["exit"] },
-      { id: "bx", actor: "B", item: "X", missing: ["entry", "exit"] },
+      { id: "ax", holder: "A", item: "X", missing: ["entry"] },
+      { id: "ay", holder: "A", item: "Y", missing: ["exit"] },
+      { id: "bx", holder: "B", item: "X", missing: ["entry", "exit"] },
     ]);
   });
 
@@ -142,12 +142,12 @@ describe("balanceOf", () => {
       flows: [{ from_held_item: "ax", to_held_item: "bx" }],
     };
 
-    expect(balanceOf(network, { actors: new Set(["B"]) })).toEqual([{ id: "bx", actor: "B", item: "X", missing: ["exit"] }]);
+    expect(balanceOf(network, { holders: new Set(["B"]) })).toEqual([{ id: "bx", holder: "B", item: "X", missing: ["exit"] }]);
   });
 
   it("judges each held item on its own, so that two held items of one item at one plant are two judgements", () => {
     // the plant holds the part twice: through the first held item it only receives, through the second it only ships
-    const plantHeld = (name: string) => ({ id: `plant${name}`, actor: "Plant", item: "X", name });
+    const plantHeld = (name: string) => ({ id: `plant${name}`, holder: "Plant", item: "X", name });
     const network: BalanceNetwork = {
       ...empty,
       heldItems: [plantHeld("in"), plantHeld("out"), held("Supplier", "X"), held("Client", "X")],
@@ -161,13 +161,13 @@ describe("balanceOf", () => {
 
     // each held item misses what the other one has: nothing flows through the plant between them
     expect(balanceOf(network)).toEqual([
-      { id: "plantin", actor: "Plant", item: "X", missing: ["exit"] },
-      { id: "plantout", actor: "Plant", item: "X", missing: ["entry"] },
+      { id: "plantin", holder: "Plant", item: "X", missing: ["exit"] },
+      { id: "plantout", holder: "Plant", item: "X", missing: ["entry"] },
     ]);
   });
 
   it("counts a conversion for the held item it links and not for the other held items of the same item", () => {
-    const stock = (name: string) => ({ id: `plant${name}`, actor: "Plant", item: "X", name });
+    const stock = (name: string) => ({ id: `plant${name}`, holder: "Plant", item: "X", name });
     const network: BalanceNetwork = {
       ...empty,
       heldItems: [stock("available"), stock("quarantine"), held("Supplier", "X")],
@@ -177,11 +177,11 @@ describe("balanceOf", () => {
     };
 
     // the available stock is left by the conversion and reached by the flow; the quarantine is reached, and never left
-    expect(balanceOf(network)).toEqual([{ id: "plantquarantine", actor: "Plant", item: "X", missing: ["exit"] }]);
+    expect(balanceOf(network)).toEqual([{ id: "plantquarantine", holder: "Plant", item: "X", missing: ["exit"] }]);
   });
 
   it("closes the two held items of a plant once a conversion turns the one into the other", () => {
-    const at = (item: string) => ({ id: `plant${item}`.toLowerCase(), actor: "Plant", item });
+    const at = (item: string) => ({ id: `plant${item}`.toLowerCase(), holder: "Plant", item });
     const network: BalanceNetwork = {
       ...empty,
       heldItems: [at("X"), at("Y"), held("Supplier", "X"), held("Client", "Y")],

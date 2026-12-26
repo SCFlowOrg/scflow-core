@@ -396,7 +396,7 @@ export const updateActorAction: ScflowActionDefinition<UpdateActorParams, ActorS
 /** Deletes an actor; see `scflow/delete_actor` in the topic `scflow/actions`. */
 export const deleteActorAction: ScflowActionDefinition<DeleteActorParams, { id: string }> = {
   id: "scflow/delete_actor",
-  writes: ["actor", "flow", "item_at_actor", "source", "demand", "transformation", "transformation_line", "conversion", "route_stop"],
+  writes: ["actor", "flow", "held_item", "source", "demand", "transformation", "transformation_line", "conversion", "route_stop"],
   destructive: true,
   title: "Delete an actor",
   description:
@@ -421,7 +421,7 @@ export const deleteActorAction: ScflowActionDefinition<DeleteActorParams, { id: 
 /** Deletes an actor type; see `scflow/delete_actor_type` in the topic `scflow/actions`. */
 export const deleteActorTypeAction: ScflowActionDefinition<DeleteActorTypeParams, { id: string }> = {
   id: "scflow/delete_actor_type",
-  writes: ["actor", "flow", "item_at_actor", "source", "demand", "transformation", "transformation_line", "conversion", "route_stop", "actor_type"],
+  writes: ["actor", "flow", "held_item", "source", "demand", "transformation", "transformation_line", "conversion", "route_stop", "actor_type"],
   destructive: true,
   title: "Delete an actor type",
   description:

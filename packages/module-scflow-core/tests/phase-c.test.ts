@@ -43,8 +43,8 @@ function nextVersion(): Manifest {
   location.properties.find((property: Manifest) => property.name === "timezone").name = "time_zone";
   return {
     ...manifest,
-    version: "4.1.0",
-    migrations: [{ to: "4.1.0", rename_property: { schema: "location", from: "timezone", to: "time_zone" } }],
+    version: "5.1.0",
+    migrations: [{ to: "5.1.0", rename_property: { schema: "location", from: "timezone", to: "time_zone" } }],
   };
 }
 
@@ -79,7 +79,7 @@ describe("phase C", () => {
     await dataset.run("scflow/create_item", { name: "Frame", type: "Part" });
     const flow = await dataset.run("scflow/create_flow", { source: "Plant", destination: "Depot", item: "Bolt" });
     const process = await dataset.run("scflow/define_process", {
-      actor: "Plant",
+      holder: "Plant",
       transformation_type: "Assembly",
       name: "Assemble",
       consumed_items: ["Bolt"],
@@ -89,7 +89,7 @@ describe("phase C", () => {
     expect(plant.result).toMatchObject({ scope: expect.any(String) });
     expect(flow).toMatchObject({ changed: true });
     expect(process.result).toMatchObject({ transformation: { name: "Assemble" }, lines: [{ role: "consumed" }, { role: "produced" }] });
-    expect((await dataset.query({ query: "scflow.item_at_actor" })).after).toHaveLength(3);
+    expect((await dataset.query({ query: "scflow.held_item" })).after).toHaveLength(3);
   });
 
   it("refuses a broken rule at prepare, and the whole action changes nothing", async () => {
@@ -105,9 +105,9 @@ describe("phase C", () => {
     // The body writes the holdings and the flow: the breach is found only when the transaction prepares.
     await expect(
       dataset.run("scflow/create_flow", { source: "Plant", destination: "Depot", item: "Euro" }),
-    ).rejects.toMatchObject({ code: "rule_violation", details: { schema: "scflow.item_at_actor" } });
+    ).rejects.toMatchObject({ code: "rule_violation", details: { schema: "scflow.held_item" } });
     expect((await dataset.query({ query: "scflow.flow" })).after).toHaveLength(0);
-    expect((await dataset.query({ query: "scflow.item_at_actor" })).after).toHaveLength(0);
+    expect((await dataset.query({ query: "scflow.held_item" })).after).toHaveLength(0);
   });
 
   it("upgrades a dataset through a migration when it is opened", async () => {
@@ -118,8 +118,8 @@ describe("phase C", () => {
 
     const reopened = await environmentWith(nextVersion()).datasets.restore("js:upgraded", dump, "json");
 
-    expect(reopened.upgrades).toMatchObject([{ module: "scflow:core", to: "4.1.0" }]);
-    expect(reopened.modules).toMatchObject([{ module: "scflow:core", version: "4.1.0", state: "current" }]);
+    expect(reopened.upgrades).toMatchObject([{ module: "scflow:core", to: "5.1.0" }]);
+    expect(reopened.modules).toMatchObject([{ module: "scflow:core", version: "5.1.0", state: "current" }]);
     const [location] = (await reopened.query({ query: "scflow.location" })).after as TransientObject[];
     expect(location).toMatchObject({ time_zone: "Europe/Paris" });
     expect(location).not.toHaveProperty("timezone");
@@ -147,14 +147,14 @@ describe("phase C", () => {
     await dataset.run("scflow/create_item_type", { name: "Money", domain: "financial" });
     await dataset.run("scflow/create_item", { name: "Euro", type: "Money" });
     // a site is physical only, so the rule would refuse that it holds money
-    const held = await dataset.run("scflow/hold_item", { actor: "Plant", item: "Euro" });
+    const held = await dataset.run("scflow/hold_item", { holder: "Plant", item: "Euro" });
     const id = (held.result as TransientObject).id;
 
     await expect(
       environmentWith(current()).datasets.restore("js:broken", await dataset.dump("json"), "json"),
     ).rejects.toMatchObject({
       code: "rule_violation",
-      details: { violations: [{ rule: "held_item_domain", schema: "scflow.item_at_actor", key: id }] },
+      details: { violations: [{ rule: "held_item_domain", schema: "scflow.held_item", key: id }] },
     });
   });
 });

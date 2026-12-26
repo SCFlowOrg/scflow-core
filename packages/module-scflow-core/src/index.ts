@@ -9,6 +9,8 @@ export type { CreateFlowInput, FlowEndsInput } from "./flows.js";
 export { addDurations, DURATION_PATTERN, leadTimeOnRoute } from "./routes.js";
 export type { RoutePath, StopInput } from "./routes.js";
 export { balanceOf, hintFor } from "./balance.js";
+export { flowsWithoutRoute } from "./missing-routes.js";
+export type { MissingRouteNetwork } from "./missing-routes.js";
 export type {
   BalanceBoundary,
   BalanceConversion,
@@ -29,6 +31,9 @@ export type {
   InspectBalanceParams,
   InspectBalanceResult,
   OpenHeldItemSummary,
+  InspectMissingRoutesParams,
+  InspectMissingRoutesResult,
+  MissingRouteFlow,
   AddRouteStopParams,
   CreateRouteFromFlowsParams,
   CreateRouteParams,

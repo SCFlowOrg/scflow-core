@@ -144,11 +144,11 @@ describe("scflow/update_item", () => {
 
   it("refuses a change of type that a held record of the item no longer fits", async () => {
     const { run, query, bolt } = await world();
-    await run("scflow/hold_item", { actor: "Depot", item: "Bolt" });
+    await run("scflow/hold_item", { holder: "Depot", item: "Bolt" });
 
     await expect(run("scflow/update_item", { id: "Bolt", type: "Money" })).rejects.toMatchObject({ code: "rule_violation", details: { rule: "held_item_domain" } });
 
-    expect(await query("item_at_actor")).toHaveLength(1);
+    expect(await query("held_item")).toHaveLength(1);
     expect((await query("item", { id: bolt.id }))[0].type).toBe(bolt.type);
   });
 
@@ -165,92 +165,92 @@ describe("scflow/hold_item", () => {
   it("makes an actor hold an item, both given by name", async () => {
     const { run, query, depot, bolt } = await world();
 
-    const held = await run("scflow/hold_item", { actor: "Depot", item: "Bolt" });
+    const held = await run("scflow/hold_item", { holder: "Depot", item: "Bolt" });
 
-    expect(held).toMatchObject({ actor: depot.id, item: bolt.id });
+    expect(held).toMatchObject({ holder: depot.id, item: bolt.id });
     expect(typeof held.id).toBe("string");
-    expect(await query("item_at_actor")).toHaveLength(1);
+    expect(await query("held_item")).toHaveLength(1);
   });
 
   it("returns the existing record when the actor already holds the item", async () => {
     const { run, query } = await world();
-    const first = await run("scflow/hold_item", { actor: "Depot", item: "Bolt" });
+    const first = await run("scflow/hold_item", { holder: "Depot", item: "Bolt" });
 
-    const second = await run("scflow/hold_item", { actor: "Depot", item: "Bolt" });
+    const second = await run("scflow/hold_item", { holder: "Depot", item: "Bolt" });
 
     expect(second.id).toBe(first.id);
-    expect(await query("item_at_actor")).toHaveLength(1);
+    expect(await query("held_item")).toHaveLength(1);
   });
 
   it("lets two actors hold the same item", async () => {
     const { run, query } = await world();
 
-    await run("scflow/hold_item", { actor: "Depot", item: "Bolt" });
-    await run("scflow/hold_item", { actor: "Annex", item: "Bolt" });
+    await run("scflow/hold_item", { holder: "Depot", item: "Bolt" });
+    await run("scflow/hold_item", { holder: "Annex", item: "Bolt" });
 
-    expect(await query("item_at_actor")).toHaveLength(2);
+    expect(await query("held_item")).toHaveLength(2);
   });
 
   it("refuses an item whose domain is not among the domains of the actor, and writes nothing", async () => {
     const { run, query } = await world();
 
-    await expect(run("scflow/hold_item", { actor: "Depot", item: "Euro" })).rejects.toMatchObject({ code: "rule_violation", details: { rule: "held_item_domain" } });
-    await expect(run("scflow/hold_item", { actor: "Bank", item: "Bolt" })).rejects.toMatchObject({ code: "rule_violation", details: { rule: "held_item_domain" } });
+    await expect(run("scflow/hold_item", { holder: "Depot", item: "Euro" })).rejects.toMatchObject({ code: "rule_violation", details: { rule: "held_item_domain" } });
+    await expect(run("scflow/hold_item", { holder: "Bank", item: "Bolt" })).rejects.toMatchObject({ code: "rule_violation", details: { rule: "held_item_domain" } });
 
-    expect(await query("item_at_actor")).toHaveLength(0);
+    expect(await query("held_item")).toHaveLength(0);
   });
 
   it("refuses an unknown actor or item, naming the parameter", async () => {
     const { run } = await world();
 
-    await expect(run("scflow/hold_item", { actor: "Ghost", item: "Bolt" })).rejects.toThrow(/(designates|names) no instance/);
-    await expect(run("scflow/hold_item", { actor: "Depot", item: "Ghost" })).rejects.toThrow(/(designates|names) no instance/);
-    await expect(run("scflow/hold_item", { item: "Bolt" })).rejects.toThrow(/actor/);
+    await expect(run("scflow/hold_item", { holder: "Ghost", item: "Bolt" })).rejects.toThrow(/(designates|names) no instance/);
+    await expect(run("scflow/hold_item", { holder: "Depot", item: "Ghost" })).rejects.toThrow(/(designates|names) no instance/);
+    await expect(run("scflow/hold_item", { item: "Bolt" })).rejects.toThrow(/holder/);
   });
 });
 
 describe("scflow/release_held_item", () => {
   it("removes the record and keeps the actor and the item", async () => {
     const { run, query, depot, bolt } = await world();
-    const held = await run("scflow/hold_item", { actor: "Depot", item: "Bolt" });
+    const held = await run("scflow/hold_item", { holder: "Depot", item: "Bolt" });
 
     const result = await run("scflow/release_held_item", { id: held.id });
 
     expect(result).toEqual({ id: held.id });
-    expect(await query("item_at_actor")).toHaveLength(0);
+    expect(await query("held_item")).toHaveLength(0);
     expect(await query("actor", { id: depot.id })).toHaveLength(1);
     expect(await query("item", { id: bolt.id })).toHaveLength(1);
   });
 
   it("refuses while a transformation line uses the record, and removes nothing", async () => {
     const { run, query, create, depot } = await world();
-    const held = await run("scflow/hold_item", { actor: "Depot", item: "Bolt" });
+    const held = await run("scflow/hold_item", { holder: "Depot", item: "Bolt" });
     const transformationType = await create("transformation_type", { name: { en: "Assembly" } });
     const transformation = await create("transformation", {
       name: "Assemble",
       type: transformationType,
-      actor: depot.id,
+      holder: depot.id,
     });
     await create("transformation_line", { transformation, role: "consumed", held_item: held.id });
 
     await expect(run("scflow/release_held_item", { id: held.id })).rejects.toMatchObject({ code: "constraint_violation" });
 
-    expect(await query("item_at_actor")).toHaveLength(1);
+    expect(await query("held_item")).toHaveLength(1);
     expect(await query("transformation_line")).toHaveLength(1);
   });
 
   it("deletes the transformation lines that use the record with cascade", async () => {
     const { run, query, create, depot, bolt } = await world();
-    const held = await run("scflow/hold_item", { actor: "Depot", item: "Bolt" });
+    const held = await run("scflow/hold_item", { holder: "Depot", item: "Bolt" });
     const type = await create("transformation_type", { name: { en: "Assembly" } });
-    const transformation = await create("transformation", { name: "Assemble", type, actor: depot.id });
+    const transformation = await create("transformation", { name: "Assemble", type, holder: depot.id });
     await create("transformation_line", { transformation, held_item: held.id, role: "consumed" });
 
     await expect(run("scflow/release_held_item", { id: held.id })).rejects.toMatchObject({ code: "constraint_violation" });
     await run("scflow/release_held_item", { id: held.id, cascade: true });
 
     expect(await query("transformation_line")).toHaveLength(0);
-    expect(await query("item_at_actor", { item: bolt })).toHaveLength(0);
+    expect(await query("held_item", { item: bolt })).toHaveLength(0);
   });
 
   it("refuses an unknown or missing record", async () => {
@@ -265,39 +265,39 @@ describe("the name of a held item", () => {
   it("tells apart the records of one item at one actor, and defaults to empty", async () => {
     const { run, query, depot, bolt } = await world();
 
-    const plain = await run("scflow/hold_item", { actor: "Depot", item: "Bolt" });
-    const named = await run("scflow/hold_item", { actor: "Depot", item: "Bolt", name: "bulk" });
+    const plain = await run("scflow/hold_item", { holder: "Depot", item: "Bolt" });
+    const named = await run("scflow/hold_item", { holder: "Depot", item: "Bolt", name: "bulk" });
 
-    expect(plain).toMatchObject({ actor: depot.id, item: bolt.id, name: "" });
-    expect(named).toMatchObject({ actor: depot.id, item: bolt.id, name: "bulk" });
+    expect(plain).toMatchObject({ holder: depot.id, item: bolt.id, name: "" });
+    expect(named).toMatchObject({ holder: depot.id, item: bolt.id, name: "bulk" });
     expect(named.id).not.toBe(plain.id);
-    expect(await query("item_at_actor")).toHaveLength(2);
+    expect(await query("held_item")).toHaveLength(2);
   });
 
   it("returns the existing record for the same actor, item and name, and refuses a duplicate written below the actions", async () => {
     const { run, query, create, depot, bolt } = await world();
-    const first = await run("scflow/hold_item", { actor: "Depot", item: "Bolt", name: "bulk" });
+    const first = await run("scflow/hold_item", { holder: "Depot", item: "Bolt", name: "bulk" });
 
-    const second = await run("scflow/hold_item", { actor: "Depot", item: "Bolt", name: "bulk" });
+    const second = await run("scflow/hold_item", { holder: "Depot", item: "Bolt", name: "bulk" });
 
     expect(second.id).toBe(first.id);
-    await expect(create("item_at_actor", { actor: depot.id, item: bolt.id, name: "bulk" })).rejects.toMatchObject({
+    await expect(create("held_item", { holder: depot.id, item: bolt.id, name: "bulk" })).rejects.toMatchObject({
       code: "rule_violation",
       details: { rule: "held_item_unique" },
     });
-    expect(await query("item_at_actor")).toHaveLength(1);
+    expect(await query("held_item")).toHaveLength(1);
   });
 
   it("is refused to a flow's release: a held item with a flow is released only with its flows", async () => {
     const { run, query } = await world();
     await run("scflow/create_flow", { source: "Depot", destination: "Annex", item: "Bolt" });
-    const held = (await query("item_at_actor", { actor: (await query("actor", { name: "Depot" }))[0].id }))[0];
+    const held = (await query("held_item", { holder: (await query("actor", { name: "Depot" }))[0].id }))[0];
 
     await expect(run("scflow/release_held_item", { id: held.id })).rejects.toMatchObject({ code: "constraint_violation" });
     expect(await query("flow")).toHaveLength(1);
 
     await run("scflow/release_held_item", { id: held.id, cascade: true });
     expect(await query("flow")).toHaveLength(0);
-    expect(await query("item_at_actor")).toHaveLength(1);
+    expect(await query("held_item")).toHaveLength(1);
   });
 });

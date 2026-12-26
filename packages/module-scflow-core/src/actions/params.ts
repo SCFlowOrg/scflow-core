@@ -83,6 +83,7 @@ export function textParam(description: string): ParamProperty {
 
 /** The schemas referred to by name (`name_scope`), with `true` when their name is a `localized_string`. */
 const NAMED_SCHEMAS: Readonly<Record<string, boolean>> = {
+  holder: false,
   actor: false,
   item: false,
   transformation: false,
@@ -109,7 +110,7 @@ export function referenceHint(schema: string): string {
   }
   const hint =
     schema === "transformation"
-      ? " Give a name as short as it stays unambiguous, for example `Assembly`, or `Lyon / Assembly` when two actors have a transformation of that name; " +
+      ? " Give a name as short as it stays unambiguous, for example `Assembly`, or `Lyon / Assembly` when two actors or routes have a transformation of that name; " +
         "never give an id you were not given. An ambiguity error lists the candidates to choose from."
       : " Give its name; never give an id you were not given.";
   return hint + (localized ? " A localized name may be given in any language, but it is written in the source language of the project." : "");

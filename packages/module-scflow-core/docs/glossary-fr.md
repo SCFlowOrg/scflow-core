@@ -9,12 +9,13 @@ The code, the specification and the commits are in English. In French, in chat o
 | flow network | réseau de flux | The model of a supply chain: actors, flows, items and transformations. |
 | actor | acteur | A place where items are held, consumed, produced or queued: a plant, a supplier, a system. |
 | item | item | What the network moves and holds, as a family: a product, a message, an invoice. |
-| item at actor, held item | item détenu | An item held by one actor, under an optional name; the end of a flow. |
+| holder | détenteur | What holds items and transforms them: an actor or a route. |
+| held item | item détenu | An item held by one holder, under an optional name; the end of a flow. |
 | flow | flux | A link from one held item to another that carries the same item. |
 | actor type, item type, flow type | type d'acteur, d'item, de flux | The category that gives an entity its business meaning and its flow domains. |
 | flow domain | domaine de flux | What a network moves: physical, information, financial or service. |
 | transformation | transformation | At an actor, the items consumed and the items produced. |
-| conversion | conversion | At an actor, one held item turned into another held item of the same domain; a shortcut for a transformation. |
+| conversion | conversion | At a holder, one held item turned into another held item of the same domain; a shortcut for a transformation. |
 | source | source | Where a held item enters the network from outside it. |
 | demand | demande | Where a held item leaves the network to outside it. |
 | balance | bilan | The diagnostic that lists the held items without an entry or without an exit. |

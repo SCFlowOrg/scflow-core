@@ -12,19 +12,19 @@ async function withUsages() {
   const bolt = await create("item", { name: "Bolt", type: partType });
   const nut = await create("item", { name: "Nut", type: partType });
   const drill = await create("item", { name: "Drill", type: toolType });
-  const heldBolt = await create("item_at_actor", { actor: a.id, item: bolt });
-  const heldNut = await create("item_at_actor", { actor: a.id, item: nut });
+  const heldBolt = await create("held_item", { holder: a.id, item: bolt });
+  const heldNut = await create("held_item", { holder: a.id, item: nut });
   // a flow links two held items: the second one of each item is named, so that one actor holds the item twice
-  const heldBolt2 = await create("item_at_actor", { actor: a.id, item: bolt, name: "out" });
-  const heldNut2 = await create("item_at_actor", { actor: a.id, item: nut, name: "out" });
+  const heldBolt2 = await create("held_item", { holder: a.id, item: bolt, name: "out" });
+  const heldNut2 = await create("held_item", { holder: a.id, item: nut, name: "out" });
   const flowBolt = await create("flow", { from_held_item: heldBolt, to_held_item: heldBolt2 });
   const flowNut = await create("flow", { from_held_item: heldNut, to_held_item: heldNut2 });
-  const heldDrill = await create("item_at_actor", { actor: a.id, item: drill });
+  const heldDrill = await create("held_item", { holder: a.id, item: drill });
   const transformationType = await create("transformation_type", { name: { en: "Assembly" } });
   const transformation = await create("transformation", {
     name: "Assemble",
     type: transformationType,
-    actor: a.id,
+    holder: a.id,
   });
   const lineBolt = await create("transformation_line", { transformation, role: "consumed", held_item: heldBolt });
   const lineNut = await create("transformation_line", { transformation, role: "consumed", held_item: heldNut });
@@ -67,7 +67,7 @@ describe("scflow/delete_item", () => {
     await expect(run("scflow/delete_item", { id: "Bolt" })).rejects.toMatchObject({ code: "constraint_violation" });
 
     expect(await query("item")).toHaveLength(3);
-    expect(await query("item_at_actor")).toHaveLength(5);
+    expect(await query("held_item")).toHaveLength(5);
     expect(await query("flow")).toHaveLength(2);
     expect(await query("transformation_line")).toHaveLength(2);
   });
@@ -78,7 +78,7 @@ describe("scflow/delete_item", () => {
     await run("scflow/delete_item", { id: "Bolt", cascade: true });
 
     expect((await query("item")).map((item) => item.id).sort()).toHaveLength(2);
-    expect((await query("item_at_actor")).map((held) => held.id).sort()).toEqual([heldDrill, heldNut, heldNut2].sort());
+    expect((await query("held_item")).map((held) => held.id).sort()).toEqual([heldDrill, heldNut, heldNut2].sort());
     expect((await query("flow")).map((flow) => flow.id)).toEqual([flowNut]);
     expect((await query("transformation_line")).map((line) => line.id)).toEqual([lineNut]);
     expect((await query("note")).map((note) => note.content)).toEqual([{ en: "Nut note" }]);
@@ -120,7 +120,7 @@ describe("scflow/delete_item_type", () => {
 
     expect((await query("item_type")).map((type) => type.id)).toEqual([toolType]);
     expect((await query("item")).map((item) => item.id)).toEqual([drill]);
-    expect((await query("item_at_actor")).map((held) => held.id)).toEqual([heldDrill]);
+    expect((await query("held_item")).map((held) => held.id)).toEqual([heldDrill]);
     expect(await query("flow")).toHaveLength(0);
     expect(await query("transformation_line")).toHaveLength(0);
     expect(await query("note")).toHaveLength(0);

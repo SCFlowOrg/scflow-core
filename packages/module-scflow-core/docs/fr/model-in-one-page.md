@@ -12,7 +12,7 @@ Un modèle de flux de la supply chain est une carte du fonctionnement d'une supp
 - Un **item** est ce que le réseau fait circuler et détient, en tant que famille : un composant, un produit fini, une commande, une facture, une heure de maintenance. Ce n'est jamais une référence du catalogue.
 - Un **flux** porte un item d'un acteur à un autre : une livraison, un transfert, un paiement.
 
-Un acteur qui détient un item a un **item détenu**, le stock de cet item chez cet acteur : les composants à l'usine, les produits finis à l'entrepôt. Un flux part toujours d'un item détenu et arrive à un autre, ce qui permet à une carte de dire où se trouvent les stocks.
+Un acteur qui détient un item a un **item détenu**, le stock de cet item chez cet acteur : les composants à l'usine, les produits finis à l'entrepôt. Un flux part toujours d'un item détenu et arrive à un autre, ce qui permet à une carte de dire où se trouvent les stocks. Une route peut aussi détenir des items, comme des marchandises en transit : les acteurs et les routes sont les **détenteurs** du modèle.
 
 ## Quatre sortes de flux sur une seule carte
 
@@ -50,7 +50,7 @@ Chaque item détenu a besoin d'une entrée et d'une sortie. Une **source** dit q
 ## Pour aller plus loin
 
 - Où se trouve un acteur : un acteur peut être placé à un **lieu**, un site ou une ville avec ses coordonnées.
-- Comment les flux voyagent : une **route** donne les arrêts dans l'ordre, l'horaire et les délais des flux qu'elle dessert.
+- Comment les flux voyagent : une **route** donne les arrêts dans l'ordre, l'horaire et les délais des flux qu'elle dessert. Elle peut aussi détenir des items et les transformer en chemin, à partir de ce qu'elle transporte ou de ce que détiennent ses arrêts.
 - Le reste n'est ajouté que là où un projet en a besoin, comme le risque, le carbone ou le besoin en fonds de roulement, rattaché aux acteurs, aux flux et aux items sans changer le modèle ci-dessus.
 
 Les règles précises de chaque concept sont dans [[scflow/concepts]].

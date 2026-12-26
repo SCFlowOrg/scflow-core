@@ -75,7 +75,7 @@ export interface DeleteFlowParams {
 /**
  * A flow as `scflow/create_flow` returns it; `type` is absent when it has none and `route` when it travels on none.
  * A flow has no name: its two held items and its route identify it. Its `source`, `destination` and `item` are
- * derived, never stored: the actors of its held items and the item they carry.
+ * derived, never stored: the holders of its held items and the item they carry.
  */
 export interface FlowSummary {
   id: string;
@@ -83,9 +83,9 @@ export interface FlowSummary {
   from_held_item: string;
   /** The held item the flow reaches. */
   to_held_item: string;
-  /** The actor of `from_held_item`. */
+  /** The holder of `from_held_item`. */
   source: string;
-  /** The actor of `to_held_item`. */
+  /** The holder of `to_held_item`. */
   destination: string;
   /** The item of the two held items. */
   item: string;
@@ -165,29 +165,31 @@ export const deleteFlowTypeAction: ScflowActionDefinition<DeleteFlowTypeParams, 
   },
 };
 
-/** Creates a flow between two actors; see `scflow/create_flow` in the topic `scflow/actions`. */
+/** Creates a flow between two holders; see `scflow/create_flow` in the topic `scflow/actions`. */
 export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSummary> = {
   id: "scflow/create_flow",
-  writes: ["flow", "item_at_actor"],
+  writes: ["flow", "held_item"],
   title: "Create a flow",
   description:
-    "Creates a flow that carries an item from a source actor to a destination actor and returns it. Give source, destination and item, " +
+    "Creates a flow that carries an item from a source to a destination, each an actor or a route, and returns it. Give source, destination and item, " +
     "or from_held_item and to_held_item, the held items that exist, as a sheet does; the two forms are not mixed. A flow links two held items: " +
     "the held item of the item at the source, found by source_name (empty by default), and the one at the destination, found by destination_name; " +
-    "the actor that does not hold the item under that name yet holds it afterwards, and the domain of the item must be among the domains of both actors. " +
-    "The same held item twice is refused: to transfer an item between two stocks of one actor, such as available stock and quarantine, give a source_name or a destination_name that differs. " +
+    "the holder that does not hold the item under that name yet holds it afterwards, and the domain of the item must be among the domains of both. " +
+    "The same held item twice is refused: to transfer an item between two stocks of one holder, such as available stock and quarantine, give a source_name or a destination_name that differs. " +
     "Set bidirectional to true so that the flow carries items in both directions; it is one-way otherwise. " +
     "A flow has no name: its two held items and its route identify it, and the description holds what else there is to say. " +
     "Give type to say what the flow means: its domain must be the domain of the item. " +
-    "Give route to make the flow travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route.",
+    "Give route to make the flow travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route. " +
+    "A flow from or to a route, which loads or unloads the item, travels on that route without giving it, and its other end is an actor of one of its stops. " +
+    "A flow between two actors needs a route: without one it is accepted and reported by scflow/inspect_missing_routes.",
   parameters: {
     type: "object",
     properties: {
-      source: refParam("actor", "Id or name of the actor the flow starts from; required with destination and item, unless the held items are given."),
-      destination: refParam("actor", "Id or name of the actor the flow arrives at; required with source and item, unless the held items are given."),
+      source: refParam("holder", "Id or name of the actor or route the flow starts from; required with destination and item, unless the held items are given."),
+      destination: refParam("holder", "Id or name of the actor or route the flow arrives at; required with source and item, unless the held items are given."),
       item: refParam("item", "Id or name of the item the flow carries; required with source and destination, unless the held items are given."),
-      from_held_item: refParam("item_at_actor", "Id of the held item the flow leaves, in place of source, item and source_name."),
-      to_held_item: refParam("item_at_actor", "Id of the held item the flow reaches, in place of destination, item and destination_name."),
+      from_held_item: refParam("held_item", "Id of the held item the flow leaves, in place of source, item and source_name."),
+      to_held_item: refParam("held_item", "Id of the held item the flow reaches, in place of destination, item and destination_name."),
       source_name: { type: "string", description: "Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted." },
       destination_name: { type: "string", description: "Name of the held item the flow reaches at the destination, such as `quarantine`; empty when omitted." },
       type: refParam("flow_type", "Id or name of the flow type; none when omitted."),
@@ -322,14 +324,14 @@ export const deleteFlowAction: ScflowActionDefinition<DeleteFlowParams, { id: st
 /** The actions of the lot flows and connectivity, in catalog order. */
 export const FLOW_ACTIONS = [createFlowTypeAction, deleteFlowTypeAction, createFlowAction, updateFlowAction, deleteFlowAction] as const;
 
-/** The two held items of a flow, with their actors and the item they carry: what its source, destination and item are. */
+/** The two held items of a flow, with their holders and the item they carry: what its source, destination and item are. */
 export async function flowEnds(
   context: ActionAccess,
   flow: Instance,
 ): Promise<{ from: Instance; to: Instance; source: string; destination: string; item: string }> {
-  const from = await loadInstance(context, "scflow.item_at_actor", flow.from_held_item);
-  const to = await loadInstance(context, "scflow.item_at_actor", flow.to_held_item);
-  return { from, to, source: from.actor as string, destination: to.actor as string, item: from.item as string };
+  const from = await loadInstance(context, "scflow.held_item", flow.from_held_item);
+  const to = await loadInstance(context, "scflow.held_item", flow.to_held_item);
+  return { from, to, source: from.holder as string, destination: to.holder as string, item: from.item as string };
 }
 
 /** The summary of a flow that the flow actions return. */

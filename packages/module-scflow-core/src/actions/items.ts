@@ -33,7 +33,7 @@ export interface UpdateItemParams {
 
 /** Parameters of `scflow/hold_item`. */
 export interface HoldItemParams {
-  actor: string;
+  holder: string;
   item: string;
   name?: string;
   tags?: string[];
@@ -71,12 +71,12 @@ export interface ItemSummary {
   type: string;
 }
 
-/** The result of `scflow/hold_item`: an item held by an actor. */
+/** The result of `scflow/hold_item`: an item held by an actor or a route. */
 export interface HeldItemSummary {
   id: string;
-  actor: string;
+  holder: string;
   item: string;
-  /** The name that tells the held item apart from the others of the same item at the actor; empty when it has none. */
+  /** The name that tells the held item apart from the others of the same item at the holder; empty when it has none. */
   name: string;
 }
 
@@ -205,53 +205,53 @@ export const updateItemAction: ScflowActionDefinition<UpdateItemParams, ItemSumm
   },
 };
 
-/** Makes an actor hold an item; see `scflow/hold_item` in the topic `scflow/actions`. */
+/** Makes an actor or a route hold an item; see `scflow/hold_item` in the topic `scflow/actions`. */
 export const holdItemAction: ScflowActionDefinition<HoldItemParams, HeldItemSummary> = {
   id: "scflow/hold_item",
-  writes: ["item_at_actor"],
-  title: "Hold an item at an actor",
+  writes: ["held_item"],
+  title: "Hold an item",
   description:
-    "Makes an actor hold an item (inventory, queue, cash or backlog) and returns the record. The domain of the item must be " +
-    "among the domains of the actor. An actor holds a given item once under a given name: the name tells apart two stocks of one item, " +
+    "Makes an actor or a route hold an item (inventory, queue, cash or backlog) and returns the record. The domain of the item must be " +
+    "among the domains of the holder. A route holds an item only when something happens to it in transit. A holder holds a given item once under a given name: the name tells apart two stocks of one item, " +
     "such as available stock and quarantine, and is empty by default. " +
-    "When the actor already holds the item under that name, the existing record is returned.",
+    "When the holder already holds the item under that name, the existing record is returned.",
   parameters: {
     type: "object",
     properties: {
-      actor: refParam("actor", "Id or name of the actor."),
+      holder: refParam("holder", "Id or name of the actor or route."),
       item: refParam("item", "Id or name of the item."),
-      name: { type: "string", description: "Name of the held item among those of the same item at the actor, such as `quarantine`; empty when omitted." },
+      name: { type: "string", description: "Name of the held item among those of the same item at the holder, such as `quarantine`; empty when omitted." },
       tags: tagsParam("Tags of the record, when the action creates it."),
     },
-    required: ["actor", "item"],
+    required: ["holder", "item"],
     additionalProperties: false,
   },
   async run(params, context) {
-    return summarizeHeld(await holdItem(context, params.actor, params.item, { name: params.name, tags: unique(params.tags) }));
+    return summarizeHeld(await holdItem(context, params.holder, params.item, { name: params.name, tags: unique(params.tags) }));
   },
 };
 
 /** Removes an item from an actor; see `scflow/release_held_item` in the topic `scflow/actions`. */
 export const releaseHeldItemAction: ScflowActionDefinition<ReleaseHeldItemParams, { id: string }> = {
   id: "scflow/release_held_item",
-  writes: ["item_at_actor", "source", "demand", "transformation_line"],
+  writes: ["held_item", "source", "demand", "transformation_line"],
   destructive: true,
   title: "Release a held item",
   description:
-    "Removes an item from the actor that holds it, and returns the id of the removed record. It is refused while a " +
+    "Removes an item from the actor or route that holds it, and returns the id of the removed record. It is refused while a " +
     "transformation line, a source or a demand uses the record, unless cascade is true, which deletes those lines, sources and demands first. " +
     "Give the id of the record returned by hold_item.",
   parameters: {
     type: "object",
     properties: {
-      id: refParam("item_at_actor", "Id of the item-at-actor record to remove."),
+      id: refParam("held_item", "Id of the held-item record to remove."),
       cascade: cascadeParam("When true, also deletes the transformation lines, the sources and the demands of the record."),
     },
     required: ["id"],
     additionalProperties: false,
   },
   async run(params, context) {
-    await deleteById(context, "scflow.item_at_actor", params.id, params.cascade);
+    await deleteById(context, "scflow.held_item", params.id, params.cascade);
     return { id: params.id };
   },
 };
@@ -259,11 +259,11 @@ export const releaseHeldItemAction: ScflowActionDefinition<ReleaseHeldItemParams
 /** Deletes an item; see `scflow/delete_item` in the topic `scflow/actions`. */
 export const deleteItemAction: ScflowActionDefinition<DeleteItemParams, { id: string }> = {
   id: "scflow/delete_item",
-  writes: ["item", "flow", "item_at_actor", "source", "demand", "transformation_line", "conversion"],
+  writes: ["item", "flow", "held_item", "source", "demand", "transformation_line", "conversion"],
   destructive: true,
   title: "Delete an item",
   description:
-    "Deletes an item. It is refused while actors hold it, flows carry it or conversions link them, unless cascade is true, which " +
+    "Deletes an item. It is refused while actors or routes hold it, flows carry it or conversions link them, unless cascade is true, which " +
     "deletes the held records, the flows that carry it and the conversions first, with the transformation lines that use the held " +
     "records and the notes of every deleted entity.",
   parameters: {
@@ -284,7 +284,7 @@ export const deleteItemAction: ScflowActionDefinition<DeleteItemParams, { id: st
 /** Deletes an item type; see `scflow/delete_item_type` in the topic `scflow/actions`. */
 export const deleteItemTypeAction: ScflowActionDefinition<DeleteItemTypeParams, { id: string }> = {
   id: "scflow/delete_item_type",
-  writes: ["item", "item_type", "flow", "item_at_actor", "source", "demand", "transformation_line", "conversion"],
+  writes: ["item", "item_type", "flow", "held_item", "source", "demand", "transformation_line", "conversion"],
   destructive: true,
   title: "Delete an item type",
   description:
@@ -317,13 +317,13 @@ export const ITEM_ACTIONS = [
 ] as const;
 
 /**
- * Returns the `item_at_actor` record of an actor, an item and a name (empty when absent), and
- * creates it when the actor does not hold the item under that name yet. The engine refuses a
+ * Returns the `held_item` record of a holder, an item and a name (empty when absent), and
+ * creates it when the holder does not hold the item under that name yet. The engine refuses a
  * breach of the rules of the record.
  */
 export async function holdItem(
   context: DatasetAccess,
-  actor: string,
+  holder: string,
   item: string,
   options: { name?: string; tags?: string[] } = {},
 ): Promise<Instance> {
@@ -331,20 +331,20 @@ export async function holdItem(
   const tags = options.tags;
   const existing = await context.runCommand(context.locator, {
     kind: "query",
-    schema: "scflow.item_at_actor",
-    filters: { actor, item, name },
+    schema: "scflow.held_item",
+    filters: { holder, item, name },
   });
   if (existing.after.length > 0) {
     return existing.after[0] as unknown as Instance;
   }
   const { after } = await context.runCommand(context.locator, {
     kind: "create",
-    schema: "scflow.item_at_actor",
-    input: { actor, item, name, ...(tags === undefined ? {} : { tags }) },
+    schema: "scflow.held_item",
+    input: { holder, item, name, ...(tags === undefined ? {} : { tags }) },
   });
   return after[0] as unknown as Instance;
 }
 
 function summarizeHeld(record: Instance): HeldItemSummary {
-  return { id: record.id, actor: record.actor as string, item: record.item as string, name: (record.name as string | undefined) ?? "" };
+  return { id: record.id, holder: record.holder as string, item: record.item as string, name: (record.name as string | undefined) ?? "" };
 }

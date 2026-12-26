@@ -21,7 +21,7 @@ A row must be found again among the instances, and other rows must be able to re
 2. **It has no name but declares a `unique` group**: the key is the values of the first group (a flow: its source, destination, item and route). A reference to it is its **label**, the values of the group joined by ` | `, each relation written as a reference: `Plant | Depot | Bolt`.
 3. **It has neither** (a note): the key is the values of all its properties, and its label is the same. A row equal to an instance is that instance. A row given twice means two instances: each row takes the next equal instance that no row took yet, and creates one when none is left.
 
-When a relation can point at several schemas (the `annotated` of a note can point at an actor, a flow, an item...), the reference starts with the schema: `actor: Lyon`, `flow: Lyon | Paris | Bolt`. On import, the prefix can be left out when the text designates only one entity; an ambiguity lists the candidates with their prefix.
+When a relation can point at several schemas (the `annotated` of a note can point at an actor, a flow, an item...), the reference starts with the schema: `actor: Lyon`, `flow: Lyon | Paris | Bolt`. On import, the prefix can be left out when the text designates only one entity; an ambiguity lists the candidates with their prefix. No prefix is written when the schemas share their names, a schema with a `name_scope` and those extending it (an `actor` and a `route`, both holders): a name then designates one entity.
 
 ## The columns
 
