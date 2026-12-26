@@ -52,6 +52,9 @@ unique:
   value is tested in turn as `${each}`.
 - A path crosses single-valued relations only. There is no quantifier over
   instances.
+- A path can read a property that only schemas extending the reached one
+  declare, such as `holder.route_type`; on an instance that does not have it,
+  the path reaches nothing.
 
 ## `unique`, `acyclic`, `set_once`
 
