@@ -65,8 +65,8 @@ erDiagram
     ROUTE_STOP {
         string id PK
         integer sequence
-        lead_time lead_time
-        lead_time reverse_lead_time
+        stop_time time
+        stop_time reverse_time
     }
     ITEM {
         string id PK
@@ -153,6 +153,8 @@ erDiagram
     ROUTE_TYPE ||--o{ ROUTE : "route_type (routes)"
     ROUTE ||--o{ ROUTE_STOP : "owns (stops)"
     ACTOR ||--o{ ROUTE_STOP : "actor (route_stops)"
+    ROUTE_STOP |o--o{ FLOW : "loading_stop (loaded_flows)"
+    ROUTE_STOP |o--o{ FLOW : "unloading_stop (unloaded_flows)"
     ROUTE |o--o{ FLOW : "route (flows)"
 ```
 
@@ -255,17 +257,17 @@ pattern: ^([A-Z]{2}[A-Z2-9]{3})?$
 
 The country code followed by three characters, such as `FRLEH` for Le Havre or `NLRTM` for Rotterdam, or the empty text when the code is unset. The model checks the format, not that the code exists.
 
-## lead_time
+## stop_time
 
 *Schema.*
 
 ```yaml
-name: lead_time
+name: stop_time
 extends: string
-pattern: '^(P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?)?$'
+pattern: '^(P(?=.)((\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?)?$'
 ```
 
-A lead time of a [route](flow-model.md#route): an ISO 8601 duration, `PnYnMnWnDTnHnMnS` such as `P2D` or `PT4H30M`, the pattern of the `duration` scalar type of `mcl:core`, or the empty string when the lead time is unknown. An unset string is empty, so the empty string is allowed, as for `country_code`.
+The time of a stop of a [route](flow-model.md#route), counted from a departure: an ISO 8601 duration without years nor months, `PnWnDTnHnMnS` such as `P1DT4H`, or the empty string when the time is unknown. A year or a month has no fixed length, so two times could not be subtracted. An unset string is empty, so the empty string is allowed, as for `country_code`.
 
 ## Write actions
 
@@ -538,6 +540,20 @@ checks:
         - route: { exists: true }
         - to_held_item.holder.type: { exists: true }
     exists: { schema: route_stop, with: { route: "${this.route}", actor: "${this.to_held_item.holder}" } }
+  - name: flow_loading_stop
+    message: the loading stop of a flow must be a stop of its route, at the actor the flow leaves
+    when: { loading_stop: { exists: true } }
+    require:
+      and:
+        - loading_stop.route: { eq: "${this.route}" }
+        - loading_stop.actor: { eq: "${this.from_held_item.holder}" }
+  - name: flow_unloading_stop
+    message: the unloading stop of a flow must be a stop of its route, at the actor the flow reaches
+    when: { unloading_stop: { exists: true } }
+    require:
+      and:
+        - unloading_stop.route: { eq: "${this.route}" }
+        - unloading_stop.actor: { eq: "${this.to_held_item.holder}" }
   - name: route_item_domain
     message: the domain of the item must be among the domains of the type of the route
     when: { route: { exists: true } }
@@ -860,7 +876,7 @@ Per [Route](flow-model.md#route) and [Typing](flow-model.md#typing). A route typ
 ```yaml
 name: route
 extends: holder
-description: How flows travel, an instance of a route type, such as a shuttle or a weekly round trip, serving ordered stops with a schedule and lead times
+description: How flows travel, an instance of a route type, such as a shuttle or a weekly round trip, serving ordered stops at scheduled times
 is_root:
 name_scope: []
 properties:
@@ -885,7 +901,7 @@ Per [Route](flow-model.md#route). Its `name`, its `description` and its relation
 ```yaml
 name: route_stop
 extends: annotable
-description: One ordered stop of a route at an actor, with the lead time from the previous stop
+description: One ordered stop of a route at an actor, with its time from the departure of the route
 unique:
   - name: route_stop_sequence_unique
     message: two stops of a route cannot share a sequence
@@ -904,13 +920,13 @@ properties:
     inverse_is_array:
   - name: sequence
     type: integer
-  - name: lead_time
-    type: lead_time
-  - name: reverse_lead_time
-    type: lead_time
+  - name: time
+    type: stop_time
+  - name: reverse_time
+    type: stop_time
 ```
 
-Per [Route](flow-model.md#route). Shared with an id key. A stop is owned by its route and deleted with it. `sequence` orders the stops of a route, from 1; two stops of a route never share it (`route_stop_sequence_unique`). An actor may be the actor of several stops of one route. `lead_time` is the [lead time](#lead_time) of the leg from the previous stop to this one, empty when unknown, and is ignored on the first stop. `reverse_lead_time` is the duration of the same leg travelled backwards, from this stop to the previous one, on a bidirectional route; it equals `lead_time` when empty.
+Per [Route](flow-model.md#route). Shared with an id key. A stop is owned by its route and deleted with it. `sequence` orders the stops of a route, from 1; two stops of a route never share it (`route_stop_sequence_unique`). An actor may be the actor of several stops of one route. `time` is the [time](#stop_time) of the arrival at the stop, counted from the departure of the route, empty when unknown. `reverse_time` is the time of the arrival on the return trip of a bidirectional route, counted from the departure at the last stop; see [Route](flow-model.md#route). `loaded_flows` and `unloaded_flows` are generated from the `loading_stop` and `unloading_stop` of `flow`.
 
 ## scope_type
 

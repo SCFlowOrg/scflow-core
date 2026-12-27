@@ -7,10 +7,10 @@ export type { CreateActorInput } from "./actors.js";
 export { createFlow, createFlowBetween, getCommonFlowDomains } from "./flows.js";
 export type { CreateFlowInput, FlowEndsInput } from "./flows.js";
 export { addDurations, DURATION_PATTERN, leadTimeOnRoute } from "./routes.js";
-export type { RoutePath, StopInput } from "./routes.js";
+export type { NamedStops, RoutePath, StopInput } from "./routes.js";
 export { balanceOf, hintFor } from "./balance.js";
-export { flowsWithoutRoute } from "./missing-routes.js";
-export type { MissingRouteNetwork } from "./missing-routes.js";
+export { flowsWithoutRoute, planMissingRoutes } from "./missing-routes.js";
+export type { MissingRouteInput, MissingRouteNetwork, MissingRoutePlan } from "./missing-routes.js";
 export type {
   BalanceBoundary,
   BalanceConversion,
@@ -34,6 +34,8 @@ export type {
   InspectMissingRoutesParams,
   InspectMissingRoutesResult,
   MissingRouteFlow,
+  MissingRoutesParams,
+  MissingRoutesResult,
   AddRouteStopParams,
   CreateRouteFromFlowsParams,
   CreateRouteParams,

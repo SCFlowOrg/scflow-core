@@ -228,7 +228,7 @@ scflow/delete_flow_type {"id":"<flow_type>","cascade":true}
 
 ### `scflow/create_flow`
 
-Create a flow. Creates a flow that carries an item from a source to a destination, each an actor or a route, and returns it. Give source, destination and item, or from_held_item and to_held_item, the held items that exist, as a sheet does; the two forms are not mixed. A flow links two held items: the held item of the item at the source, found by source_name (empty by default), and the one at the destination, found by destination_name; the holder that does not hold the item under that name yet holds it afterwards, and the domain of the item must be among the domains of both. The same held item twice is refused: to transfer an item between two stocks of one holder, such as available stock and quarantine, give a source_name or a destination_name that differs. Set bidirectional to true so that the flow carries items in both directions; it is one-way otherwise. A flow has no name: its two held items and its route identify it, and the description holds what else there is to say. Give type to say what the flow means: its domain must be the domain of the item. Give route to make the flow travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route. A flow from or to a route, which loads or unloads the item, travels on that route without giving it, and its other end is an actor of one of its stops. A flow between two actors needs a route: without one it is accepted and reported by scflow/inspect_missing_routes.
+Create a flow. Creates a flow that carries an item from a source to a destination, each an actor or a route, and returns it. Give source, destination and item, or from_held_item and to_held_item, the held items that exist, as a sheet does; the two forms are not mixed. A flow links two held items: the held item of the item at the source, found by source_name (empty by default), and the one at the destination, found by destination_name; the holder that does not hold the item under that name yet holds it afterwards, and the domain of the item must be among the domains of both. The same held item twice is refused: to transfer an item between two stocks of one holder, such as available stock and quarantine, give a source_name or a destination_name that differs. Set bidirectional to true so that the flow carries items in both directions; it is one-way otherwise. A flow has no name: its two held items and its route identify it, and the description holds what else there is to say. Give type to say what the flow means: its domain must be the domain of the item. Give route to make the flow travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route. A flow from or to a route, which loads or unloads the item, travels on that route without giving it, and its other end is an actor of one of its stops. loading_stop and unloading_stop name the stops of the route where the flow is loaded and unloaded, when its actors alone do not say which. A flow between two actors needs a route: without one it is accepted and reported by scflow/inspect_missing_routes.
 
 Flags: writes `flow`, `held_item`.
 
@@ -243,6 +243,8 @@ Parameters:
 - `type` (reference (name or id) of flow_type): Id or name of the flow type; none when omitted. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
 - `bidirectional` (boolean): Whether the flow carries items in both directions; false when omitted.
 - `route` (reference (name or id) of route): Id or name of the route the flow travels on; none when omitted. Give its name; never give an id you were not given.
+- `loading_stop` (id of route_stop): Id of the stop of the route where the flow is loaded, a stop at its source; optional.
+- `unloading_stop` (id of route_stop): Id of the stop of the route where the flow is unloaded, a stop at its destination; optional.
 - `description` (text or map language → text): Markdown description of the flow.
 - `tags` (list of string): Tags of the flow.
 
@@ -250,7 +252,7 @@ Examples:
 
 ```
 scflow/create_flow {}
-scflow/create_flow {"source":"<holder>","destination":"<holder>","item":"<item>","from_held_item":"<held_item>","to_held_item":"<held_item>","source_name":"text","destination_name":"text","type":"<flow_type>","bidirectional":true,"route":"<route>","description":"text","tags":["text"]}
+scflow/create_flow {"source":"<holder>","destination":"<holder>","item":"<item>","from_held_item":"<held_item>","to_held_item":"<held_item>","source_name":"text","destination_name":"text","type":"<flow_type>","bidirectional":true,"route":"<route>","loading_stop":"<route_stop>","unloading_stop":"<route_stop>","description":"text","tags":["text"]}
 ```
 
 ### `scflow/update_flow`
@@ -388,7 +390,7 @@ scflow/delete_route {"id":"<route>","cascade":true}
 
 ### `scflow/add_route_stop`
 
-Add a stop to a route. Adds a stop at an actor to a route, at the position given by sequence (1 for the first stop), or after the last stop when sequence is omitted, and returns it. The stops from that position on move one place down. An actor may have several stops on one route, such as the start and the end of a round trip. lead_time is the ISO 8601 duration of the leg from the previous stop, such as P2D or PT4H30M, and is ignored on the first stop; reverse_lead_time is the duration of the same leg backwards on a bidirectional route, equal to lead_time when omitted.
+Add a stop to a route. Adds a stop at an actor to a route, at the position given by sequence (1 for the first stop), or after the last stop when sequence is omitted, and returns it. The stops from that position on move one place down. An actor may have several stops on one route, such as the start and the end of a round trip. time is the arrival at the stop counted from the departure of the route, such as P1DT4H; the first stop counts as zero. reverse_time is the arrival on the return trip of a bidirectional route, counted from the departure at the last stop; while no stop has one, the return mirrors the outbound trip. Times that go backwards along the stops are refused.
 
 Flags: writes `route_stop`.
 
@@ -396,40 +398,40 @@ Parameters:
 - `route` (reference (name or id) of route, required): Id or name of the route. Give its name; never give an id you were not given.
 - `actor` (reference (name or id) of actor, required): Id or name of the actor of the stop. Give its name; never give an id you were not given.
 - `sequence` (integer): Position of the stop, from 1; after the last stop when omitted.
-- `lead_time` (string): ISO 8601 duration of the leg from the previous stop to this one.
-- `reverse_lead_time` (string): ISO 8601 duration of the leg from this stop back to the previous one; lead_time when omitted.
+- `time` (string): Time of the arrival at the stop from the departure of the route, an ISO 8601 duration without years nor months, such as P1DT4H.
+- `reverse_time` (string): Time of the arrival at the stop on the return trip, from the departure at the last stop.
 - `tags` (list of string): Tags of the stop.
 
 Examples:
 
 ```
 scflow/add_route_stop {"route":"<route>","actor":"<actor>"}
-scflow/add_route_stop {"route":"<route>","actor":"<actor>","sequence":1,"lead_time":"text","reverse_lead_time":"text","tags":["text"]}
+scflow/add_route_stop {"route":"<route>","actor":"<actor>","sequence":1,"time":"text","reverse_time":"text","tags":["text"]}
 ```
 
 ### `scflow/update_route_stop`
 
-Update a stop of a route. Moves a stop of a route to another position, given by sequence, or changes its lead times or tags, and returns it. The other stops keep their order. null clears a lead time. A move after which the route no longer serves one of its flows, a stop of the source before a stop of the destination, is refused.
+Update a stop of a route. Moves a stop of a route to another position, given by sequence, or changes its times or tags, and returns it. The other stops keep their order. null clears a time. A move after which the route no longer serves one of its flows, a stop of the source before a stop of the destination, is refused, and so is a change after which the times go backwards along the stops.
 
 Flags: writes `route_stop`.
 
 Parameters:
 - `id` (id of route_stop, required): Id of the stop.
 - `sequence` (integer): New position of the stop, from 1, at most the number of stops.
-- `lead_time` (string,null): New ISO 8601 duration of the leg from the previous stop; null clears it.
-- `reverse_lead_time` (string,null): New ISO 8601 duration of the leg backwards; null clears it.
+- `time` (string,null): New time of the stop from the departure of the route; null clears it.
+- `reverse_time` (string,null): New time of the stop on the return trip; null clears it.
 - `tags` (list of string): New tags; they replace the current ones.
 
 Examples:
 
 ```
 scflow/update_route_stop {"id":"<route_stop>"}
-scflow/update_route_stop {"id":"<route_stop>","sequence":1,"lead_time":"text","reverse_lead_time":"text","tags":["text"]}
+scflow/update_route_stop {"id":"<route_stop>","sequence":1,"time":"text","reverse_time":"text","tags":["text"]}
 ```
 
 ### `scflow/remove_route_stop`
 
-Remove a stop from a route. Removes a stop from its route and returns its id; the following stops move one place up. It is refused when a flow of the route needs the stop: its source or destination would no longer be a stop, or no stop of its source would come before a stop of its destination. The cascade parameter is accepted for consistency with the other delete actions and changes nothing.
+Remove a stop from a route. Removes a stop from its route and returns its id; the following stops move one place up. It is refused when a flow of the route needs the stop: its source or destination would no longer be a stop, no stop of its source would come before a stop of its destination, or the flow names it as its loading or unloading stop. The cascade parameter is accepted for consistency with the other delete actions and changes nothing.
 
 Flags: destructive; writes `route_stop`.
 
@@ -446,23 +448,26 @@ scflow/remove_route_stop {"id":"<route_stop>","cascade":true}
 
 ### `scflow/set_flow_route`
 
-Set the route of a flow. Makes a flow travel on a route, or on none with null, and returns the flow. A flow travels on at most one route, so this replaces its route. The source and the destination of the flow must be stops of the route, a stop of the source before a stop of the destination unless the route is bidirectional; a bidirectional flow also needs the other direction. The item and the type of the flow must be in a domain of the route type.
+Set the route of a flow. Makes a flow travel on a route, or on none with null, and returns the flow. A flow travels on at most one route, so this replaces its route. The source and the destination of the flow must be stops of the route, a stop of the source before a stop of the destination unless the route is bidirectional; a bidirectional flow also needs the other direction. The item and the type of the flow must be in a domain of the route type. loading_stop and unloading_stop name the stops where the flow is loaded and unloaded; the one that is not given is cleared.
 
 Flags: writes `flow`.
 
 Parameters:
 - `id` (id of flow, required): Id of the flow.
 - `route` (reference (name or id) of route, required): Id or name of the route, or null to take the flow off its route. Give its name; never give an id you were not given.
+- `loading_stop` (id of route_stop): Id of the stop of the route where the flow is loaded, or null; cleared when omitted.
+- `unloading_stop` (id of route_stop): Id of the stop of the route where the flow is unloaded, or null; cleared when omitted.
 
 Examples:
 
 ```
 scflow/set_flow_route {"id":"<flow>","route":"<route>"}
+scflow/set_flow_route {"id":"<flow>","route":"<route>","loading_stop":"<route_stop>","unloading_stop":"<route_stop>"}
 ```
 
 ### `scflow/create_route_from_flows`
 
-Create a route from flows. Creates a route of a given route type for flows that share their source and their destination and travel on no route yet, with two stops, the source then the destination, makes the flows travel on it and returns it. The items and the types of the flows must be in a domain of the route type. lead_time is the ISO 8601 duration from the source to the destination. The route is bidirectional when bidirectional is true, or when it is omitted and one of the flows is bidirectional.
+Create a route from flows. Creates a route of a given route type for flows that share their source and their destination and travel on no route yet, with two stops, the source then the destination, makes the flows travel on it and returns it. The items and the types of the flows must be in a domain of the route type. time is the duration from the source to the destination, and reverse_time the duration back. The route is bidirectional when bidirectional is true, or when it is omitted and one of the flows is bidirectional.
 
 Flags: writes `route`, `route_stop`, `flow`.
 
@@ -473,20 +478,20 @@ Parameters:
 - `description` (text or map language → text): Markdown description of the route.
 - `schedule` (text or map language → text): Schedule of the route as a free text, such as every Monday.
 - `bidirectional` (boolean): Whether the route serves its stops in both orders; true when omitted and a flow is bidirectional.
-- `lead_time` (string): ISO 8601 duration from the source to the destination.
-- `reverse_lead_time` (string): ISO 8601 duration from the destination back to the source; lead_time when omitted.
+- `time` (string): Time of the arrival at the destination from the departure at the source, an ISO 8601 duration without years nor months.
+- `reverse_time` (string): Time of the arrival back at the source on the return trip, from the departure at the destination.
 - `tags` (list of string): Tags of the route.
 
 Examples:
 
 ```
 scflow/create_route_from_flows {"flows":["<flow>"],"route_type":"<route_type>","name":"text"}
-scflow/create_route_from_flows {"flows":["<flow>"],"route_type":"<route_type>","name":"text","description":"text","schedule":"text","bidirectional":true,"lead_time":"text","reverse_lead_time":"text","tags":["text"]}
+scflow/create_route_from_flows {"flows":["<flow>"],"route_type":"<route_type>","name":"text","description":"text","schedule":"text","bidirectional":true,"time":"text","reverse_time":"text","tags":["text"]}
 ```
 
 ### `scflow/inspect_route`
 
-Inspect a route. Describes a route: its route type and domains, its stops in order with their lead times, and each of its flows with its lead time, the sum of the lead times of the legs from a stop of its source to a stop of its destination; a bidirectional flow also has the lead time back. A lead time is null when a leg of the path has none, and for a flow from or to the route itself. stops_without_flow lists the stops that are the end of no flow of the route, such as a transit hub or a truck depot where a round trip starts and ends. It changes nothing.
+Inspect a route. Describes a route: its route type and domains, its stops in order with their times, and each of its flows with its lead time, the difference between the times of the stops where it is unloaded and loaded; a bidirectional flow also has the lead time back. A lead time is null when one of the two stops has no time, and for a flow from or to the route itself. stops_without_flow lists the stops that are the end of no flow of the route, such as a transit hub or a truck depot where a round trip starts and ends. It changes nothing.
 
 Flags: read-only.
 
@@ -1069,7 +1074,7 @@ scflow/inspect_balance {"scope":"<scope>","holder":"<holder>"}
 
 ### `scflow/inspect_missing_routes`
 
-Inspect the missing routes. Lists the flows between two actors that travel on no route, each with its two actors and its item. It is a diagnostic: such a flow is valid, and nothing is refused or written. Give it a route with scflow/set_flow_route or scflow/create_route_from_flows. Give a scope or an actor to list only the flows that leave or reach it.
+Inspect the missing routes. Lists the flows between two actors that travel on no route, each with its two actors and its item. It is a diagnostic: such a flow is valid, and nothing is refused or written. Give it a route with scflow/set_flow_route or scflow/create_route_from_flows, or all of them at once with scflow/create_missing_routes. Give a scope or an actor to list only the flows that leave or reach it.
 
 Flags: read-only.
 
@@ -1082,4 +1087,40 @@ Examples:
 ```
 scflow/inspect_missing_routes {}
 scflow/inspect_missing_routes {"scope":"<scope>","actor":"<actor>"}
+```
+
+### `scflow/preview_missing_routes`
+
+Preview the missing routes. Says which routes scflow/create_missing_routes would create for the flows between two actors that travel on no route: routes, one per pair of actors and domain, bidirectional when flows go both ways; reused, the existing routes that serve some of the flows; unresolved, the flows of a domain with no route type. It changes nothing.
+
+Flags: read-only.
+
+Parameters:
+- `scope` (reference (name or id) of scope): Id or name of a scope: only the flows that leave or reach an actor it classifies. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
+- `actor` (reference (name or id) of actor): Id or name of an actor: only the flows that leave or reach it. Not with scope. Give its name; never give an id you were not given.
+- `route_types` (object): Route type of the new routes of each domain, by id or name; a domain that is not given takes the only route type with that domain.
+
+Examples:
+
+```
+scflow/preview_missing_routes {}
+scflow/preview_missing_routes {"scope":"<scope>","actor":"<actor>","route_types":{}}
+```
+
+### `scflow/create_missing_routes`
+
+Create the missing routes. Gives a route to the flows between two actors that travel on none, in one step. A flow that an existing route serves takes it, and that route is not modified. The others get one new route per pair of actors and domain, with two stops and no times, bidirectional when flows go both ways. Flows of a domain with no route type are left and returned as unresolved. Check the plan first with scflow/preview_missing_routes.
+
+Flags: writes `route`, `route_stop`, `flow`.
+
+Parameters:
+- `scope` (reference (name or id) of scope): Id or name of a scope: only the flows that leave or reach an actor it classifies. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
+- `actor` (reference (name or id) of actor): Id or name of an actor: only the flows that leave or reach it. Not with scope. Give its name; never give an id you were not given.
+- `route_types` (object): Route type of the new routes of each domain, by id or name; a domain that is not given takes the only route type with that domain.
+
+Examples:
+
+```
+scflow/create_missing_routes {}
+scflow/create_missing_routes {"scope":"<scope>","actor":"<actor>","route_types":{}}
 ```

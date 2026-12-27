@@ -33,9 +33,9 @@ async function roundTrip() {
   const { run } = ctx;
   const route = await run("scflow/create_route", { name: "Milk run", route_type: "Road", schedule: "every Monday" });
   await run("scflow/add_route_stop", { route: "Milk run", actor: "Plant" });
-  await run("scflow/add_route_stop", { route: "Milk run", actor: "Depot", lead_time: "P1D" });
-  await run("scflow/add_route_stop", { route: "Milk run", actor: "Shop", lead_time: "PT6H" });
-  await run("scflow/add_route_stop", { route: "Milk run", actor: "Plant", lead_time: "P1DT2H" });
+  await run("scflow/add_route_stop", { route: "Milk run", actor: "Depot", time: "P1D" });
+  await run("scflow/add_route_stop", { route: "Milk run", actor: "Shop", time: "P1DT6H" });
+  await run("scflow/add_route_stop", { route: "Milk run", actor: "Plant", time: "P2DT8H" });
   return { ...ctx, route };
 }
 
@@ -64,8 +64,8 @@ describe("route types and routes", () => {
 
   it("orders the stops, lets an actor have several, and inserts a stop at a position", async () => {
     const { run, plant, depot, shop, hub } = await roundTrip();
-    const stop = await run("scflow/add_route_stop", { route: "Milk run", actor: "Hub", sequence: 2, lead_time: "PT3H" });
-    expect(stop).toMatchObject({ actor: hub.id, sequence: 2, lead_time: "PT3H" });
+    const stop = await run("scflow/add_route_stop", { route: "Milk run", actor: "Hub", sequence: 2, time: "PT3H" });
+    expect(stop).toMatchObject({ actor: hub.id, sequence: 2, time: "PT3H" });
 
     const { stops } = await run("scflow/inspect_route", { id: "Milk run" });
     expect(stops.map((s: { actor: string }) => s.actor)).toEqual([plant.id, hub.id, depot.id, shop.id, plant.id]);
@@ -80,9 +80,22 @@ describe("route types and routes", () => {
     );
   });
 
-  it("refuses a lead time that is not an ISO 8601 duration", async () => {
+  it("refuses a time that is not an ISO 8601 duration without years nor months", async () => {
     const { run } = await roundTrip();
-    await expect(run("scflow/add_route_stop", { route: "Milk run", actor: "Hub", lead_time: "2 days" })).rejects.toThrow(/lead_time/);
+    for (const time of ["2 days", "P1M"]) {
+      await expect(run("scflow/add_route_stop", { route: "Milk run", actor: "Hub", time })).rejects.toThrow(/time/);
+    }
+  });
+
+  it("refuses times that go backwards along the stops", async () => {
+    const { run, query } = await roundTrip();
+    await expect(run("scflow/add_route_stop", { route: "Milk run", actor: "Hub", sequence: 2, time: "P3D" })).rejects.toThrow(/route_times_increase/);
+    expect(await query("route_stop")).toHaveLength(4);
+    const { stops } = await run("scflow/inspect_route", { id: "Milk run" });
+    await expect(run("scflow/update_route_stop", { id: stops[2].id, time: "PT1H" })).rejects.toThrow(/route_times_increase/);
+    await expect(run("scflow/update_route_stop", { id: stops[2].id, sequence: 2 })).rejects.toThrow(/route_times_increase/);
+    await run("scflow/update_route_stop", { id: stops[1].id, reverse_time: "PT5H" });
+    await expect(run("scflow/update_route_stop", { id: stops[2].id, reverse_time: "PT6H" })).rejects.toThrow(/route_times_increase/);
   });
 });
 
@@ -153,8 +166,8 @@ describe("moving and removing stops", () => {
     const { stops } = await run("scflow/inspect_route", { id: "Milk run" });
     const [, depotStop, shopStop] = stops;
 
-    const moved = await run("scflow/update_route_stop", { id: shopStop.id, sequence: 2, lead_time: "PT5H" });
-    expect(moved).toMatchObject({ sequence: 2, lead_time: "PT5H" });
+    const moved = await run("scflow/update_route_stop", { id: shopStop.id, sequence: 2, time: "PT5H" });
+    expect(moved).toMatchObject({ sequence: 2, time: "PT5H" });
     let order = (await run("scflow/inspect_route", { id: "Milk run" })).stops.map((s: { actor: string }) => s.actor);
     expect(order).toEqual([plant.id, shop.id, depot.id, plant.id]);
 
@@ -179,7 +192,7 @@ describe("moving and removing stops", () => {
 describe("scflow/inspect_route", () => {
   it("derives the lead time of each flow, both ways for a bidirectional flow, and lists the stops without flow", async () => {
     const { run, route, plant, shop } = await roundTrip();
-    await run("scflow/add_route_stop", { route: "Milk run", actor: "Hub", lead_time: "PT1H" });
+    await run("scflow/add_route_stop", { route: "Milk run", actor: "Hub", time: "P2DT9H" });
     const out = await run("scflow/create_flow", { source: "Plant", destination: "Shop", item: "Bolt", route: "Milk run" });
     const both = await run("scflow/create_flow", { source: "Plant", destination: "Depot", item: "Bolt", bidirectional: true, route: "Milk run" });
 
@@ -192,12 +205,14 @@ describe("scflow/inspect_route", () => {
     expect(inspected.stops_without_flow).toEqual([inspected.stops[4].id]);
   });
 
-  it("uses the reverse lead times on a bidirectional route, and gives null when a leg has no lead time", async () => {
+  it("uses the reverse times on a bidirectional route, and gives null when a stop has no time", async () => {
     const { run } = await world();
     await run("scflow/create_route", { name: "Shuttle", route_type: "Road", bidirectional: true });
     await run("scflow/add_route_stop", { route: "Shuttle", actor: "Plant" });
-    await run("scflow/add_route_stop", { route: "Shuttle", actor: "Depot", lead_time: "PT4H", reverse_lead_time: "PT5H" });
+    await run("scflow/add_route_stop", { route: "Shuttle", actor: "Depot", time: "PT4H", reverse_time: "PT1H" });
     await run("scflow/add_route_stop", { route: "Shuttle", actor: "Shop" });
+    const [first] = (await run("scflow/inspect_route", { id: "Shuttle" })).stops;
+    await run("scflow/update_route_stop", { id: first.id, reverse_time: "PT6H" });
     await run("scflow/create_flow", { source: "Depot", destination: "Plant", item: "Bolt", route: "Shuttle" });
     await run("scflow/create_flow", { source: "Plant", destination: "Shop", item: "Bolt", route: "Shuttle" });
 
@@ -212,11 +227,11 @@ describe("scflow/create_route_from_flows", () => {
     const bolts = await run("scflow/create_flow", { source: "Plant", destination: "Depot", item: "Bolt" });
     const nuts = await run("scflow/create_flow", { source: "Plant", destination: "Depot", item: "Nut", bidirectional: true });
 
-    const route = await run("scflow/create_route_from_flows", { flows: [bolts.id, nuts.id], route_type: "Road", name: "Truck", lead_time: "P2D" });
+    const route = await run("scflow/create_route_from_flows", { flows: [bolts.id, nuts.id], route_type: "Road", name: "Truck", time: "P2D", reverse_time: "P3D" });
     expect(route).toMatchObject({ name: "Truck", bidirectional: true, flows: [bolts.id, nuts.id] });
     expect(route.stops).toMatchObject([
-      { actor: plant.id, sequence: 1 },
-      { actor: depot.id, sequence: 2, lead_time: "P2D" },
+      { actor: plant.id, sequence: 1, reverse_time: "P3D" },
+      { actor: depot.id, sequence: 2, time: "P2D" },
     ]);
   });
 
@@ -232,6 +247,109 @@ describe("scflow/create_route_from_flows", () => {
 
     await run("scflow/create_route_from_flows", { flows: [a.id], route_type: "Road", name: "Truck" });
     await expect(run("scflow/create_route_from_flows", { flows: [a.id], route_type: "Road", name: "Van" })).rejects.toThrow(/already/);
+  });
+});
+
+describe("the loading and unloading stops of a flow", () => {
+  /** A one-way route Plant, Depot, Plant, Depot, and a flow from Plant to Depot on it. */
+  async function twice() {
+    const ctx = await world();
+    const { run } = ctx;
+    await run("scflow/create_route", { name: "Loop", route_type: "Road" });
+    for (const [actor, time] of [["Plant", "PT0S"], ["Depot", "PT1H"], ["Plant", "PT3H"], ["Depot", "PT7H"]]) {
+      await run("scflow/add_route_stop", { route: "Loop", actor, time });
+    }
+    const { stops } = await run("scflow/inspect_route", { id: "Loop" });
+    const flow = await run("scflow/create_flow", { source: "Plant", destination: "Depot", item: "Bolt", route: "Loop", loading_stop: stops[2].id });
+    return { ...ctx, stops, flow };
+  }
+
+  it("are named by create_flow and set_flow_route, and give the lead time", async () => {
+    const { run, stops, flow } = await twice();
+    expect(flow).toMatchObject({ loading_stop: stops[2].id });
+    expect((await run("scflow/inspect_route", { id: "Loop" })).lead_times).toEqual([
+      expect.objectContaining({ loading_stop: stops[2].id, lead_time: "PT4H" }),
+    ]);
+
+    const changed = await run("scflow/set_flow_route", { id: flow.id, route: "Loop", unloading_stop: stops[3].id });
+    expect(changed).toMatchObject({ unloading_stop: stops[3].id });
+    expect(changed).not.toHaveProperty("loading_stop");
+    expect((await run("scflow/inspect_route", { id: "Loop" })).lead_times[0].lead_time).toBe("PT7H");
+  });
+
+  it("are stops of the route of the flow at its ends, in the order the route serves", async () => {
+    const { run, stops, flow } = await twice();
+    await expect(run("scflow/set_flow_route", { id: flow.id, route: "Loop", loading_stop: stops[1].id })).rejects.toMatchObject(refusedBy("flow_loading_stop"));
+    await expect(run("scflow/set_flow_route", { id: flow.id, route: "Loop", unloading_stop: stops[0].id })).rejects.toMatchObject(refusedBy("flow_unloading_stop"));
+    await expect(run("scflow/set_flow_route", { id: flow.id, route: "Loop", loading_stop: stops[2].id, unloading_stop: stops[1].id })).rejects.toThrow(
+      /route_serves_flow/,
+    );
+  });
+
+  it("cannot be removed while a flow names them, and are cleared with the route", async () => {
+    const { run, query, stops, flow } = await twice();
+    await expect(run("scflow/remove_route_stop", { id: stops[2].id })).rejects.toThrow(/flow_loading_stop/);
+    await run("scflow/delete_route", { id: "Loop", cascade: true });
+    expect((await query("flow", { id: flow.id }))[0].loading_stop).toBeFalsy();
+  });
+});
+
+describe("the missing routes", () => {
+  /** Flows Plant -> Depot (two, and one message back) and Shop -> Hub. */
+  async function network() {
+    const ctx = await world();
+    const { run } = ctx;
+    const bolt = await run("scflow/create_flow", { source: "Plant", destination: "Depot", item: "Bolt" });
+    const nut = await run("scflow/create_flow", { source: "Depot", destination: "Plant", item: "Nut" });
+    const order = await run("scflow/create_flow", { source: "Depot", destination: "Plant", item: "Order" });
+    const other = await run("scflow/create_flow", { source: "Shop", destination: "Hub", item: "Bolt" });
+    return { ...ctx, bolt, nut, order, other };
+  }
+
+  it("are previewed without writing: one per pair of actors and domain, bidirectional when flows go both ways", async () => {
+    const { run, query, bolt, nut, order, other } = await network();
+    const plan = await run("scflow/preview_missing_routes", {});
+    expect(plan.routes).toEqual([
+      expect.objectContaining({ name: "Plant – Depot (Road)", domain: "physical", bidirectional: true, flows: [bolt.id, nut.id] }),
+      expect.objectContaining({ name: "Depot – Plant (EDI)", domain: "information", bidirectional: false, flows: [order.id] }),
+      expect.objectContaining({ name: "Shop – Hub (Road)", domain: "physical", bidirectional: false, flows: [other.id] }),
+    ]);
+    expect(plan).toMatchObject({ reused: [], unresolved: [] });
+    expect(await query("route")).toHaveLength(0);
+  });
+
+  it("are created in one undo step, with two stops each", async () => {
+    const { run, query, dataset } = await network();
+    const { result, delta } = await dataset.run("scflow/create_missing_routes", {});
+    expect((result as { routes: { id: string }[] }).routes.map((route) => route.id)).toHaveLength(3);
+    expect(await query("route_stop")).toHaveLength(6);
+    expect((await run("scflow/inspect_missing_routes", {})).complete).toBe(true);
+    await dataset.begin("undo");
+    await dataset.revert(delta!);
+    await dataset.commit();
+    expect(await query("route")).toHaveLength(0);
+  });
+
+  it("reuses a route that serves the flow, and does not modify it", async () => {
+    const { run, query, bolt } = await network();
+    await run("scflow/create_route", { name: "Milk run", route_type: "Road" });
+    await run("scflow/add_route_stop", { route: "Milk run", actor: "Plant" });
+    await run("scflow/add_route_stop", { route: "Milk run", actor: "Depot" });
+    const done = await run("scflow/create_missing_routes", { actor: "Depot" });
+    expect(done.reused).toEqual([expect.objectContaining({ flows: [bolt.id] })]);
+    expect(done.routes).toHaveLength(2);
+    expect((await query("route", { name: "Milk run" }))[0].bidirectional).toBe(false);
+    expect(await query("route")).toHaveLength(3);
+  });
+
+  it("lists as unresolved the flows of a domain with no single route type", async () => {
+    const { run, order } = await network();
+    await run("scflow/create_route_type", { name: "Fax", domains: ["information"] });
+    const plan = await run("scflow/preview_missing_routes", {});
+    expect(plan.unresolved).toEqual([expect.objectContaining({ domain: "information", flows: [order.id] })]);
+    const chosen = await run("scflow/preview_missing_routes", { route_types: { information: "Fax" } });
+    expect(chosen.unresolved).toEqual([]);
+    await expect(run("scflow/preview_missing_routes", { route_types: { physical: "Fax" } })).rejects.toThrow(/physical/);
   });
 });
 

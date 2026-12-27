@@ -38,7 +38,7 @@ describe("SCFLOW schemas", () => {
       "longitude",
       "country_code",
       "un_locode",
-      "lead_time",
+      "stop_time",
     ]);
     expect(SCHEMAS.schemas.map((s) => s.name)).toEqual([
       "annotable",

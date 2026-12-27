@@ -45,9 +45,9 @@ scalar_types:
     extends: string
     pattern: ^([A-Z]{2}[A-Z2-9]{3})?$
 
-  - name: lead_time
+  - name: stop_time
     extends: string
-    pattern: '^(P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?)?$'
+    pattern: '^(P(?=.)((\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?)?$'
 
 schemas:
   - name: annotable
@@ -217,6 +217,20 @@ schemas:
             - route: { exists: true }
             - to_held_item.holder.type: { exists: true }
         exists: { schema: route_stop, with: { route: "${this.route}", actor: "${this.to_held_item.holder}" } }
+      - name: flow_loading_stop
+        message: the loading stop of a flow must be a stop of its route, at the actor the flow leaves
+        when: { loading_stop: { exists: true } }
+        require:
+          and:
+            - loading_stop.route: { eq: "${this.route}" }
+            - loading_stop.actor: { eq: "${this.from_held_item.holder}" }
+      - name: flow_unloading_stop
+        message: the unloading stop of a flow must be a stop of its route, at the actor the flow reaches
+        when: { unloading_stop: { exists: true } }
+        require:
+          and:
+            - unloading_stop.route: { eq: "${this.route}" }
+            - unloading_stop.actor: { eq: "${this.to_held_item.holder}" }
       - name: route_item_domain
         message: the domain of the item must be among the domains of the type of the route
         when: { route: { exists: true } }
@@ -262,6 +276,16 @@ schemas:
         type: route
         updated_by: scflow/set_flow_route
         inverse_name: flows
+        inverse_is_array: true
+      - name: loading_stop
+        type: route_stop
+        updated_by: scflow/set_flow_route
+        inverse_name: loaded_flows
+        inverse_is_array: true
+      - name: unloading_stop
+        type: route_stop
+        updated_by: scflow/set_flow_route
+        inverse_name: unloaded_flows
         inverse_is_array: true
 
   - name: item
@@ -484,7 +508,7 @@ schemas:
         min_length: 1
 
   - name: route
-    description: How flows travel, an instance of a route type, such as a shuttle or a weekly round trip, serving ordered stops with a schedule and lead times
+    description: How flows travel, an instance of a route type, such as a shuttle or a weekly round trip, serving ordered stops at scheduled times
     crud:
       create: scflow/create_route
       update: scflow/update_route
@@ -505,7 +529,7 @@ schemas:
         type: boolean
 
   - name: route_stop
-    description: One ordered stop of a route at an actor, with the lead time from the previous stop
+    description: One ordered stop of a route at an actor, with its time from the departure of the route
     crud:
       create: scflow/add_route_stop
       update: scflow/update_route_stop
@@ -529,10 +553,10 @@ schemas:
         inverse_is_array: true
       - name: sequence
         type: integer
-      - name: lead_time
-        type: lead_time
-      - name: reverse_lead_time
-        type: lead_time
+      - name: time
+        type: stop_time
+      - name: reverse_time
+        type: stop_time
 
   - name: scope_type
     description: A type of scope, what a scope stands for such as a region, a market, a subsidiary or a partner
@@ -851,7 +875,8 @@ actions:
       say what the flow means: its domain must be the domain of the item. Give route to make the flow
       travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route. A
       flow from or to a route, which loads or unloads the item, travels on that route without giving it,
-      and its other end is an actor of one of its stops. A flow between two actors needs a route: without
+      and its other end is an actor of one of its stops. loading_stop and unloading_stop name the stops of
+      the route where the flow is loaded and unloaded, when its actors alone do not say which. A flow between two actors needs a route: without
       one it is accepted and reported by scflow/inspect_missing_routes.
     kind: action
     writes:
@@ -859,7 +884,7 @@ actions:
       - held_item
     parameters:
       type: object
-      properties: {source: {type: string, ref: holder, description: 'Id or name of the actor or route the flow starts from; required with destination and item, unless the held items are given. Give its name; never give an id you were not given.'}, destination: {type: string, ref: holder, description: 'Id or name of the actor or route the flow arrives at; required with source and item, unless the held items are given. Give its name; never give an id you were not given.'}, item: {type: string, ref: item, description: 'Id or name of the item the flow carries; required with source and destination, unless the held items are given. Give its name; never give an id you were not given.'}, from_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow leaves, in place of source, item and source_name.'}, to_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow reaches, in place of destination, item and destination_name.'}, source_name: {type: string, description: 'Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted.'}, destination_name: {type: string, description: 'Name of the held item the flow reaches at the destination, such as `quarantine`; empty when omitted.'}, type: {type: string, ref: flow_type, description: 'Id or name of the flow type; none when omitted. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, bidirectional: {type: boolean, description: Whether the flow carries items in both directions; false when omitted.}, route: {type: string, ref: route, description: Id or name of the route the flow travels on; none when omitted. Give its name; never give an id you were not given.}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the flow.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the flow.}}
+      properties: {source: {type: string, ref: holder, description: 'Id or name of the actor or route the flow starts from; required with destination and item, unless the held items are given. Give its name; never give an id you were not given.'}, destination: {type: string, ref: holder, description: 'Id or name of the actor or route the flow arrives at; required with source and item, unless the held items are given. Give its name; never give an id you were not given.'}, item: {type: string, ref: item, description: 'Id or name of the item the flow carries; required with source and destination, unless the held items are given. Give its name; never give an id you were not given.'}, from_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow leaves, in place of source, item and source_name.'}, to_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow reaches, in place of destination, item and destination_name.'}, source_name: {type: string, description: 'Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted.'}, destination_name: {type: string, description: 'Name of the held item the flow reaches at the destination, such as `quarantine`; empty when omitted.'}, type: {type: string, ref: flow_type, description: 'Id or name of the flow type; none when omitted. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, bidirectional: {type: boolean, description: Whether the flow carries items in both directions; false when omitted.}, route: {type: string, ref: route, description: Id or name of the route the flow travels on; none when omitted. Give its name; never give an id you were not given.}, loading_stop: {type: string, ref: route_stop, description: 'Id of the stop of the route where the flow is loaded, a stop at its source; optional.'}, unloading_stop: {type: string, ref: route_stop, description: 'Id of the stop of the route where the flow is unloaded, a stop at its destination; optional.'}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the flow.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the flow.}}
       additionalProperties: false
   - id: scflow/update_flow
     title: Update a flow
@@ -994,30 +1019,31 @@ actions:
       Adds a stop at an actor to a route, at the position given by sequence (1 for the first stop), or
       after the last stop when sequence is omitted, and returns it. The stops from that position on
       move one place down. An actor may have several stops on one route, such as the start and the end
-      of a round trip. lead_time is the ISO 8601 duration of the leg from the previous stop, such as
-      P2D or PT4H30M, and is ignored on the first stop; reverse_lead_time is the duration of the same
-      leg backwards on a bidirectional route, equal to lead_time when omitted.
+      of a round trip. time is the arrival at the stop counted from the departure of the route, such as
+      P1DT4H; the first stop counts as zero. reverse_time is the arrival on the return trip of a
+      bidirectional route, counted from the departure at the last stop; while no stop has one, the
+      return mirrors the outbound trip. Times that go backwards along the stops are refused.
     kind: action
     writes:
       - route_stop
     parameters:
       type: object
-      properties: {route: {type: string, ref: route, description: 'Id or name of the route. Give its name; never give an id you were not given.'}, actor: {type: string, ref: actor, description: 'Id or name of the actor of the stop. Give its name; never give an id you were not given.'}, sequence: {type: integer, minimum: 1, description: 'Position of the stop, from 1; after the last stop when omitted.'}, lead_time: {type: string, pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: ISO 8601 duration of the leg from the previous stop to this one.}, reverse_lead_time: {type: string, pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: ISO 8601 duration of the leg from this stop back to the previous one; lead_time when omitted.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the stop.}}
+      properties: {route: {type: string, ref: route, description: 'Id or name of the route. Give its name; never give an id you were not given.'}, actor: {type: string, ref: actor, description: 'Id or name of the actor of the stop. Give its name; never give an id you were not given.'}, sequence: {type: integer, minimum: 1, description: 'Position of the stop, from 1; after the last stop when omitted.'}, time: {type: string, pattern: ^P(?=.)((\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: 'Time of the arrival at the stop from the departure of the route, an ISO 8601 duration without years nor months, such as P1DT4H.'}, reverse_time: {type: string, pattern: ^P(?=.)((\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: 'Time of the arrival at the stop on the return trip, from the departure at the last stop.'}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the stop.}}
       required: [route, actor]
       additionalProperties: false
   - id: scflow/update_route_stop
     title: Update a stop of a route
     description: >-
-      Moves a stop of a route to another position, given by sequence, or changes its lead times or
-      tags, and returns it. The other stops keep their order. null clears a lead time. A move after
-      which the route no longer serves one of its flows, a stop of the source before a stop of the
-      destination, is refused.
+      Moves a stop of a route to another position, given by sequence, or changes its times or tags,
+      and returns it. The other stops keep their order. null clears a time. A move after which the
+      route no longer serves one of its flows, a stop of the source before a stop of the destination,
+      is refused, and so is a change after which the times go backwards along the stops.
     kind: action
     writes:
       - route_stop
     parameters:
       type: object
-      properties: {id: {type: string, ref: route_stop, description: Id of the stop.}, sequence: {type: integer, minimum: 1, description: 'New position of the stop, from 1, at most the number of stops.'}, lead_time: {type: [string, 'null'], pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: New ISO 8601 duration of the leg from the previous stop; null clears it.}, reverse_lead_time: {type: [string, 'null'], pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: New ISO 8601 duration of the leg backwards; null clears it.}, tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}}
+      properties: {id: {type: string, ref: route_stop, description: Id of the stop.}, sequence: {type: integer, minimum: 1, description: 'New position of the stop, from 1, at most the number of stops.'}, time: {type: [string, 'null'], pattern: ^P(?=.)((\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: New time of the stop from the departure of the route; null clears it.}, reverse_time: {type: [string, 'null'], pattern: ^P(?=.)((\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: New time of the stop on the return trip; null clears it.}, tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}}
       required: [id]
       minProperties: 2
       additionalProperties: false
@@ -1026,7 +1052,8 @@ actions:
     description: >-
       Removes a stop from its route and returns its id; the following stops move one place up. It is
       refused when a flow of the route needs the stop: its source or destination would no longer be a
-      stop, or no stop of its source would come before a stop of its destination. The
+      stop, no stop of its source would come before a stop of its destination, or the flow names it
+      as its loading or unloading stop. The
       cascade parameter is accepted for consistency with the other delete actions and changes nothing.
     kind: action
     destructive: true
@@ -1044,13 +1071,14 @@ actions:
       most one route, so this replaces its route. The source and the destination of the flow must be stops
       of the route, a stop of the source before a stop of the destination unless the route is
       bidirectional; a bidirectional flow also needs the other direction. The item and the type of the
-      flow must be in a domain of the route type.
+      flow must be in a domain of the route type. loading_stop and unloading_stop name the stops where the
+      flow is loaded and unloaded; the one that is not given is cleared.
     kind: action
     writes:
       - flow
     parameters:
       type: object
-      properties: {id: {type: string, ref: flow, description: Id of the flow.}, route: {type: [string, 'null'], ref: route, description: 'Id or name of the route, or null to take the flow off its route. Give its name; never give an id you were not given.'}}
+      properties: {id: {type: string, ref: flow, description: Id of the flow.}, route: {type: [string, 'null'], ref: route, description: 'Id or name of the route, or null to take the flow off its route. Give its name; never give an id you were not given.'}, loading_stop: {type: [string, 'null'], ref: route_stop, description: 'Id of the stop of the route where the flow is loaded, or null; cleared when omitted.'}, unloading_stop: {type: [string, 'null'], ref: route_stop, description: 'Id of the stop of the route where the flow is unloaded, or null; cleared when omitted.'}}
       required: [id, route]
       additionalProperties: false
   - id: scflow/create_route_from_flows
@@ -1059,8 +1087,8 @@ actions:
       Creates a route of a given route type for flows that share their source and their destination and
       travel on no route yet, with two stops, the source then the destination, makes the flows travel on
       it and returns it. The items and the types of the flows must be in a domain of the route type.
-      lead_time is the ISO 8601 duration from the source to the destination. The route is bidirectional
-      when bidirectional is true, or when it is omitted and one of the flows is bidirectional.
+      time is the duration from the source to the destination, and reverse_time the duration back. The
+      route is bidirectional when bidirectional is true, or when it is omitted and one of the flows is bidirectional.
     kind: action
     writes:
       - route
@@ -1068,16 +1096,16 @@ actions:
       - flow
     parameters:
       type: object
-      properties: {flows: {type: array, minItems: 1, items: {type: string, ref: flow}, description: 'Ids of the flows, at least one.'}, route_type: {type: string, ref: route_type, description: 'Id or name of the route type. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, name: {type: string, pattern: \S, description: 'Name of the route, unique among the actors and the routes.'}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the route.}, schedule: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'Schedule of the route as a free text, such as every Monday.'}, bidirectional: {type: boolean, description: Whether the route serves its stops in both orders; true when omitted and a flow is bidirectional.}, lead_time: {type: string, pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: ISO 8601 duration from the source to the destination.}, reverse_lead_time: {type: string, pattern: ^P(?=.)((\d+Y)|(\d+M)|(\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: ISO 8601 duration from the destination back to the source; lead_time when omitted.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the route.}}
+      properties: {flows: {type: array, minItems: 1, items: {type: string, ref: flow}, description: 'Ids of the flows, at least one.'}, route_type: {type: string, ref: route_type, description: 'Id or name of the route type. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, name: {type: string, pattern: \S, description: 'Name of the route, unique among the actors and the routes.'}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the route.}, schedule: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'Schedule of the route as a free text, such as every Monday.'}, bidirectional: {type: boolean, description: Whether the route serves its stops in both orders; true when omitted and a flow is bidirectional.}, time: {type: string, pattern: ^P(?=.)((\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: 'Time of the arrival at the destination from the departure at the source, an ISO 8601 duration without years nor months.'}, reverse_time: {type: string, pattern: ^P(?=.)((\d+W)|(\d+D))*(T(?=.)((\d+H)|(\d+M)|(\d+(\.\d+)?S))*)?$, description: 'Time of the arrival back at the source on the return trip, from the departure at the destination.'}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the route.}}
       required: [flows, route_type, name]
       additionalProperties: false
   - id: scflow/inspect_route
     title: Inspect a route
     description: >-
-      Describes a route: its route type and domains, its stops in order with their lead times, and each of
-      its flows with its lead time, the sum of the lead times of the legs from a stop of its source to a
-      stop of its destination; a bidirectional flow also has the lead time back. A lead time is null when
-      a leg of the path has none, and for a flow from or to the route itself. stops_without_flow lists the
+      Describes a route: its route type and domains, its stops in order with their times, and each of
+      its flows with its lead time, the difference between the times of the stops where it is unloaded
+      and loaded; a bidirectional flow also has the lead time back. A lead time is null when one of the
+      two stops has no time, and for a flow from or to the route itself. stops_without_flow lists the
       stops that are the end of no flow of the route, such as a transit hub or a truck depot where a round
       trip starts and ends. It changes nothing.
     kind: read
@@ -1658,13 +1686,44 @@ actions:
     description: >-
       Lists the flows between two actors that travel on no route, each with its two actors and its item.
       It is a diagnostic: such a flow is valid, and nothing is refused or written. Give it a route with
-      scflow/set_flow_route or scflow/create_route_from_flows. Give a scope or an actor to list only the
+      scflow/set_flow_route or scflow/create_route_from_flows, or all of them at once with
+      scflow/create_missing_routes. Give a scope or an actor to list only the
       flows that leave or reach it.
     kind: read
     writes: []
     parameters:
       type: object
       properties: {scope: {type: string, ref: scope, description: 'Id or name of a scope: only the flows that leave or reach an actor it classifies are listed. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, actor: {type: string, ref: actor, description: 'Id or name of an actor: only the flows that leave or reach it are listed. Not with scope. Give its name; never give an id you were not given.'}}
+      additionalProperties: false
+  - id: scflow/preview_missing_routes
+    title: Preview the missing routes
+    description: >-
+      Says which routes scflow/create_missing_routes would create for the flows between two actors that
+      travel on no route: routes, one per pair of actors and domain, bidirectional when flows go both
+      ways; reused, the existing routes that serve some of the flows; unresolved, the flows of a domain
+      with no route type. It changes nothing.
+    kind: read
+    writes: []
+    parameters:
+      type: object
+      properties: {scope: {type: string, ref: scope, description: 'Id or name of a scope: only the flows that leave or reach an actor it classifies. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, actor: {type: string, ref: actor, description: 'Id or name of an actor: only the flows that leave or reach it. Not with scope. Give its name; never give an id you were not given.'}, route_types: {type: object, properties: {physical: {type: string, minLength: 1}, information: {type: string, minLength: 1}, financial: {type: string, minLength: 1}, service: {type: string, minLength: 1}}, additionalProperties: false, description: 'Route type of the new routes of each domain, by id or name; a domain that is not given takes the only route type with that domain.'}}
+      additionalProperties: false
+  - id: scflow/create_missing_routes
+    title: Create the missing routes
+    description: >-
+      Gives a route to the flows between two actors that travel on none, in one step. A flow that an
+      existing route serves takes it, and that route is not modified. The others get one new route per
+      pair of actors and domain, with two stops and no times, bidirectional when flows go both ways.
+      Flows of a domain with no route type are left and returned as unresolved. Check the plan first
+      with scflow/preview_missing_routes.
+    kind: action
+    writes:
+      - route
+      - route_stop
+      - flow
+    parameters:
+      type: object
+      properties: {scope: {type: string, ref: scope, description: 'Id or name of a scope: only the flows that leave or reach an actor it classifies. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, actor: {type: string, ref: actor, description: 'Id or name of an actor: only the flows that leave or reach it. Not with scope. Give its name; never give an id you were not given.'}, route_types: {type: object, properties: {physical: {type: string, minLength: 1}, information: {type: string, minLength: 1}, financial: {type: string, minLength: 1}, service: {type: string, minLength: 1}}, additionalProperties: false, description: 'Route type of the new routes of each domain, by id or name; a domain that is not given takes the only route type with that domain.'}}
       additionalProperties: false
 skills:
   - id: scflow/image_to_model
@@ -1694,6 +1753,8 @@ skills:
       - scflow/add_route_stop
       - scflow/set_flow_route
       - scflow/create_route_from_flows
+      - scflow/preview_missing_routes
+      - scflow/create_missing_routes
       - scflow/add_note
     file: skills/image-to-model.md
   - id: scflow/physical_to_information_flows
@@ -1796,6 +1857,8 @@ docs:
       - scflow/inspect_delete_impact
       - scflow/inspect_balance
       - scflow/inspect_missing_routes
+      - scflow/preview_missing_routes
+      - scflow/create_missing_routes
     file: docs/reference/actions.md
   - id: scflow/model-in-one-page
     title: The model in one page

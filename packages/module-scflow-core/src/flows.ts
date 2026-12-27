@@ -32,6 +32,10 @@ export interface CreateFlowInput extends FlowEndsInput {
    * actors the flow leaves and reaches.
    */
   route?: string;
+  /** Id of the stop of the route where the flow is loaded, at its source; none when absent. */
+  loading_stop?: string;
+  /** Id of the stop of the route where the flow is unloaded, at its destination; none when absent. */
+  unloading_stop?: string;
   /** Markdown description of the flow, one entry per language. The flow has none when absent. */
   description?: Record<string, string>;
   /** Tags of the flow. */
@@ -81,7 +85,7 @@ export async function createFlow(
   locator: string,
   input: CreateFlowInput,
 ): Promise<Record<string, unknown>> {
-  const { source, destination, item, type, bidirectional = false, route, description, tags } = input;
+  const { source, destination, item, type, bidirectional = false, route, loading_stop, unloading_stop, description, tags } = input;
 
   const from = await holdItem(onDataset(mcl, locator), source, item, { name: input.source_name });
   const to = await holdItem(onDataset(mcl, locator), destination, item, { name: input.destination_name });
@@ -91,6 +95,8 @@ export async function createFlow(
     type,
     bidirectional,
     route,
+    loading_stop,
+    unloading_stop,
     description,
     tags,
   });
@@ -98,7 +104,7 @@ export async function createFlow(
 
 /** What `createFlowBetween` takes: the two held items, then what `createFlow` takes of the flow itself. */
 export interface CreateFlowBetweenInput
-  extends Pick<CreateFlowInput, "type" | "bidirectional" | "route" | "description" | "tags"> {
+  extends Pick<CreateFlowInput, "type" | "bidirectional" | "route" | "loading_stop" | "unloading_stop" | "description" | "tags"> {
   from_held_item: string;
   to_held_item: string;
 }
@@ -112,7 +118,7 @@ export async function createFlowBetween(
   locator: string,
   input: CreateFlowBetweenInput,
 ): Promise<Record<string, unknown>> {
-  const { from_held_item, to_held_item, type, bidirectional = false, description, tags } = input;
+  const { from_held_item, to_held_item, type, bidirectional = false, loading_stop, unloading_stop, description, tags } = input;
   if (from_held_item === to_held_item) {
     throw new Error("a flow links two different held items: give a source_name or a destination_name that tells them apart");
   }
@@ -127,6 +133,8 @@ export async function createFlowBetween(
       bidirectional,
       ...(type === undefined ? {} : { type }),
       ...(route === undefined ? {} : { route }),
+      ...(loading_stop === undefined ? {} : { loading_stop }),
+      ...(unloading_stop === undefined ? {} : { unloading_stop }),
       ...(description === undefined ? {} : { description: { ...description } }),
       ...(tags === undefined ? {} : { tags: [...tags] }),
     },
