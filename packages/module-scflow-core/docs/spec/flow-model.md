@@ -97,7 +97,7 @@ An **item** is what the network moves and holds: a product, a material, a messag
 
 At [scoping granularity](why-modelling-flows.md#scoping-granularity), an item is a family — a product family, a message type, a service offering — and not an individual reference such as a SKU.
 
-- Its `item_type` is mandatory, can change, and gives its [domain](#flow-domain), exactly one.
+- Its `item_type` is mandatory and gives its [domain](#flow-domain), exactly one. It can change to another type of the same domain only: the domain of an item never changes, and neither does the domain of an item type. Another domain takes a new type.
 - It is defined once in the network and referenced by every [held item](#held-item), [flow](#flow) and [transformation](#transformation) that involves it.
 
 ## Typing
