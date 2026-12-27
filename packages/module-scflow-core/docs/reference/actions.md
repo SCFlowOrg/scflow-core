@@ -539,7 +539,7 @@ scflow/create_item {"name":"text","type":"<item_type>","description":"text","tag
 
 ### `scflow/update_item`
 
-Update an item. Changes the name, description or type of an item and returns it. Only the given properties change. A change of type that breaks a rule on the held records of the item or the flows that carry it is refused.
+Update an item. Changes the name, description or type of an item and returns it. Only the given properties change. The new type must have the domain of the current one: the domain of an item never changes.
 
 Flags: writes `item`.
 

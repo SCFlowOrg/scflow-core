@@ -130,6 +130,14 @@ describe("scflow/update_item", () => {
     expect((await query("item", { id: bolt.id }))[0].description).toEqual({ en: "Steel bolt" });
   });
 
+  it("refuses a type of another domain, even for an item nothing holds", async () => {
+    const { run, query, bolt } = await world();
+    const before = (await query("item", { id: bolt.id }))[0].type;
+
+    await expect(run("scflow/update_item", { id: "Bolt", type: "Money" })).rejects.toThrow(/domain of an item never changes/);
+    expect((await query("item", { id: bolt.id }))[0].type).toBe(before);
+  });
+
   it("changes the type of an item given by name, and refuses an unknown type", async () => {
     const { run, query, bolt } = await world();
     await run("scflow/create_item_type", { name: "Tool", domain: "physical" });
@@ -142,11 +150,11 @@ describe("scflow/update_item", () => {
     await expect(run("scflow/update_item", { id: "Bolt", type: "Ghost" })).rejects.toThrow(/(designates|names) no instance/);
   });
 
-  it("refuses a change of type that a held record of the item no longer fits", async () => {
+  it("keeps the held records when a change of type to another domain is refused", async () => {
     const { run, query, bolt } = await world();
     await run("scflow/hold_item", { holder: "Depot", item: "Bolt" });
 
-    await expect(run("scflow/update_item", { id: "Bolt", type: "Money" })).rejects.toMatchObject({ code: "rule_violation", details: { rule: "held_item_domain" } });
+    await expect(run("scflow/update_item", { id: "Bolt", type: "Money" })).rejects.toThrow(/domain of an item never changes/);
 
     expect(await query("held_item")).toHaveLength(1);
     expect((await query("item", { id: bolt.id }))[0].type).toBe(bolt.type);

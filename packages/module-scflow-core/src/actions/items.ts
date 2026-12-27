@@ -1,4 +1,4 @@
-import { type Instance } from "./refs.js";
+import { type Instance, loadInstance } from "./refs.js";
 import { type ActionAccess, type DatasetAccess, type ScflowActionDefinition, localizedTextParam, textParam, cascadeParam, refParam, tagsParam, unique } from "./params.js";
 import { deleteById } from "./delete-impact.js";
 import { localizedText } from "./text.js";
@@ -159,7 +159,7 @@ export const updateItemAction: ScflowActionDefinition<UpdateItemParams, ItemSumm
   title: "Update an item",
   description:
     "Changes the name, description or type of an item and returns it. Only the given properties change. " +
-    "A change of type that breaks a rule on the held records of the item or the flows that carry it is refused.",
+    "The new type must have the domain of the current one: the domain of an item never changes.",
   parameters: {
     type: "object",
     properties: {
@@ -183,6 +183,12 @@ export const updateItemAction: ScflowActionDefinition<UpdateItemParams, ItemSumm
       patch.description = { set: await localizedText(context, params.description) };
     }
     if (params.type !== undefined) {
+      const item = await loadInstance(context, "scflow.item", params.id);
+      const from = await loadInstance(context, "scflow.item_type", item.type);
+      const to = await loadInstance(context, "scflow.item_type", params.type);
+      if (from.domain !== to.domain) {
+        throw new Error(`scflow/update_item: the domain of an item never changes; give an item type of the domain "${String(from.domain)}"`);
+      }
       patch.type = params.type;
     }
     const tags = unique(params.tags);
