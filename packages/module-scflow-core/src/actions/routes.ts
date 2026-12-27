@@ -14,7 +14,7 @@ import {
   unique,
 } from "./params.js";
 import { localizedText } from "./text.js";
-import { DURATION_PATTERN, leadTimeOnRoute } from "../routes.js";
+import { durationSeconds, leadTimeOnRoute, STOP_TIME_PATTERN, type StopInput } from "../routes.js";
 import { deleteById } from "./delete-impact.js";
 import { flowEnds, type FlowSummary, summarizeFlow } from "./flows.js";
 
@@ -64,8 +64,8 @@ export interface AddRouteStopParams {
   route: string;
   actor: string;
   sequence?: number;
-  lead_time?: string;
-  reverse_lead_time?: string;
+  time?: string;
+  reverse_time?: string;
   tags?: string[];
 }
 
@@ -73,8 +73,8 @@ export interface AddRouteStopParams {
 export interface UpdateRouteStopParams {
   id: string;
   sequence?: number;
-  lead_time?: string | null;
-  reverse_lead_time?: string | null;
+  time?: string | null;
+  reverse_time?: string | null;
   tags?: string[];
 }
 
@@ -88,6 +88,8 @@ export interface RemoveRouteStopParams {
 export interface SetFlowRouteParams {
   id: string;
   route: string | null;
+  loading_stop?: string | null;
+  unloading_stop?: string | null;
 }
 
 /** Parameters of `scflow/create_route_from_flows`. */
@@ -98,8 +100,8 @@ export interface CreateRouteFromFlowsParams {
   description?: string | Record<string, string>;
   schedule?: string | Record<string, string>;
   bidirectional?: boolean;
-  lead_time?: string;
-  reverse_lead_time?: string;
+  time?: string;
+  reverse_time?: string;
   tags?: string[];
 }
 
@@ -115,14 +117,14 @@ export interface RouteTypeSummary {
   domains: string[];
 }
 
-/** A stop of a route; `lead_time` and `reverse_lead_time` are absent when not given. */
+/** A stop of a route; `time` and `reverse_time` are absent when not given. */
 export interface RouteStopSummary {
   id: string;
   route: string;
   actor: string;
   sequence: number;
-  lead_time?: string;
-  reverse_lead_time?: string;
+  time?: string;
+  reverse_time?: string;
 }
 
 /** A route with its stops in order and the ids of its flows. */
@@ -147,6 +149,9 @@ export interface RouteFlowLeadTime {
   lead_time: string | null;
   /** For a bidirectional flow, the lead time from the destination back to the source. */
   reverse_lead_time?: string | null;
+  /** The stops the flow names; absent when it names none. */
+  loading_stop?: string;
+  unloading_stop?: string;
 }
 
 /** The result of `scflow/inspect_route`. */
@@ -164,12 +169,12 @@ export interface InspectRouteResult extends RouteSummary {
 
 /** JSON Schema of an ISO 8601 duration parameter. */
 function durationParam(description: string): ParamProperty {
-  return { type: "string", pattern: DURATION_PATTERN, description };
+  return { type: "string", pattern: STOP_TIME_PATTERN, description };
 }
 
 /** JSON Schema of an ISO 8601 duration parameter that also accepts `null`, to clear the value. */
 function nullableDurationParam(description: string): ParamProperty {
-  return { type: ["string", "null"], pattern: DURATION_PATTERN, description } as unknown as ParamProperty;
+  return { type: ["string", "null"], pattern: STOP_TIME_PATTERN, description } as unknown as ParamProperty;
 }
 
 /** Creates a route type; see `scflow/create_route_type` in the topic `scflow/actions`. */
@@ -341,17 +346,17 @@ export const addRouteStopAction: ScflowActionDefinition<AddRouteStopParams, Rout
   description:
     "Adds a stop at an actor to a route, at the position given by sequence (1 for the first stop), or after the last stop when " +
     "sequence is omitted, and returns it. The stops from that position on move one place down. An actor may have several stops on " +
-    "one route, such as the start and the end of a round trip. lead_time is the ISO 8601 duration of the leg from the previous stop, " +
-    "such as P2D or PT4H30M, and is ignored on the first stop; reverse_lead_time is the duration of the same leg backwards on a " +
-    "bidirectional route, equal to lead_time when omitted.",
+    "one route, such as the start and the end of a round trip. time is the arrival at the stop counted from the departure of the route, " +
+    "such as P1DT4H; the first stop counts as zero. reverse_time is the arrival on the return trip of a bidirectional route, counted from " +
+    "the departure at the last stop; while no stop has one, the return mirrors the outbound trip. Times that go backwards along the stops are refused.",
   parameters: {
     type: "object",
     properties: {
       route: refParam("route", "Id or name of the route."),
       actor: refParam("actor", "Id or name of the actor of the stop."),
       sequence: { type: "integer", minimum: 1, description: "Position of the stop, from 1; after the last stop when omitted." },
-      lead_time: durationParam("ISO 8601 duration of the leg from the previous stop to this one."),
-      reverse_lead_time: durationParam("ISO 8601 duration of the leg from this stop back to the previous one; lead_time when omitted."),
+      time: durationParam("Time of the arrival at the stop from the departure of the route, an ISO 8601 duration without years nor months, such as P1DT4H."),
+      reverse_time: durationParam("Time of the arrival at the stop on the return trip, from the departure at the last stop."),
       tags: tagsParam("Tags of the stop."),
     },
     required: ["route", "actor"],
@@ -369,16 +374,16 @@ export const updateRouteStopAction: ScflowActionDefinition<UpdateRouteStopParams
   writes: ["route_stop"],
   title: "Update a stop of a route",
   description:
-    "Moves a stop of a route to another position, given by sequence, or changes its lead times or tags, and returns it. The other " +
-    "stops keep their order. null clears a lead time. A move after which the route no longer serves one of its flows, a stop of the " +
-    "source before a stop of the destination, is refused.",
+    "Moves a stop of a route to another position, given by sequence, or changes its times or tags, and returns it. The other " +
+    "stops keep their order. null clears a time. A move after which the route no longer serves one of its flows, a stop of the " +
+    "source before a stop of the destination, is refused, and so is a change after which the times go backwards along the stops.",
   parameters: {
     type: "object",
     properties: {
       id: refParam("route_stop", "Id of the stop."),
       sequence: { type: "integer", minimum: 1, description: "New position of the stop, from 1, at most the number of stops." },
-      lead_time: nullableDurationParam("New ISO 8601 duration of the leg from the previous stop; null clears it."),
-      reverse_lead_time: nullableDurationParam("New ISO 8601 duration of the leg backwards; null clears it."),
+      time: nullableDurationParam("New time of the stop from the departure of the route; null clears it."),
+      reverse_time: nullableDurationParam("New time of the stop on the return trip; null clears it."),
       tags: tagsParam("New tags; they replace the current ones."),
     },
     required: ["id"],
@@ -389,8 +394,8 @@ export const updateRouteStopAction: ScflowActionDefinition<UpdateRouteStopParams
     const stop = await loadInstance(context, "scflow.route_stop", params.id);
     const routeId = stop.route as string;
     const patch: Record<string, unknown> = {};
-    if (params.lead_time !== undefined) patch.lead_time = params.lead_time;
-    if (params.reverse_lead_time !== undefined) patch.reverse_lead_time = params.reverse_lead_time;
+    if (params.time !== undefined) patch.time = params.time;
+    if (params.reverse_time !== undefined) patch.reverse_time = params.reverse_time;
     const tags = unique(params.tags);
     if (tags !== undefined) patch.tags = tags;
     if (Object.keys(patch).length > 0) {
@@ -405,6 +410,7 @@ export const updateRouteStopAction: ScflowActionDefinition<UpdateRouteStopParams
       await renumber(context, others);
       await checkRouteServesFlows(context, routeId);
     }
+    await checkRouteTimes(context, routeId);
     return summarizeStop(await loadInstance(context, "scflow.route_stop", stop.id));
   },
 };
@@ -417,8 +423,8 @@ export const removeRouteStopAction: ScflowActionDefinition<RemoveRouteStopParams
   title: "Remove a stop from a route",
   description:
     "Removes a stop from its route and returns its id; the following stops move one place up. It is refused when a flow of the route " +
-    "needs the stop: its source or destination would no longer be a stop, or no stop of its source would come before a stop of its " +
-    "destination. " +
+    "needs the stop: its source or destination would no longer be a stop, no stop of its source would come before a stop of its " +
+    "destination, or the flow names it as its loading or unloading stop. " +
     "The cascade parameter is accepted for consistency with the other delete actions and changes nothing.",
   parameters: {
     type: "object",
@@ -432,6 +438,10 @@ export const removeRouteStopAction: ScflowActionDefinition<RemoveRouteStopParams
   async run(params, context) {
     const stop = await loadInstance(context, "scflow.route_stop", params.id);
     const routeId = stop.route as string;
+    for (const end of ["loading_stop", "unloading_stop"] as const) {
+      const [flow] = await query(context, "scflow.flow", { [end]: stop.id });
+      if (flow) throw new Error(`rule flow_${end}: flow "${flow.id}" names this stop: change it with scflow/set_flow_route first`);
+    }
     await deleteById(context, "scflow.route_stop", stop.id);
     await renumber(context, await stopsOf(context, routeId));
     await checkRouteServesFlows(context, routeId);
@@ -448,12 +458,15 @@ export const setFlowRouteAction: ScflowActionDefinition<SetFlowRouteParams, Flow
     "Makes a flow travel on a route, or on none with null, and returns the flow. A flow travels on at most one route, so this replaces " +
     "its route. The source and the destination of the flow must be stops of the route, a stop of the source before a stop of the " +
     "destination unless the route is bidirectional; a bidirectional flow also needs the other direction. The item and the type of the flow must " +
-    "be in a domain of the route type.",
+    "be in a domain of the route type. loading_stop and unloading_stop name the stops where the flow is loaded and unloaded; the one that " +
+    "is not given is cleared.",
   parameters: {
     type: "object",
     properties: {
       id: refParam("flow", "Id of the flow."),
       route: nullableRefParam("route", "Id or name of the route, or null to take the flow off its route."),
+      loading_stop: nullableRefParam("route_stop", "Id of the stop of the route where the flow is loaded, or null; cleared when omitted."),
+      unloading_stop: nullableRefParam("route_stop", "Id of the stop of the route where the flow is unloaded, or null; cleared when omitted."),
     },
     required: ["id", "route"],
     additionalProperties: false,
@@ -463,7 +476,7 @@ export const setFlowRouteAction: ScflowActionDefinition<SetFlowRouteParams, Flow
       kind: "update",
       schema: "scflow.flow",
       filters: { id: params.id },
-      input: { route: params.route },
+      input: { route: params.route, loading_stop: params.loading_stop ?? null, unloading_stop: params.unloading_stop ?? null },
     });
     if (params.route !== null) await checkRouteServesFlows(context, params.route, [params.id]);
     return summarizeFlow(context, after[0] as unknown as Instance);
@@ -478,8 +491,8 @@ export const createRouteFromFlowsAction: ScflowActionDefinition<CreateRouteFromF
   description:
     "Creates a route of a given route type for flows that share their source and their destination and travel on no route yet, with two " +
     "stops, the source then the destination, makes the flows travel on it and returns it. The items and the types of the flows must be in a " +
-    "domain of the route type. lead_time is the ISO 8601 duration from the source to the destination. The route is bidirectional " +
-    "when bidirectional is true, or when it is omitted and one of the flows is bidirectional.",
+    "domain of the route type. time is the duration from the source to the destination, and reverse_time the duration back. The route is " +
+    "bidirectional when bidirectional is true, or when it is omitted and one of the flows is bidirectional.",
   parameters: {
     type: "object",
     properties: {
@@ -489,8 +502,8 @@ export const createRouteFromFlowsAction: ScflowActionDefinition<CreateRouteFromF
       description: localizedTextParam("Markdown description of the route."),
       schedule: localizedTextParam("Schedule of the route as a free text, such as every Monday."),
       bidirectional: { type: "boolean", description: "Whether the route serves its stops in both orders; true when omitted and a flow is bidirectional." },
-      lead_time: durationParam("ISO 8601 duration from the source to the destination."),
-      reverse_lead_time: durationParam("ISO 8601 duration from the destination back to the source; lead_time when omitted."),
+      time: durationParam("Time of the arrival at the destination from the departure at the source, an ISO 8601 duration without years nor months."),
+      reverse_time: durationParam("Time of the arrival back at the source on the return trip, from the departure at the destination."),
       tags: tagsParam("Tags of the route."),
     },
     required: ["flows", "route_type", "name"],
@@ -512,12 +525,15 @@ export const createRouteFromFlowsAction: ScflowActionDefinition<CreateRouteFromF
     }
     const bidirectional = params.bidirectional ?? flows.some((flow) => flow.bidirectional === true);
     const route = await createRoute(context, { ...params, bidirectional });
-    await addRouteStop(context, { route: route.id, actor: firstEnds.source });
+    await addRouteStop(context, {
+      route: route.id,
+      actor: firstEnds.source,
+      ...(params.reverse_time === undefined ? {} : { reverse_time: params.reverse_time }),
+    });
     await addRouteStop(context, {
       route: route.id,
       actor: firstEnds.destination,
-      ...(params.lead_time === undefined ? {} : { lead_time: params.lead_time }),
-      ...(params.reverse_lead_time === undefined ? {} : { reverse_lead_time: params.reverse_lead_time }),
+      ...(params.time === undefined ? {} : { time: params.time }),
     });
     for (const id of flowIds) {
       await context.runCommand(context.locator, { kind: "update", schema: "scflow.flow", filters: { id }, input: { route: route.id } });
@@ -534,9 +550,9 @@ export const inspectRouteAction: ScflowActionDefinition<InspectRouteParams, Insp
   kind: "read",
   title: "Inspect a route",
   description:
-    "Describes a route: its route type and domains, its stops in order with their lead times, and each of its flows with its lead time, the " +
-    "sum of the lead times of the legs from a stop of its source to a stop of its destination; a bidirectional flow also has the " +
-    "lead time back. A lead time is null when a leg of the path has none, and for a flow from or to the route itself. stops_without_flow lists the stops that are the end of " +
+    "Describes a route: its route type and domains, its stops in order with their times, and each of its flows with its lead time, the " +
+    "difference between the times of the stops where it is unloaded and loaded; a bidirectional flow also has the " +
+    "lead time back. A lead time is null when one of the two stops has no time, and for a flow from or to the route itself. stops_without_flow lists the stops that are the end of " +
     "no flow of the route, such as a transit hub or a truck depot where a round trip starts and ends. It changes nothing.",
   parameters: {
     type: "object",
@@ -553,21 +569,23 @@ export const inspectRouteAction: ScflowActionDefinition<InspectRouteParams, Insp
     const stops = await stopsOf(context, route.id);
     const flows = await query(context, "scflow.flow", { route: route.id });
     const bidirectional = route.bidirectional === true;
-    const leadTime = (from: string, to: string) => leadTimeOnRoute(stopInputs(stops), from, to, bidirectional)?.lead_time ?? null;
 
     const lead_times: RouteFlowLeadTime[] = [];
     const ends = new Set<string>();
     for (const flow of flows) {
       const { source, destination, item } = await flowEnds(context, flow);
       ends.add(source).add(destination);
+      const paths = flowPaths(stops, flow, source, destination, bidirectional);
       lead_times.push({
         id: flow.id,
         source,
         destination,
         bidirectional: flow.bidirectional === true,
         item,
-        lead_time: leadTime(source, destination),
-        ...(flow.bidirectional === true ? { reverse_lead_time: leadTime(destination, source) } : {}),
+        lead_time: paths.out?.lead_time ?? null,
+        ...(flow.bidirectional === true ? { reverse_lead_time: paths.back?.lead_time ?? null } : {}),
+        ...(flow.loading_stop ? { loading_stop: flow.loading_stop as string } : {}),
+        ...(flow.unloading_stop ? { unloading_stop: flow.unloading_stop as string } : {}),
       });
     }
     const stops_without_flow = stops.filter((stop) => !ends.has(stop.actor as string)).map((stop) => stop.id);
@@ -601,16 +619,18 @@ export const ROUTE_ACTIONS = [
  */
 export async function checkRouteServesFlows(context: ActionAccess, routeId: string, flowIds?: readonly string[]): Promise<void> {
   const route = await loadInstance(context, "scflow.route", routeId);
-  const stops = stopInputs(await stopsOf(context, routeId));
+  const stops = await stopsOf(context, routeId);
   const actors = new Set(stops.map((stop) => stop.actor));
   const bidirectional = route.bidirectional === true;
   const flows = (await query(context, "scflow.flow", { route: routeId })).filter((flow) => !flowIds || flowIds.includes(flow.id));
   for (const flow of flows) {
     const { source, destination } = await flowEnds(context, flow);
     if (!actors.has(source) || !actors.has(destination)) continue;
-    const served =
-      leadTimeOnRoute(stops, source, destination, bidirectional) !== undefined &&
-      (flow.bidirectional !== true || leadTimeOnRoute(stops, destination, source, bidirectional) !== undefined);
+    // A named stop that is not a stop of the route at its end is left to the declared rules `flow_loading_stop` and `flow_unloading_stop`.
+    const misplaced = (id: unknown, actor: string) => Boolean(id) && !stops.some((stop) => stop.id === id && stop.actor === actor);
+    if (misplaced(flow.loading_stop, source) || misplaced(flow.unloading_stop, destination)) continue;
+    const paths = flowPaths(stops, flow, source, destination, bidirectional);
+    const served = paths.out !== undefined && (flow.bidirectional !== true || paths.back !== undefined);
     if (!served) {
       const direction = flow.bidirectional === true ? "in both directions" : "from its source to its destination";
       throw new Error(`rule route_serves_flow: route "${labelOf(route)}" does not serve flow "${flow.id}" ${direction}`);
@@ -624,7 +644,38 @@ export async function stopsOf(context: ActionAccess, routeId: string): Promise<I
   return stops.sort((a, b) => (a.sequence as number) - (b.sequence as number));
 }
 
-async function createRoute(context: ActionAccess, params: CreateRouteParams): Promise<Instance> {
+/**
+ * The paths of a flow on the stops of its route, out and back, with its named stops. On a bidirectional route the return runs
+ * between the same named stops; on a one-way round trip it starts at the unloading stop.
+ */
+function flowPaths(stops: readonly Instance[], flow: Instance, source: string, destination: string, bidirectional: boolean) {
+  const index = (id: unknown) => (id ? stops.findIndex((stop) => stop.id === id) : undefined);
+  const load = index(flow.loading_stop);
+  const unload = index(flow.unloading_stop);
+  const inputs = stopInputs(stops);
+  return {
+    out: leadTimeOnRoute(inputs, source, destination, bidirectional, { from_index: load, to_index: unload }),
+    back: leadTimeOnRoute(inputs, destination, source, bidirectional, { from_index: unload, ...(bidirectional ? { to_index: load } : {}) }),
+  };
+}
+
+/** Refuses a route whose times go backwards along its stops (rule `route_times_increase`). */
+export async function checkRouteTimes(context: ActionAccess, routeId: string): Promise<void> {
+  const stops = stopInputs(await stopsOf(context, routeId));
+  const increase = (times: readonly (string | null | undefined)[]) => {
+    const seconds = times.filter((time): time is string => Boolean(time)).map(durationSeconds);
+    return seconds.every((value, k) => k === 0 || value >= seconds[k - 1]);
+  };
+  const out = stops.map((stop, k) => stop.time ?? (k === 0 ? "PT0S" : null));
+  const hasReturn = stops.some((stop) => stop.reverse_time);
+  const back = [...stops].reverse().map((stop, k) => stop.reverse_time ?? (k === 0 && hasReturn ? "PT0S" : null));
+  if (!increase(out) || !increase(back)) {
+    const route = await loadInstance(context, "scflow.route", routeId);
+    throw new Error(`rule route_times_increase: the times of route "${labelOf(route)}" go backwards along its stops`);
+  }
+}
+
+export async function createRoute(context: ActionAccess, params: CreateRouteParams): Promise<Instance> {
   const input: Record<string, unknown> = {
     name: params.name,
     route_type: params.route_type,
@@ -638,7 +689,7 @@ async function createRoute(context: ActionAccess, params: CreateRouteParams): Pr
   return after[0] as unknown as Instance;
 }
 
-async function addRouteStop(context: ActionAccess, params: AddRouteStopParams): Promise<Instance> {
+export async function addRouteStop(context: ActionAccess, params: AddRouteStopParams): Promise<Instance> {
   // Deleting an actor deletes its stops and may leave a gap in the sequences: closed first.
   const stops = await stopsOf(context, params.route);
   await renumber(context, stops);
@@ -656,12 +707,13 @@ async function addRouteStop(context: ActionAccess, params: AddRouteStopParams): 
     route: params.route,
     actor: params.actor,
     sequence,
-    lead_time: params.lead_time ?? null,
-    reverse_lead_time: params.reverse_lead_time ?? null,
+    time: params.time ?? null,
+    reverse_time: params.reverse_time ?? null,
   };
   const tags = unique(params.tags);
   if (tags !== undefined) input.tags = tags;
   const { after } = await context.runCommand(context.locator, { kind: "create", schema: "scflow.route_stop", input });
+  await checkRouteTimes(context, params.route);
   return after[0] as unknown as Instance;
 }
 
@@ -681,11 +733,11 @@ async function query(context: ActionAccess, schema: string, filters?: Record<str
   return after as unknown as Instance[];
 }
 
-function stopInputs(stops: readonly Instance[]) {
+function stopInputs(stops: readonly Instance[]): StopInput[] {
   return stops.map((stop) => ({
     actor: stop.actor as string,
-    lead_time: (stop.lead_time as string | undefined) || null,
-    reverse_lead_time: (stop.reverse_lead_time as string | undefined) || null,
+    time: (stop.time as string | undefined) || null,
+    reverse_time: (stop.reverse_time as string | undefined) || null,
   }));
 }
 
@@ -710,7 +762,7 @@ function summarizeStop(stop: Instance): RouteStopSummary {
     route: stop.route as string,
     actor: stop.actor as string,
     sequence: stop.sequence as number,
-    ...(stop.lead_time ? { lead_time: stop.lead_time as string } : {}),
-    ...(stop.reverse_lead_time ? { reverse_lead_time: stop.reverse_lead_time as string } : {}),
+    ...(stop.time ? { time: stop.time as string } : {}),
+    ...(stop.reverse_time ? { reverse_time: stop.reverse_time as string } : {}),
   };
 }

@@ -165,6 +165,8 @@ items without an entry or an exit and says how to close each: fix what it report
 with a flow, a source or a demand, in a new approved batch, and quote what remains
 open. When the model has routes, also call `scflow/inspect_missing_routes`: it
 lists the flows between two actors that travel on no route. Report them as such;
-a flow without a route is accepted. Report what was created and reused, which
+a flow without a route is accepted. Create the missing routes with
+`scflow/create_missing_routes` only when the user asks, after showing the plan of
+`scflow/preview_missing_routes`. Report what was created and reused, which
 details remain ambiguous or unsupported, and any action failure. Do not claim
 that a diagram was reproduced exactly or that changes succeeded without readback.

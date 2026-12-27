@@ -80,7 +80,13 @@ export type {
   DeleteConversionParams,
   UpdateConversionParams,
 } from "./conversions.js";
-export type { InspectMissingRoutesParams, InspectMissingRoutesResult, MissingRouteFlow } from "./missing-routes.js";
+export type {
+  InspectMissingRoutesParams,
+  InspectMissingRoutesResult,
+  MissingRouteFlow,
+  MissingRoutesParams,
+  MissingRoutesResult,
+} from "./missing-routes.js";
 export type {
   CreateFlowParams,
   CreateFlowTypeParams,

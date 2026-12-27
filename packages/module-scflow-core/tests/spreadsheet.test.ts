@@ -33,7 +33,7 @@ async function network() {
   await run("scflow/create_route_type", { name: { fr: "Route", en: "Road" }, domains: ["physical"] });
   await run("scflow/create_route", { name: "Shuttle", route_type: "Road", schedule: { fr: "Chaque lundi", en: "Every Monday" } });
   await run("scflow/add_route_stop", { route: "Shuttle", actor: "Lyon" });
-  await run("scflow/add_route_stop", { route: "Shuttle", actor: "Paris", lead_time: "P1D" });
+  await run("scflow/add_route_stop", { route: "Shuttle", actor: "Paris", time: "P1D" });
   const flow = await run("scflow/create_flow", { source: "Lyon", destination: "Paris", item: "Bolt" });
   await run("scflow/set_flow_route", { id: flow.id, route: "Shuttle" });
   await run("scflow/create_flow", { source: "Paris", destination: "Lyon", item: "Bolt", type: "Return" });

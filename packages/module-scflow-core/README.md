@@ -50,23 +50,24 @@ its skill, and that the skill is offered by `use_skill` only with those actions.
   returns it; `createConversionBetween(mcl, locator, { from_held_item, to_held_item, ... })` does the same for two held items
   that exist. A conversion stores its two held items; its holder and its two items are derived. They throw when the holder or
   an item does not exist, when the two held items are the same one, or when a rule of the network is broken.
-- `leadTimeOnRoute(stops, from, to, bidirectional)`: pure; the path of a route from a stop of the
-  actor `from` to a stop of the actor `to`, with the sum of the lead times of its legs, or
+- `leadTimeOnRoute(stops, from, to, bidirectional, named?)`: pure; the path of a route from a stop of the
+  actor `from` to a stop of the actor `to`, with the difference of their times as lead time, or
   `undefined` when the route has none (`docs/spec/implementation.md`, Lead Time Of A Flow).
   `addDurations(durations)` sums ISO 8601 durations component by component.
 - `balanceOf(network, options?)`: pure; the held items that have no entry or no exit, from plain records
   (`docs/spec/implementation.md`, Balance Of Held Items); `hintFor(missing)` says in words how to close one.
 - `flowsWithoutRoute(network)`: pure; the ids of the flows between two actors that travel on no route
-  (`docs/spec/implementation.md`, Missing Routes).
+  (`docs/spec/implementation.md`, Missing Routes); `planMissingRoutes(network, routeTypes)` says which
+  routes to reuse and to create for them.
 - `ACTIONS`: the model actions of the package, each with its declaration and its body
   `run(params, context)`, for UIs, AI assistants and macros. An environment runs them through
   the module. The package exports
   `create_actor`, `update_actor`, `delete_actor`, `create_actor_type`, `create_scope`, `update_scope`, `create_scope_type`,
   `create_flow_type`, `create_flow`, `update_flow`, `delete_flow`, `create_route_type`, `create_route`, `update_route`,
-  `add_route_stop`, `update_route_stop`, `remove_route_stop`, `set_flow_route`, `create_route_from_flows`, `create_item_type`, `create_item`, `update_item`, `hold_item`,
+  `add_route_stop`, `update_route_stop`, `remove_route_stop`, `set_flow_route`, `create_route_from_flows`, `create_missing_routes`, `create_item_type`, `create_item`, `update_item`, `hold_item`,
   `release_held_item`, `create_transformation_type`,
   `create_transformation`, `connect_transformation_line`, `define_process`, `create_conversion`, `update_conversion`, `add_source`, `add_demand`, `add_tags`, `remove_tags`, `add_note`, `update_note`, `remove_note`,
-  `find_notes`, `inspect_route`, `inspect_delete_impact`, `inspect_balance` and `inspect_missing_routes` (these five are `kind: "read"` actions), and the cascading deletes `delete_actor_type`,
+  `find_notes`, `inspect_route`, `inspect_delete_impact`, `inspect_balance`, `inspect_missing_routes` and `preview_missing_routes` (these six are `kind: "read"` actions), and the cascading deletes `delete_actor_type`,
   `delete_scope`, `delete_scope_type`, `delete_route`, `delete_route_type`, `delete_flow_type`, `delete_item`, `delete_item_type`, `delete_transformation`, `delete_transformation_type`, `delete_conversion`, `remove_source` and `remove_demand`; the
   catalogue and the parameters are generated topics, `scflow/actions`, `scflow/concepts` and `scflow/names`
   (`docs/reference/`, written by `scripts/build-docs.mjs` from `module.yaml` and committed), and the conventions
@@ -103,15 +104,17 @@ A `route` says how flows travel: a shuttle, a weekly round trip, an EDI link, a 
 `route` is the instance and `route_type` its category, such as road, sea, EDI or payment, with
 one or more flow domains, which contain the domain of every item the route holds or its flows
 carry. A route is a holder, as an actor is: it owns held items and transformations. A route owns ordered `route_stop`s at
-actors, each with the `lead_time` from the previous stop, an ISO 8601 duration or empty when
-unknown; an actor may have several stops, as a round trip A, B, C, A does. A flow travels on at
+actors, each with its `time` from the departure of the route, an ISO 8601 duration or empty when
+unknown, and on a bidirectional route an optional `reverse_time`; an actor may have several stops, as a round trip A, B, C, A does. A flow travels on at
 most one route, through its optional `route`, and creating a flow never creates one. The rules
 `route_stops_hold_flow_source`, `route_stops_hold_flow_destination` and `route_item_domain` are declared on `flow`; `route_serves_flow`,
 a stop of the source before a stop of the destination unless the route is bidirectional, compares
-positions, which a declared rule cannot, so the actions that can break it check it. A stop that
+positions, which a declared rule cannot, so the actions that can break it check it, as they check
+`route_times_increase`. A flow may name its `loading_stop` and `unloading_stop`. A stop that
 ends no flow, such as a transit hub or a truck depot where a round trip starts and ends, is a
 normal case, listed in the `stops_without_flow` of `scflow/inspect_route`, which also derives the
-lead time of each flow.
+lead time of each flow. `scflow/preview_missing_routes` and `scflow/create_missing_routes` give a
+route to the flows between actors that have none.
 
 ## Actions
 

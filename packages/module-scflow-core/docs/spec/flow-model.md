@@ -68,26 +68,28 @@ A **flow** connects two [held items](#held-item), one that it leaves and one tha
 - Its `bidirectional` flag is a boolean, `false` by default. When `true`, the item may move in both directions; when `false`, only from `from_held_item` to `to_held_item`.
 - It has no name. Its two held items and its route identify it (`flow_unique`): two flows that share them are refused, and what else there is to say goes in its description; see [Names](schemas.md#names).
 - Its `route` is optional: a flow travels on at most one [route](#route), which says how it travels. A transported flow keeps its two actors on a route: on a round trip they say where the item is loaded and unloaded.
+- It may name its `loading_stop`, the stop of its route where it is loaded, and its `unloading_stop`, the stop where it is unloaded, each optional and independent of the other. A named stop is a stop of the route of the flow, at the actor the flow leaves (`flow_loading_stop`) or reaches (`flow_unloading_stop`). Without them the path of the flow is found from its two actors, per [Route](#route).
 - A flow between two actors needs a route. It is a [diagnostic](#missing-route), not a rule: such a flow is accepted and reported. A flow inside one actor needs none.
 
 ## Route
 
 *Definition.*
 
-A **route** says **how** flows travel, where a [flow](#flow) says **what** moves: a shuttle between two plants, a weekly round trip of a truck, an EDI link, a payment term. A **route type** is the category of transport or exchange: road, sea, air, rail, EDI, payment. A **route** is an instance that serves ordered stops with a schedule and lead times, and it has exactly one route type. A route type is named like the other [types](#typing), `route_type` as `actor_type` and `item_type`.
+A **route** says **how** flows travel, where a [flow](#flow) says **what** moves: a shuttle between two plants, a weekly round trip of a truck, an EDI link, a payment term. A **route type** is the category of transport or exchange: road, sea, air, rail, EDI, payment. A **route** is an instance that serves ordered stops at scheduled times, and it has exactly one route type. A route type is named like the other [types](#typing), `route_type` as `actor_type` and `item_type`.
 
 - It is a [holder](#holder): what happens to an item in transit happens on the route. A route holds an item only when something happens to it there; a transported flow still goes from actor to actor on the route.
 - Its `route_type` is mandatory and gives its [domains](#flow-domain), one or more, as an `actor_type` does.
 - It has a name, unique among the holders, a description and a `schedule`, a free text in one or more languages such as "every Monday" or "daily at 6:00". The format of a structured schedule is left open.
-- It owns its ordered **stops**. A stop is an [actor](#actor), a `sequence` and the `lead_time` from the previous stop, an ISO 8601 duration such as `P2D`, unknown when empty. A point-to-point route has two stops; a round trip has more, and an actor may appear at several stops, so a round trip that returns to its start repeats it last (A, B, C, A). A stop may be the end of no flow, such as a transit hub, or a truck depot where a round trip starts and ends. Two consecutive stops make a **leg**.
-- Its `bidirectional` flag, `false` by default, says that its stops are served in both orders, such as a shuttle between two plants. Each leg then has a lead time in each direction: the reverse lead time of a stop, from it back to the previous stop, equals its lead time unless given.
+- It owns its ordered **stops**. A stop is an [actor](#actor), a `sequence` and a `time`, counted from the departure of the route, an ISO 8601 duration such as `P1DT4H` (one day and four hours), unknown when empty. It is the arrival at the stop; waiting is not modelled. The departures are those of the `schedule`. A point-to-point route has two stops; a round trip has more, and an actor may appear at several stops, so a round trip that returns to its start repeats it last (A, B, C, A). A stop may be the end of no flow, such as a transit hub, or a truck depot where a round trip starts and ends. Two consecutive stops make a **leg**.
+- The first stop is the departure: its time is zero when empty. Times do not go backwards along the stops (`route_times_increase`).
+- Its `bidirectional` flag, `false` by default, says that its stops are served in both orders, such as a shuttle between two plants. The return trip departs from the last stop, and a stop may have a `reverse_time`, counted from that departure, zero when empty on the last stop. While no stop of a route has a `reverse_time`, the return trip mirrors the outbound one: each leg takes the same time in both directions. Once any stop has one, the return trip uses the reverse times only.
 - An end of a flow with a route that an actor holds has that actor among the stops of the route (`route_stops_hold_flow_source`, `route_stops_hold_flow_destination`).
 - The domain of the item of a flow with a route is among the domains of the route type (`route_item_domain`).
 - The domain of the flow type of a flow with a route is among the domains of the route type (`route_flow_type_domain`).
-- The route **serves** a flow between two actors (`route_serves_flow`): a stop of the source comes before a stop of the destination, unless the route is bidirectional. A [bidirectional](#flow) flow is served in both directions: the route is bidirectional, or its stops also hold a stop of the destination before a stop of the source, as a round trip A, B, A does.
+- The route **serves** a flow between two actors (`route_serves_flow`): a stop of the source comes before a stop of the destination, unless the route is bidirectional. A flow that names a stop is served from or to that stop. A [bidirectional](#flow) flow is served in both directions: the route is bidirectional, or its stops also hold a stop of the destination before a stop of the source, as a round trip A, B, A does.
 - A transported flow never gets a route implicitly: creating it creates no route. A route is created on its own, or from given flows that share their source and destination.
 
-The **lead time of a flow** on its route is derived, never stored: the sum of the lead times of the legs from a stop of its source to a stop of its destination, along the first such path in the order of the stops. On a bidirectional route, when no stop of the destination follows a stop of the source, the path runs backwards through the reverse lead times. A bidirectional flow has a lead time in each direction. It is unknown when a leg of the path has no lead time, and for a flow with an end held by the route. See [Lead Time Of A Flow](implementation.md#lead-time-of-a-flow).
+The **lead time of a flow** on its route is derived, never entered nor stored: the difference between the times of the stop where it is unloaded and the stop where it is loaded. Without named stops, these are the first stop of its source that a stop of its destination follows, and the first such stop of the destination; with one named stop, the other is found the same way. On a bidirectional route, when no such pair exists in the order of the stops, the path runs backwards, on the return trip. A bidirectional flow has a lead time in each direction. A lead time is unknown when one of its two stops has no time, and for a flow with an end held by the route. See [Lead Time Of A Flow](implementation.md#lead-time-of-a-flow).
 
 ## Item
 
@@ -215,7 +217,9 @@ See [Balance](implementation.md#balance-of-held-items) for the action that lists
 
 A [flow](#flow) between two actors needs a [route](#route). A flow between two actors with no route is valid, and it is **reported**, like an open held item: a network is built one flow at a time, so nothing is refused. A flow between two held items of one actor needs no route. A flow with an end held by a route always travels on it.
 
-See [Missing Routes](implementation.md#missing-routes) for the action that lists these flows.
+The missing routes can be created together, never implicitly: one route per pair of actors and [domain](#flow-domain), such as a truck and an EDI link, bidirectional when flows go both ways, with two stops and no times. An existing route that serves a flow is used instead and is not modified. No route with several stops is made this way.
+
+See [Missing Routes](implementation.md#missing-routes) for the actions that list and create them.
 
 ## Scope
 
@@ -320,6 +324,7 @@ flowchart TB
     ROUTE -->|"1 owns 0..*"| ROUTE_STOP
     ACTOR -->|"1 stop of 0..*"| ROUTE_STOP
     ROUTE -->|"0..1 travels on 0..*"| FLOW
+    ROUTE_STOP -->|"0..1 loads / unloads 0..*"| FLOW
 ```
 
 ## Domain Type Examples

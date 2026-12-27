@@ -62,6 +62,8 @@ Extends `annotable`.
 - `type`: → flow_type (inverse `flows`)
 - `bidirectional`: boolean
 - `route`: → route (inverse `flows`)
+- `loading_stop`: → route_stop (inverse `loaded_flows`)
+- `unloading_stop`: → route_stop (inverse `unloaded_flows`)
 
 ### item
 
@@ -153,7 +155,7 @@ Extends `annotable`.
 
 ### route
 
-How flows travel, an instance of a route type, such as a shuttle or a weekly round trip, serving ordered stops with a schedule and lead times.
+How flows travel, an instance of a route type, such as a shuttle or a weekly round trip, serving ordered stops at scheduled times.
 
 Extends `holder`.
 
@@ -163,15 +165,15 @@ Extends `holder`.
 
 ### route_stop
 
-One ordered stop of a route at an actor, with the lead time from the previous stop.
+One ordered stop of a route at an actor, with its time from the departure of the route.
 
 Extends `annotable`.
 
 - `route`: → route (owner, inverse `stops`)
 - `actor`: → actor (required, inverse `route_stops`)
 - `sequence`: integer
-- `lead_time`: lead_time
-- `reverse_lead_time`: lead_time
+- `time`: stop_time
+- `reverse_time`: stop_time
 
 ### scope_type
 

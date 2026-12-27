@@ -26,7 +26,7 @@ async function world() {
   await run("scflow/create_item", { name: "Euro", type: "Money" });
   const truck = await run("scflow/create_route", { name: "Truck", route_type: "Road" });
   await run("scflow/add_route_stop", { route: "Truck", actor: "Plant" });
-  await run("scflow/add_route_stop", { route: "Truck", actor: "Depot", lead_time: "P1D" });
+  await run("scflow/add_route_stop", { route: "Truck", actor: "Depot", time: "P1D" });
   return { ...setup, plant, depot, shop, truck };
 }
 

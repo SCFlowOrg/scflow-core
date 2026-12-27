@@ -53,6 +53,8 @@ export interface CreateFlowParams {
   type?: string;
   bidirectional?: boolean;
   route?: string;
+  loading_stop?: string;
+  unloading_stop?: string;
   description?: string | Record<string, string>;
   tags?: string[];
 }
@@ -92,6 +94,8 @@ export interface FlowSummary {
   type?: string;
   bidirectional: boolean;
   route?: string;
+  loading_stop?: string;
+  unloading_stop?: string;
 }
 
 /** Creates a flow type; see `scflow/create_flow_type` in the topic `scflow/actions`. */
@@ -181,6 +185,7 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
     "Give type to say what the flow means: its domain must be the domain of the item. " +
     "Give route to make the flow travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route. " +
     "A flow from or to a route, which loads or unloads the item, travels on that route without giving it, and its other end is an actor of one of its stops. " +
+    "loading_stop and unloading_stop name the stops of the route where the flow is loaded and unloaded, when its actors alone do not say which. " +
     "A flow between two actors needs a route: without one it is accepted and reported by scflow/inspect_missing_routes.",
   parameters: {
     type: "object",
@@ -198,6 +203,8 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
         description: "Whether the flow carries items in both directions; false when omitted.",
       },
       route: refParam("route", "Id or name of the route the flow travels on; none when omitted."),
+      loading_stop: refParam("route_stop", "Id of the stop of the route where the flow is loaded, a stop at its source; optional."),
+      unloading_stop: refParam("route_stop", "Id of the stop of the route where the flow is unloaded, a stop at its destination; optional."),
       description: localizedTextParam("Markdown description of the flow."),
       tags: tagsParam("Tags of the flow."),
     },
@@ -211,6 +218,8 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
       ...(params.type === undefined ? {} : { type: params.type }),
       ...(bidirectional === undefined ? {} : { bidirectional }),
       ...(params.route === undefined ? {} : { route: params.route }),
+      ...(params.loading_stop === undefined ? {} : { loading_stop: params.loading_stop }),
+      ...(params.unloading_stop === undefined ? {} : { unloading_stop: params.unloading_stop }),
       ...(description === undefined ? {} : { description }),
       ...(tags === undefined ? {} : { tags }),
     };
@@ -238,7 +247,7 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
         ...rest,
       });
     }
-    if (params.route !== undefined) await checkRouteServesFlows(context, params.route, [flow.id as string]);
+    if (flow.route) await checkRouteServesFlows(context, flow.route as string, [flow.id as string]);
     return summarizeFlow(context, flow as unknown as Instance);
   },
 };
@@ -351,6 +360,12 @@ export async function summarizeFlow(context: ActionAccess, flow: Instance): Prom
   }
   if (flow.route) {
     summary.route = flow.route as string;
+  }
+  if (flow.loading_stop) {
+    summary.loading_stop = flow.loading_stop as string;
+  }
+  if (flow.unloading_stop) {
+    summary.unloading_stop = flow.unloading_stop as string;
   }
   return summary;
 }
