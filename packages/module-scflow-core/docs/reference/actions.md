@@ -257,12 +257,18 @@ scflow/create_flow {"source":"<holder>","destination":"<holder>","item":"<item>"
 
 ### `scflow/update_flow`
 
-Update a flow. Changes the type, bidirectional flag, description or tags of a flow and returns it. Only the given properties change; type accepts null to remove it. A type whose domain differs from the item or the route of the flow is refused. The held items of a flow, so its source, its destination and its item, never change: delete the flow and create it again. Making a flow bidirectional is refused when its route does not serve the other direction. Its route changes with scflow/set_flow_route.
+Update a flow. Changes the ends, type, bidirectional flag, description or tags of a flow and returns it. Only the given properties change; type accepts null to remove it. A type whose domain differs from the item or the route of the flow is refused. To redirect a flow, keeping its id and its notes, change its ends: give from_held_item or to_held_item, held items that exist, or source, source_name, destination or destination_name; the two forms are not mixed. An end is then held by the given holder, or its current one, under the given name, empty by default, so destination_name alone changes the stock at the same holder; a holder that does not hold the item under that name yet holds it afterwards, and the old held item stays. The item of a flow never changes: a held item of another item, a holder outside its domain and the same held item twice are refused. A redirected flow keeps its route when the route still serves it and otherwise leaves it, given in left_route; no route is created, an end on a route puts the flow on that route, and the loading and unloading stops that no longer fit are cleared. Making a flow bidirectional is refused when its route does not serve the other direction. Its route changes with scflow/set_flow_route.
 
-Flags: writes `flow`.
+Flags: writes `flow`, `held_item`.
 
 Parameters:
 - `id` (id of flow, required): Id of the flow to update.
+- `from_held_item` (id of held_item): Id of the held item the flow leaves from now on, in place of source and source_name.
+- `to_held_item` (id of held_item): Id of the held item the flow reaches from now on, in place of destination and destination_name.
+- `source` (reference (name or id) of holder): Id or name of the actor or route the flow starts from now on. Give its name; never give an id you were not given.
+- `destination` (reference (name or id) of holder): Id or name of the actor or route the flow arrives at from now on. Give its name; never give an id you were not given.
+- `source_name` (string): Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted with source.
+- `destination_name` (string): Name of the held item the flow reaches at the destination, such as `quarantine`; empty when omitted with destination.
 - `type` (reference (name or id) of flow_type): Id or name of the new flow type, or null to remove the type of the flow. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.
 - `bidirectional` (boolean): Whether the flow carries items in both directions.
 - `description` (text or map language → text): New Markdown description; each given language replaces the same language, the others are kept.
@@ -272,7 +278,7 @@ Examples:
 
 ```
 scflow/update_flow {"id":"<flow>"}
-scflow/update_flow {"id":"<flow>","type":"<flow_type>","bidirectional":true,"description":"text","tags":["text"]}
+scflow/update_flow {"id":"<flow>","from_held_item":"<held_item>","to_held_item":"<held_item>","source":"<holder>","destination":"<holder>","source_name":"text","destination_name":"text","type":"<flow_type>","bidirectional":true,"description":"text","tags":["text"]}
 ```
 
 ### `scflow/delete_flow`

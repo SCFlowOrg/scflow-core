@@ -889,18 +889,27 @@ actions:
   - id: scflow/update_flow
     title: Update a flow
     description: >-
-      Changes the type, bidirectional flag, description or tags of a flow and returns it. Only the
-      given properties change; type accepts null to remove it. A type whose domain differs from the
-      item or the route of the flow is refused. The held items of a flow, so its source, its
-      destination and its item, never change: delete the flow and create it again. Making a flow
-      bidirectional is refused when its route does not serve the other direction. Its route changes
-      with scflow/set_flow_route.
+      Changes the ends, type, bidirectional flag, description or tags of a flow and returns it. Only
+      the given properties change; type accepts null to remove it. A type whose domain differs from
+      the item or the route of the flow is refused. To redirect a flow, keeping its id and its
+      notes, change its ends: give from_held_item or to_held_item, held items that exist, or source,
+      source_name, destination or destination_name; the two forms are not mixed. An end is then held
+      by the given holder, or its current one, under the given name, empty by default, so
+      destination_name alone changes the stock at the same holder; a holder that does not hold the
+      item under that name yet holds it afterwards, and the old held item stays. The item of a flow
+      never changes: a held item of another item, a holder outside its domain and the same held item
+      twice are refused. A redirected flow keeps its route when the route still serves it and
+      otherwise leaves it, given in left_route; no route is created, an end on a route puts the flow
+      on that route, and the loading and unloading stops that no longer fit are cleared. Making a
+      flow bidirectional is refused when its route does not serve the other direction. Its route
+      changes with scflow/set_flow_route.
     kind: action
     writes:
       - flow
+      - held_item
     parameters:
       type: object
-      properties: {id: {type: string, ref: flow, description: Id of the flow to update.}, type: {type: [string, 'null'], ref: flow_type, description: 'Id or name of the new flow type, or null to remove the type of the flow. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, bidirectional: {type: boolean, description: Whether the flow carries items in both directions.}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'New Markdown description; each given language replaces the same language, the others are kept.'}, tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}}
+      properties: {id: {type: string, ref: flow, description: Id of the flow to update.}, from_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow leaves from now on, in place of source and source_name.'}, to_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow reaches from now on, in place of destination and destination_name.'}, source: {type: string, ref: holder, description: 'Id or name of the actor or route the flow starts from now on. Give its name; never give an id you were not given.'}, destination: {type: string, ref: holder, description: 'Id or name of the actor or route the flow arrives at from now on. Give its name; never give an id you were not given.'}, source_name: {type: string, description: 'Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted with source.'}, destination_name: {type: string, description: 'Name of the held item the flow reaches at the destination, such as `quarantine`; empty when omitted with destination.'}, type: {type: [string, 'null'], ref: flow_type, description: 'Id or name of the new flow type, or null to remove the type of the flow. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, bidirectional: {type: boolean, description: Whether the flow carries items in both directions.}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'New Markdown description; each given language replaces the same language, the others are kept.'}, tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}}
       required: [id]
       minProperties: 2
       additionalProperties: false
