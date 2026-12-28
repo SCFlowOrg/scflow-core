@@ -80,7 +80,7 @@ What the model does **not** need:
 
 *Feature.*
 
-The rule `route_serves_flow` of [Route](flow-model.md#route) compares the positions of two stops among the stops of a route. A [rule](../../../core/docs/spec/meta-model.md#rules) has no quantifier over instances, so it cannot be declared: the actions that can break it check it before they return, and throw an error that names `route_serves_flow`, the route and the flow, which rolls the whole action back. They are the actions that write the route or the named stops of a flow (`scflow/create_flow`, `scflow/set_flow_route`, `scflow/create_route_from_flows`, `scflow/create_missing_routes`), the `bidirectional` flag of a flow or a route (`scflow/update_flow`, `scflow/update_route`) and the order of the stops (`scflow/update_route_stop`, `scflow/remove_route_stop`). Adding a stop keeps the order of the others, and deleting an actor deletes the flows of its held items with its stops, so neither breaks the rule. A flow with an end held by the route is not checked: the route loads or unloads its item, and its rules put the other end at a stop. A write command run below the actions is not checked against it.
+The rule `route_serves_flow` of [Route](flow-model.md#route) compares the positions of two stops among the stops of a route. A [rule](../../../core/docs/spec/meta-model.md#rules) has no quantifier over instances, so it cannot be declared: the actions that can break it check it before they return, and throw an error that names `route_serves_flow`, the route and the flow, which rolls the whole action back. They are the actions that write the route or the named stops of a flow (`scflow/create_flow`, `scflow/set_flow_route`, `scflow/create_route_from_flows`, `scflow/create_missing_routes`), the `bidirectional` flag of a flow or a route (`scflow/update_flow`, which also [redirects a flow](#flow-redirection), and `scflow/update_route`) and the order of the stops (`scflow/update_route_stop`, `scflow/remove_route_stop`). Adding a stop keeps the order of the others, and deleting an actor deletes the flows of its held items with its stops, so neither breaks the rule. A flow with an end held by the route is not checked: the route loads or unloads its item, and its rules put the other end at a stop. A write command run below the actions is not checked against it.
 
 The rule `route_times_increase` cannot be declared either, for the same reason. The actions that write the times or the order of the stops (`scflow/add_route_stop`, `scflow/update_route_stop`, `scflow/create_route_from_flows`) check it: the `time` of the stops that have one never decreases from the first stop to the last, the first counting as zero when empty, and the `reverse_time` never decreases from the last stop to the first, the last counting as zero when empty.
 
@@ -158,6 +158,22 @@ The result has `routes`, the routes made or to make, each with its `name`, `rout
 `createFlowBetween` takes `{from_held_item, to_held_item, type?, route?, description?, bidirectional?, tags?}`, two held items that exist, and creates the flow between them: it is the form of a sheet, which names the held items and not the actors and the item. The action `scflow/create_flow` takes either form and never a mix of both.
 
 The functions throw when a holder, an item or a route does not exist, and `createFlow` throws when the two held items are the same one, which is a transfer of an item at one holder under one name. The engine refuses a breach of a rule, per [Network Check](#network-check).
+
+## Flow Redirection
+
+*Feature.*
+
+`scflow/update_flow` changes the ends of a flow, each given in one of two forms, not mixed in one call: `from_held_item` and `to_held_item`, held items that exist; or `source`, `source_name`, `destination` and `destination_name`. In the second form an end is changed when its holder or its name is given. Its holder is the current one when not given, and its name is empty when not given, so `destination_name` alone moves the flow to another stock of the same holder. A held item that the holder lacks is created, as `createFlow` does. The held item the flow leaves behind stays.
+
+The item never changes: a held item of another item is refused. The [network rules](#network-rules) refuse an item outside the domains of a holder and twice the same held item. The flow keeps its id and everything else it has.
+
+The [route](flow-model.md#route) follows the new ends:
+
+- An end held by a route puts the flow on that route, as at creation.
+- Otherwise the flow keeps its route when the route still serves it, per `route_serves_flow`: its two actors are stops, in an order it travels.
+- Otherwise the flow leaves the route and is on none. No route is created.
+
+A loading or unloading stop that is not a stop of the route at the new end is cleared, as is one that keeps the route from serving the flow. When the flow leaves a route, the result gives its id in `left_route`. The whole redirection is one action, so one undo step.
 
 ## Actor Creation
 

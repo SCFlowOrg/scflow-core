@@ -12,8 +12,9 @@ import {
 } from "./params.js";
 import { deleteById } from "./delete-impact.js";
 import { createFlow, createFlowBetween } from "../flows.js";
+import { holdItem } from "./items.js";
 import { localizedText } from "./text.js";
-import { checkRouteServesFlows } from "./routes.js";
+import { checkRouteServesFlows, stopsOf, stopsServeFlow } from "./routes.js";
 
 /** The directions of a flow type, in the declaration order of the `flow_direction` scalar type. */
 const FLOW_DIRECTIONS = ["forward", "same-level", "reverse"] as const;
@@ -62,6 +63,12 @@ export interface CreateFlowParams {
 /** Parameters of `scflow/update_flow`. */
 export interface UpdateFlowParams {
   id: string;
+  from_held_item?: string;
+  to_held_item?: string;
+  source?: string;
+  destination?: string;
+  source_name?: string;
+  destination_name?: string;
   type?: string | null;
   bidirectional?: boolean;
   description?: string | Record<string, string>;
@@ -96,6 +103,11 @@ export interface FlowSummary {
   route?: string;
   loading_stop?: string;
   unloading_stop?: string;
+}
+
+/** A flow as `scflow/update_flow` returns it; `left_route` is the route that a redirected flow no longer travels on. */
+export interface UpdatedFlowSummary extends FlowSummary {
+  left_route?: string;
 }
 
 /** Creates a flow type; see `scflow/create_flow_type` in the topic `scflow/actions`. */
@@ -253,19 +265,31 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
 };
 
 /** Updates a flow; see `scflow/update_flow` in the topic `scflow/actions`. */
-export const updateFlowAction: ScflowActionDefinition<UpdateFlowParams, FlowSummary> = {
+export const updateFlowAction: ScflowActionDefinition<UpdateFlowParams, UpdatedFlowSummary> = {
   id: "scflow/update_flow",
-  writes: ["flow"],
+  writes: ["flow", "held_item"],
   title: "Update a flow",
   description:
-    "Changes the type, bidirectional flag, description or tags of a flow and returns it. Only the given properties change; " +
+    "Changes the ends, type, bidirectional flag, description or tags of a flow and returns it. Only the given properties change; " +
     "type accepts null to remove it. A type whose domain differs from the item or the route of the flow is refused. " +
-    "The held items of a flow, so its source, its destination and its item, never change: delete the flow and create it again. " +
+    "To redirect a flow, keeping its id and its notes, change its ends: give from_held_item or to_held_item, held items that exist, " +
+    "or source, source_name, destination or destination_name; the two forms are not mixed. An end is then held by the given holder, " +
+    "or its current one, under the given name, empty by default, so destination_name alone changes the stock at the same holder; " +
+    "a holder that does not hold the item under that name yet holds it afterwards, and the old held item stays. " +
+    "The item of a flow never changes: a held item of another item, a holder outside its domain and the same held item twice are refused. " +
+    "A redirected flow keeps its route when the route still serves it and otherwise leaves it, given in left_route; no route is created, " +
+    "an end on a route puts the flow on that route, and the loading and unloading stops that no longer fit are cleared. " +
     "Making a flow bidirectional is refused when its route does not serve the other direction. Its route changes with scflow/set_flow_route.",
   parameters: {
     type: "object",
     properties: {
       id: refParam("flow", "Id of the flow to update."),
+      from_held_item: refParam("held_item", "Id of the held item the flow leaves from now on, in place of source and source_name."),
+      to_held_item: refParam("held_item", "Id of the held item the flow reaches from now on, in place of destination and destination_name."),
+      source: refParam("holder", "Id or name of the actor or route the flow starts from now on."),
+      destination: refParam("holder", "Id or name of the actor or route the flow arrives at from now on."),
+      source_name: { type: "string", description: "Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted with source." },
+      destination_name: { type: "string", description: "Name of the held item the flow reaches at the destination, such as `quarantine`; empty when omitted with destination." },
       type: nullableRefParam("flow_type", "Id or name of the new flow type, or null to remove the type of the flow."),
       bidirectional: {
         type: "boolean",
@@ -295,6 +319,8 @@ export const updateFlowAction: ScflowActionDefinition<UpdateFlowParams, FlowSumm
     if (tags !== undefined) {
       patch.tags = tags;
     }
+    const redirection = await redirect(context, params);
+    Object.assign(patch, redirection?.patch);
 
     const { after } = await context.runCommand(context.locator, {
       kind: "update",
@@ -303,10 +329,84 @@ export const updateFlowAction: ScflowActionDefinition<UpdateFlowParams, FlowSumm
       input: patch,
     });
     const flow = after[0] as unknown as Instance;
-    if (bidirectional === true && flow.route) await checkRouteServesFlows(context, flow.route as string, [flow.id]);
-    return summarizeFlow(context, flow);
+    if ((redirection || bidirectional === true) && flow.route) await checkRouteServesFlows(context, flow.route as string, [flow.id]);
+    const summary = await summarizeFlow(context, flow);
+    return redirection?.leftRoute === undefined ? summary : { ...summary, left_route: redirection.leftRoute };
   },
 };
+
+/**
+ * The new ends of a flow that `scflow/update_flow` redirects, with the route and the stops that follow them, holding the
+ * item where an end lacks it; `undefined` when the call leaves both ends as they are.
+ */
+async function redirect(
+  context: ActionAccess,
+  params: UpdateFlowParams,
+): Promise<{ patch: Record<string, unknown>; leftRoute?: string } | undefined> {
+  const heldGiven = params.from_held_item !== undefined || params.to_held_item !== undefined;
+  const holdersGiven = [params.source, params.destination, params.source_name, params.destination_name].some((value) => value !== undefined);
+  if (!heldGiven && !holdersGiven) return undefined;
+  if (heldGiven && holdersGiven) {
+    throw new Error("scflow/update_flow: give from_held_item or to_held_item, or source, source_name, destination or destination_name, not both forms");
+  }
+
+  const flow = await loadInstance(context, "scflow.flow", params.id);
+  const current = await flowEnds(context, flow);
+  const newEnd = async (held: Instance, heldId?: string, holder?: string, name?: string): Promise<Instance> => {
+    if (heldId !== undefined) return loadInstance(context, "scflow.held_item", heldId);
+    if (holder === undefined && name === undefined) return held;
+    return holdItem(context, holder ?? (held.holder as string), current.item, { name });
+  };
+  const from = await newEnd(current.from, params.from_held_item, params.source, params.source_name);
+  const to = await newEnd(current.to, params.to_held_item, params.destination, params.destination_name);
+  if (from.id === current.from.id && to.id === current.to.id) return undefined;
+  if (from.item !== current.item || to.item !== current.item) {
+    throw new Error("scflow/update_flow: the item of a flow never changes: give held items of the item it carries");
+  }
+  if (from.id === to.id) {
+    throw new Error("a flow links two different held items: give a source_name or a destination_name that tells them apart");
+  }
+
+  const route = await routeAfter(context, flow, from.holder as string, to.holder as string);
+  const leftRoute = flow.route && route.route !== flow.route ? (flow.route as string) : undefined;
+  return { patch: { from_held_item: from.id, to_held_item: to.id, ...route }, leftRoute };
+}
+
+/**
+ * The route and the named stops of a flow redirected to the holders `source` and `destination`: the route that holds one
+ * of them, else its current route when it still serves the flow, else none. No route is created.
+ */
+async function routeAfter(
+  context: ActionAccess,
+  flow: Instance,
+  source: string,
+  destination: string,
+): Promise<{ route: string | null; loading_stop: string | null; unloading_stop: string | null }> {
+  const { after: holding } = await context.runCommand(context.locator, {
+    kind: "query",
+    schema: "scflow.route",
+    filters: { id: { in: [source, destination] } },
+  });
+  const held = holding[0] as unknown as Instance | undefined;
+  const id = held?.id ?? (flow.route as string | undefined);
+  const none = { route: null, loading_stop: null, unloading_stop: null };
+  if (!id) return none;
+
+  const route = held ?? (await loadInstance(context, "scflow.route", id));
+  const stops = await stopsOf(context, id);
+  const fitting = (stop: unknown, actor: string) => (stops.some((s) => s.id === stop && s.actor === actor) ? (stop as string) : null);
+  const load = fitting(flow.loading_stop, source);
+  const unload = fitting(flow.unloading_stop, destination);
+  // The route loads or unloads the item of an end it holds: there is nothing to serve.
+  if (held) return { route: id, loading_stop: load, unloading_stop: unload };
+
+  // A named stop that keeps the route from serving the flow is cleared too.
+  for (const [loading_stop, unloading_stop] of [[load, unload], [load, null], [null, unload], [null, null]]) {
+    const candidate = { ...flow, loading_stop, unloading_stop };
+    if (stopsServeFlow(stops, candidate, source, destination, route.bidirectional === true)) return { route: id, loading_stop, unloading_stop };
+  }
+  return none;
+}
 
 /** Deletes a flow; see `scflow/delete_flow` in the topic `scflow/actions`. */
 export const deleteFlowAction: ScflowActionDefinition<DeleteFlowParams, { id: string }> = {

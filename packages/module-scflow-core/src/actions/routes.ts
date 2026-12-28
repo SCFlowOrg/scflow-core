@@ -629,13 +629,20 @@ export async function checkRouteServesFlows(context: ActionAccess, routeId: stri
     // A named stop that is not a stop of the route at its end is left to the declared rules `flow_loading_stop` and `flow_unloading_stop`.
     const misplaced = (id: unknown, actor: string) => Boolean(id) && !stops.some((stop) => stop.id === id && stop.actor === actor);
     if (misplaced(flow.loading_stop, source) || misplaced(flow.unloading_stop, destination)) continue;
-    const paths = flowPaths(stops, flow, source, destination, bidirectional);
-    const served = paths.out !== undefined && (flow.bidirectional !== true || paths.back !== undefined);
-    if (!served) {
+    if (!stopsServeFlow(stops, flow, source, destination, bidirectional)) {
       const direction = flow.bidirectional === true ? "in both directions" : "from its source to its destination";
       throw new Error(`rule route_serves_flow: route "${labelOf(route)}" does not serve flow "${flow.id}" ${direction}`);
     }
   }
+}
+
+/**
+ * Whether the stops of a route, `bidirectional` or not, serve a flow from the actor `source` to the actor `destination`,
+ * with its named stops, and back when the flow is bidirectional.
+ */
+export function stopsServeFlow(stops: readonly Instance[], flow: Instance, source: string, destination: string, bidirectional: boolean): boolean {
+  const paths = flowPaths(stops, flow, source, destination, bidirectional);
+  return paths.out !== undefined && (flow.bidirectional !== true || paths.back !== undefined);
 }
 
 /** The stops of a route, in the order of their sequence. */

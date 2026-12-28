@@ -149,7 +149,9 @@ describe("the module scflow:core", () => {
         if (update) {
           const [first, ...rest] = parametersOf(update);
           expect(first, update).toBe("id");
-          for (const name of rest) expect(properties, `${update}: ${name}`).toContain(name);
+          // a flow is redirected to the held items that its holders and names find or create
+          const updatable = schema.name === "flow" ? [...properties, "source", "destination", "source_name", "destination_name"] : properties;
+          for (const name of rest) expect(updatable, `${update}: ${name}`).toContain(name);
         }
         if (remove) expect(parametersOf(remove), remove).toEqual(["id", "cascade"]);
       }

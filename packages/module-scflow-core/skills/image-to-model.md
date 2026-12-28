@@ -146,8 +146,8 @@ Do not bypass approval, run MCL, generate executable scripts, or fall back to
 direct writes. If an action is missing, report the unsupported operation rather
 than inventing a tool.
 
-The two held items of a flow, so its item, never change: do not silently delete and
-recreate existing flows to reinterpret an ambiguous image.
+The item of a flow never changes: do not silently redirect or delete existing flows to
+reinterpret an ambiguous image.
 
 ## 4. Leave presentation to the host
 
