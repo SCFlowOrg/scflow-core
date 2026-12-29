@@ -137,14 +137,10 @@ describe("the module scflow:core", () => {
         const { create, update, delete: remove } = schema.crud ?? {};
         const properties = propertiesOf(schema);
         // a flow links two held items: the action also takes the holders and the item that find or create them
-        // a conversion links two held items
-        // that the action also finds or creates from the holder and the items
         const expected =
           schema.name === "flow"
             ? [...properties, "source", "destination", "item", "source_name", "destination_name"]
-            : schema.name === "conversion"
-                ? [...properties, "holder", "from_item", "to_item", "from_name", "to_name"]
-                : properties;
+            : properties;
         if (create) expect(parametersOf(create).sort(), create).toEqual([...expected].sort());
         if (update) {
           const [first, ...rest] = parametersOf(update);

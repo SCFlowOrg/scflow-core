@@ -8,7 +8,7 @@ import { setupActions } from "./actions-helpers.js";
  * nothing is written that the actions of the module would refuse.
  */
 
-const SCHEMAS = ["scope_type", "scope", "actor_type", "item_type", "flow_type", "location", "actor", "item", "route_type", "route", "route_stop", "flow", "held_item", "transformation_type", "transformation", "transformation_line", "conversion", "source", "demand", "note", "document_note"];
+const SCHEMAS = ["scope_type", "scope", "actor_type", "item_type", "flow_type", "location", "actor", "item", "route_type", "route", "route_stop", "flow", "held_item", "transformation_type", "transformation", "transformation_line", "source", "demand", "note", "document_note"];
 
 /** A network with every kind of entity, in two languages, with two plants and two lines. */
 async function network() {
@@ -41,7 +41,7 @@ async function network() {
   await run("scflow/create_transformation", { holder: "Lyon", type: "Assembly", name: "Assemble" });
   const held = (await ctx.query("held_item")).find((h) => h.item === frame.item)!;
   await run("scflow/connect_transformation_line", { transformation: "Assemble", held_item: held.id, role: "produced" });
-  await run("scflow/create_conversion", { holder: "Lyon", from_item: "Bolt", to_item: "Frame" });
+  await run("scflow/define_process", { holder: "Lyon", transformation_type: "Assembly", name: "Deburr", consumed_items: ["Bolt"], produced_items: ["Frame"] });
   await run("scflow/add_source", { holder: "Lyon", item: "Bolt", description: "Contract A" });
   await run("scflow/add_source", { holder: "Lyon", item: "Bolt", description: "Contract B" });
   await run("scflow/add_demand", { holder: "Paris", item: "Bolt" });

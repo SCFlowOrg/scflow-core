@@ -52,7 +52,7 @@ Finer detail remains reachable where a decision needs it, through [Detail In Ano
 
 *Requirement.*
 
-A network is read at one level: an actor is a single box, and no actor holds another. What happens inside it is read on the actor itself: the items it holds, its transformations and conversions, and the flows between its own held items.
+A network is read at one level: an actor is a single box, and no actor holds another. What happens inside it is read on the actor itself: the items it holds and its transformations.
 
 A site that needs a network of its own, such as the production lines and storage zones of a plant or the applications of an IT landscape, is described in another document. [Scopes](flow-model.md#scope) classify the actors of a network, such as sourcing, production or a region.
 

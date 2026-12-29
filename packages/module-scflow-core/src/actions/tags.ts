@@ -43,7 +43,7 @@ export const addTagsAction: ScflowActionDefinition<AddTagsParams, TaggedSummary>
   writes: ["annotable"],
   title: "Add tags",
   description:
-    "Appends tags to an entity of the model (actor, flow, item, scope, type, transformation, conversion...) without removing its existing tags, " +
+    "Appends tags to an entity of the model (actor, flow, item, scope, type, transformation...) without removing its existing tags, " +
     "and returns { id, tags }. Tags that the entity already carries are skipped. The entity is given by its id.",
   parameters: {
     type: "object",
@@ -69,7 +69,7 @@ export const removeTagsAction: ScflowActionDefinition<RemoveTagsParams, TaggedSu
   writes: ["annotable"],
   title: "Remove tags",
   description:
-    "Removes the given tags from an entity of the model (actor, flow, item, scope, type, transformation, conversion...) and returns { id, tags }. " +
+    "Removes the given tags from an entity of the model (actor, flow, item, scope, type, transformation...) and returns { id, tags }. " +
     "Tags that the entity does not carry are ignored. The entity is given by its id.",
   parameters: {
     type: "object",

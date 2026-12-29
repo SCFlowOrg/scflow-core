@@ -24,12 +24,15 @@ async function lyon() {
 }
 
 describe("the worked example of a plant drawn with its held items", () => {
-  it("closes the balance with the flow between two held items of the plant", async () => {
+  it("closes the balance with a transformation between two held items of the plant", async () => {
     const { run, query } = await lyon();
 
-    await run("scflow/create_flow", { source: "Lyon", source_name: "to inspect", destination: "Lyon", item: "Part A" });
+    await run("scflow/define_process", {
+      holder: "Lyon", transformation_type: "Release", name: "Release",
+      consumed_items: ["Part A"], consumed_names: ["to inspect"], produced_items: ["Part A"],
+    });
 
-    expect(await query("flow")).toHaveLength(4);
+    expect(await query("transformation")).toHaveLength(2);
     expect((await run<any>("scflow/inspect_balance", {})).open).toEqual([]);
   });
 

@@ -77,7 +77,7 @@ export const addSourceAction: ScflowActionDefinition<AddSourceParams, BoundarySu
   writes: ["held_item", "source"],
   title: "Add a source to a held item",
   description:
-    "Declares that an item enters the network at an actor or a route from outside it, with no flow, transformation or conversion behind it, " +
+    "Declares that an item enters the network at an actor or a route from outside it, with no flow or transformation behind it, " +
     "such as what a supplier delivers or the empty packaging a customer ends up with. It returns the source. " +
     "The holder holds the item afterwards: the action holds it first when it does not, and the domain of the item must be among " +
     "the domains of the holder. A held item may carry several sources, each added by its own call.",
@@ -128,7 +128,7 @@ export const addDemandAction: ScflowActionDefinition<AddDemandParams, BoundarySu
   writes: ["held_item", "demand"],
   title: "Add a demand to a held item",
   description:
-    "Declares that an item leaves the network at an actor or a route, to outside it, with no flow, transformation or conversion after it, " +
+    "Declares that an item leaves the network at an actor or a route, to outside it, with no flow or transformation after it, " +
     "such as what a customer consumes. It returns the demand. " +
     "The holder holds the item afterwards: the action holds it first when it does not, and the domain of the item must be among " +
     "the domains of the holder. A held item may carry several demands, each added by its own call.",

@@ -54,7 +54,6 @@ describe("SCFLOW schemas", () => {
       "transformation_type",
       "transformation",
       "transformation_line",
-      "conversion",
       "source",
       "demand",
       "route_type",
@@ -267,12 +266,6 @@ describe("SCFLOW schemas", () => {
     expect(names).not.toContain("name");
   });
 
-  it("gives a conversion a description and no name", () => {
-    const conversion = SCHEMAS.schemas.find((s) => s.name === "conversion") as { properties: { name: string }[] };
-    const names = conversion.properties.map((p) => p.name);
-    expect(names).toContain("description");
-    expect(names).not.toContain("name");
-  });
 
   it("refuses a flow without one of its held items", async () => {
     const { mcl, locator } = await setup();
@@ -935,7 +928,6 @@ describe("SCFLOW schemas", () => {
     "transformation_type",
     "transformation",
     "transformation_line",
-    "conversion",
     "scope",
     "location",
   ];

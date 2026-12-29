@@ -11,7 +11,7 @@ It is specific to SCFLOW documents, not a generic diagram import.
   the module `scflow:core`. If no dataset is open, ask the user to open or create
   a SCFLOW dataset first.
 - Read the relevant schemas to identify existing types, scopes, actors, items,
-  flows, conversions and transformations. Reuse matching entities; never assume
+  flows and transformations. Reuse matching entities; never assume
   that identical visual boxes are different model entities.
 - Read the attached image directly. If the image is unavailable, unreadable or
   the configured model cannot interpret images, explain that limitation and ask
@@ -69,14 +69,15 @@ Map the diagram to the simplest supported model:
   the route itself, its other end being an actor of one of its stops, and a
   transformation of the route consumes and produces items of the route or of its
   stop actors. A route and an actor never share a name.
-- A flow joins any two held items of one item, of two actors or of one actor,
+- A flow joins two held items of one item at two different actors,
   whatever their scopes. The item's domain must be supported by both actor types.
-- A simple item A-to-B change within one actor is a conversion, a shortcut for a
-  transformation, between two held items of that actor: its two items must have
-  the same domain, and `from_name` and `to_name` tell the held items apart when
-  the actor holds an item several times, such as available stock and quarantine. Use transformations and transformation lines for
-  explicitly shown processes with multiple inputs or outputs; do not infer
-  quantities, rates or process lines that the image does not establish.
+- Whatever happens within one actor is a transformation, never a flow: an item
+  turned into another, or moved from one stock to another, such as available
+  stock put in quarantine. Create it with `scflow/define_process`, with one
+  consumed and one produced item, `consumed_names` and `produced_names` telling
+  the held items apart when the actor holds an item several times. A process
+  with several inputs or outputs is one transformation with a line for each; do
+  not infer quantities, rates or process lines that the image does not establish.
 - Where an item enters the network at an actor with nothing behind it, or leaves
   it with nothing after it, declare the boundary: a **source** on what a supplier
   delivers, a **demand** on what a customer consumes. One actor may hold both for
@@ -84,7 +85,7 @@ Map the diagram to the simplest supported model:
   source of its empty packaging. When the image shows what a customer consumes
   turning into what it ends with, a transformation says it better. Every held
   item needs an entry and an exit, whether a flow, a transformation line, a
-  conversion, a source or a demand.
+  source or a demand.
 
 Extraction hints:
 
@@ -106,7 +107,7 @@ Extraction hints:
 
 Ask a concise, grouped clarification only when uncertainty affects identity,
 scopes, flow direction, item/domain compatibility or the choice between a
-flow and a conversion. Leave unreadable labels and unsupported details unresolved
+flow between two actors and a transformation within one. Leave unreadable labels and unsupported details unresolved
 instead of silently assigning invented values. Respect project-specific
 instructions over this methodology.
 
@@ -123,7 +124,6 @@ Typical business actions include:
 - `scflow/create_item_type`, `scflow/create_item`, `scflow/hold_item`;
 - `scflow/create_flow_type`, then `scflow/create_flow` with its `item`, its optional
   `type`, and `source_name` and `destination_name` for a named held item;
-- `scflow/create_conversion`;
 - `scflow/add_source` and `scflow/add_demand`, whose `holder` is an actor or a
   route, which hold the item there when it is not held yet;
 - `scflow/create_route_type`, then `scflow/create_route_from_flows` for flows
@@ -135,7 +135,7 @@ Typical business actions include:
 Refer to an existing entity by its name, never by an id you were not given. Actor names are
 unique; a transformation that shares its name is written `Lyon / Assembly`, and when an action
 reports an ambiguous name, choose among the candidates it lists. A transformation always needs a
-name that you choose, and a flow or a conversion has none: its description says what else there is
+name that you choose, and a flow has none: its description says what else there is
 to say.
 
 Create prerequisites before dependent entities. When a batch of actions is

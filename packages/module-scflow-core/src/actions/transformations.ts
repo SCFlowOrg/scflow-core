@@ -1,5 +1,5 @@
-import { type Instance } from "./refs.js";
-import { cascadeParam, unique, tagsParam, type ActionAccess, type ScflowActionDefinition, localizedTextParam, refParam, referenceHint, textParam } from "./params.js";
+import { loadInstance, type Instance } from "./refs.js";
+import { cascadeParam, unique, tagsParam, type ActionAccess, type ScflowActionDefinition, localizedTextParam, nullableLocalizedTextParam, refParam, referenceHint, textParam } from "./params.js";
 import { deleteById } from "./delete-impact.js";
 import { holdItem } from "./items.js";
 import { localizedText } from "./text.js";
@@ -48,6 +48,39 @@ export interface DefineProcessParams {
 export interface DeleteTransformationParams {
   id: string;
   cascade?: boolean;
+}
+
+/** Parameters of `scflow/update_transformation`. */
+export interface UpdateTransformationParams {
+  id: string;
+  name?: string;
+  description?: Text | null;
+  tags?: string[];
+}
+
+/** Parameters of `scflow/move_transformation_line`. */
+export interface MoveTransformationLineParams {
+  id: string;
+  transformation: string;
+}
+
+/** Parameters of `scflow/disconnect_transformation_line`. */
+export interface DisconnectTransformationLineParams {
+  id: string;
+  cascade?: boolean;
+}
+
+/** The result of `scflow/move_transformation_line`. */
+export interface MovedTransformationLine extends TransformationLineSummary {
+  /** The transformation the line left, when the move deleted it. */
+  deleted_transformation?: string;
+}
+
+/** The result of `scflow/disconnect_transformation_line`. */
+export interface DisconnectedTransformationLine {
+  id: string;
+  /** The transformation of the line, when the removal deleted it. */
+  deleted_transformation?: string;
 }
 
 /** Parameters of `scflow/delete_transformation_type`. */
@@ -202,6 +235,128 @@ export const connectTransformationLineAction: ScflowActionDefinition<
   },
 };
 
+/** Changes a transformation; see `scflow/update_transformation` in the topic `scflow/actions`. */
+export const updateTransformationAction: ScflowActionDefinition<UpdateTransformationParams, TransformationSummary> = {
+  id: "scflow/update_transformation",
+  writes: ["transformation"],
+  title: "Update a transformation",
+  description:
+    "Changes the name, the description or the tags of a transformation and returns it. Only the given properties change; " +
+    "null clears the description, and tags replaces the whole list. The name stays unique among the transformations of the actor or route. " +
+    "The type and the holder of a transformation never change.",
+  parameters: {
+    type: "object",
+    properties: {
+      id: refParam("transformation", "Id or name of the transformation to update."),
+      name: textParam("New name of the transformation."),
+      description: nullableLocalizedTextParam(
+        "New Markdown description; each given language replaces the same language, the others are kept. null removes the description.",
+      ),
+      tags: tagsParam("New tags; they replace the current ones."),
+    },
+    required: ["id"],
+    minProperties: 2,
+    additionalProperties: false,
+  },
+  async run(params, context) {
+    const patch: Record<string, unknown> = {};
+    if (params.name !== undefined) {
+      patch.name = params.name;
+    }
+    if (params.description !== undefined) {
+      patch.description = params.description === null ? null : { set: await localizedText(context, params.description) };
+    }
+    const tags = unique(params.tags);
+    if (tags !== undefined) {
+      patch.tags = tags;
+    }
+    const { after } = await context.runCommand(context.locator, {
+      kind: "update",
+      schema: "scflow.transformation",
+      filters: { id: params.id },
+      input: patch,
+    });
+    return summarizeTransformation(context, after[0] as unknown as Instance);
+  },
+};
+
+/** Moves a line to another transformation; see `scflow/move_transformation_line` in the topic `scflow/actions`. */
+export const moveTransformationLineAction: ScflowActionDefinition<MoveTransformationLineParams, MovedTransformationLine> = {
+  id: "scflow/move_transformation_line",
+  writes: ["transformation", "transformation_line"],
+  destructive: true,
+  title: "Move a transformation line",
+  description:
+    "Moves an input or an output to another transformation, with its notes and tags, and returns the line. " +
+    "The new transformation must be one that may reference the held item of the line. When it already has a line for that held item and role, " +
+    "the moved line is deleted with its notes and the existing one is returned. The transformation the line leaves is deleted, with its other lines, " +
+    "when no line of the same role remains in it, so it has no input or no output left; its id is then returned as deleted_transformation.",
+  parameters: {
+    type: "object",
+    properties: {
+      id: refParam("transformation_line", "Id of the line to move."),
+      transformation: refParam("transformation", "Id or name of the transformation that takes the line."),
+    },
+    required: ["id", "transformation"],
+    additionalProperties: false,
+  },
+  async run(params, context) {
+    const line = await loadInstance(context, "scflow.transformation_line", params.id);
+    const source = line.transformation as string;
+    if (source === params.transformation) {
+      return summarizeLine(line);
+    }
+    const { after: same } = await context.runCommand(context.locator, {
+      kind: "query",
+      schema: "scflow.transformation_line",
+      filters: { transformation: params.transformation, held_item: line.held_item, role: line.role },
+    });
+    let moved: Instance;
+    if (same.length > 0) {
+      moved = same[0] as unknown as Instance;
+      await deleteById(context, "scflow.transformation_line", line.id);
+    } else {
+      const { after } = await context.runCommand(context.locator, {
+        kind: "update",
+        schema: "scflow.transformation_line",
+        filters: { id: line.id },
+        input: { transformation: params.transformation },
+      });
+      moved = after[0] as unknown as Instance;
+    }
+    return { ...summarizeLine(moved), ...(await deleteIfEmptied(context, source, line.role as string)) };
+  },
+};
+
+/** Deletes a line; see `scflow/disconnect_transformation_line` in the topic `scflow/actions`. */
+export const disconnectTransformationLineAction: ScflowActionDefinition<
+  DisconnectTransformationLineParams,
+  DisconnectedTransformationLine
+> = {
+  id: "scflow/disconnect_transformation_line",
+  writes: ["transformation", "transformation_line"],
+  destructive: true,
+  title: "Disconnect a transformation line",
+  description:
+    "Deletes an input or an output of a transformation, with its notes, and returns its id. The held item is kept. " +
+    "The transformation is deleted, with its other lines, when no line of the same role remains in it, so it has no input or no output left; " +
+    "its id is then returned as deleted_transformation. The cascade parameter is accepted for consistency with the other delete actions and changes nothing.",
+  parameters: {
+    type: "object",
+    properties: {
+      id: refParam("transformation_line", "Id of the line to delete."),
+      cascade: cascadeParam("Has no effect: the notes of a line are always deleted with it."),
+    },
+    required: ["id"],
+    additionalProperties: false,
+  },
+  async run(params, context) {
+    const line = await loadInstance(context, "scflow.transformation_line", params.id);
+    await deleteById(context, "scflow.transformation_line", line.id);
+    return { id: line.id, ...(await deleteIfEmptied(context, line.transformation as string, line.role as string)) };
+  },
+};
+
 /** Defines a whole process in one step; see `scflow/define_process` in the topic `scflow/actions`. */
 export const defineProcessAction: ScflowActionDefinition<DefineProcessParams, DefinedProcess> = {
   id: "scflow/define_process",
@@ -211,6 +366,8 @@ export const defineProcessAction: ScflowActionDefinition<DefineProcessParams, De
     "Creates a named transformation of a given type at an actor or a route, makes it hold the consumed and produced items that it does not " +
     "hold yet, and attaches a line for each of them, in one step. Every item must be in a domain of the holder. " +
     "For a route that transforms the item of a stop, connect that held item with scflow/connect_transformation_line. " +
+    "It is also how one held item of an actor or a route becomes or is moved to another, such as available stock put in quarantine: " +
+    "one consumed and one produced item, told apart by consumed_names and produced_names. " +
     "A transformation type that does not exist is created from its name and returned as created_type. " +
     "Returns the transformation and its lines.",
   parameters: {
@@ -318,6 +475,9 @@ export const TRANSFORMATION_ACTIONS = [
   defineProcessAction,
   deleteTransformationAction,
   deleteTransformationTypeAction,
+  updateTransformationAction,
+  moveTransformationLineAction,
+  disconnectTransformationLineAction,
 ] as const;
 
 /** Creates a transformation. */
@@ -332,7 +492,10 @@ async function insertTransformation(
     schema: "scflow.transformation",
     input: { ...extra, type, holder },
   });
-  const transformation = after[0] as unknown as Instance;
+  return summarizeTransformation(context, after[0] as unknown as Instance);
+}
+
+async function summarizeTransformation(context: ActionAccess, transformation: Instance): Promise<TransformationSummary> {
   return {
     id: transformation.id,
     name: transformation.name as string,
@@ -340,6 +503,18 @@ async function insertTransformation(
     type: transformation.type as string,
     holder: transformation.holder as string,
   };
+}
+
+/** Deletes a transformation that has no line of `role` left, and says so. */
+async function deleteIfEmptied(context: ActionAccess, transformation: string, role: string): Promise<{ deleted_transformation?: string }> {
+  const { after } = await context.runCommand(context.locator, {
+    kind: "query",
+    schema: "scflow.transformation_line",
+    filters: { transformation, role },
+  });
+  if (after.length > 0) return {};
+  await deleteById(context, "scflow.transformation", transformation);
+  return { deleted_transformation: transformation };
 }
 
 /** Returns the line of a transformation for a held item and a role, and creates it when it does not exist. */

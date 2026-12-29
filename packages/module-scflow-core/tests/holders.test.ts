@@ -86,7 +86,7 @@ describe("a flow with an end held by a route", () => {
     await run("scflow/create_route", { name: "Van", route_type: "Road" });
     await run("scflow/add_route_stop", { route: "Van", actor: "Depot" });
     await expect(run("scflow/set_flow_route", { id: flow.id, route: "Van" })).rejects.toMatchObject(refusedBy("flow_route_source"));
-    await expect(run("scflow/create_flow", { source: "Truck", destination: "Truck", item: "Pallet", destination_name: "bis" })).rejects.toMatchObject({ code: "rule_violation" });
+    await expect(run("scflow/create_flow", { source: "Truck", destination: "Truck", item: "Pallet", destination_name: "bis" })).rejects.toThrow(/different holders/);
   });
 
   it("has no lead time on the route", async () => {
@@ -119,10 +119,9 @@ describe("a transformation of a route", () => {
 });
 
 describe("a flow between actors without a route", () => {
-  it("is accepted and listed; a flow inside one actor is not", async () => {
+  it("is accepted and listed", async () => {
     const { run, plant, depot } = await world();
     const missing = await run("scflow/create_flow", { source: "Plant", destination: "Depot", item: "Pallet" });
-    await run("scflow/create_flow", { source: "Plant", destination: "Plant", item: "Pallet", destination_name: "quarantine" });
     await run("scflow/create_flow", { source: "Truck", destination: "Depot", item: "Pallet" });
     const result = await run("scflow/inspect_missing_routes", {});
     expect(result.complete).toBe(false);

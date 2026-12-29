@@ -2,7 +2,6 @@ import type { ActionAccess, ScflowActionDefinition } from "./params.js";
 import { ACTOR_ACTIONS } from "./actors.js";
 import { BALANCE_ACTIONS } from "./balance.js";
 import { BOUNDARY_ACTIONS } from "./boundaries.js";
-import { CONVERSION_ACTIONS } from "./conversions.js";
 import { FLOW_ACTIONS } from "./flows.js";
 import { INSPECT_ACTIONS } from "./inspect.js";
 import { ITEM_ACTIONS } from "./items.js";
@@ -29,7 +28,6 @@ export const ACTIONS: readonly ScflowAction[] = [
   ...ROUTE_ACTIONS,
   ...ITEM_ACTIONS,
   ...TRANSFORMATION_ACTIONS,
-  ...CONVERSION_ACTIONS,
   ...BOUNDARY_ACTIONS,
   ...NOTE_ACTIONS,
   ...DOCUMENT_NOTE_ACTIONS,
@@ -74,12 +72,6 @@ export type {
   RemoveDemandParams,
   RemoveSourceParams,
 } from "./boundaries.js";
-export type {
-  ConversionSummary,
-  CreateConversionParams,
-  DeleteConversionParams,
-  UpdateConversionParams,
-} from "./conversions.js";
 export type {
   InspectMissingRoutesParams,
   InspectMissingRoutesResult,
@@ -150,7 +142,12 @@ export type {
   DefinedProcess,
   DeleteTransformationParams,
   DeleteTransformationTypeParams,
+  DisconnectTransformationLineParams,
+  DisconnectedTransformationLine,
+  MoveTransformationLineParams,
+  MovedTransformationLine,
   TransformationLineSummary,
   TransformationSummary,
   TransformationTypeSummary,
+  UpdateTransformationParams,
 } from "./transformations.js";

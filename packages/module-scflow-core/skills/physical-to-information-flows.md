@@ -16,7 +16,7 @@ language; action ids stay as written here.
   SCFLOW model, one that uses the module `scflow:core`. If no dataset is open, ask
   the user to open or create a SCFLOW dataset first.
 - Read the actors, their types and scopes, the items held at each actor, the
-  flows and the items they carry, the conversions and the transformations.
+  flows and the items they carry, the transformations.
 - **Stop when the physical network is empty**: when no flow carries a `physical`
   item, say so and stop. Information flows are derived from a physical network,
   never invented without one. Suggest building the physical network first, from
@@ -138,13 +138,12 @@ unless the user asks for them.
   `destination_name` points at a named held item. The item's domain must be among the domains of both ends: check the
   actor types before creating the flow. An end may also be a route, which then
   carries the flow: derive information flows between actors.
-- **Conversions and transformations.** A one-to-one change of an order is a
-  conversion with `scflow/create_conversion`, between two held items of one actor: a customer order turned into a
-  production order at the order desk. A step that combines several inputs is a
-  transformation: the supply planner consuming a forecast and a stock status and
-  producing replenishment orders, or the S&OP committee consuming the demand and
-  supply plans and producing the S&OP plan. Use `scflow/define_process`, after
-  creating its type with `scflow/create_transformation_type`.
+- **Transformations.** What happens within one actor is a transformation, never
+  a flow: a customer order turned into a production order at the order desk, or
+  the supply planner consuming a forecast and a stock status and producing
+  replenishment orders, or the S&OP committee consuming the demand and supply
+  plans and producing the S&OP plan. Use `scflow/define_process`, after creating
+  its type with `scflow/create_transformation_type`.
 - Keep lead times, cadences, assumptions and the reasoning for each choice as
   notes with `scflow/add_note`.
 
@@ -156,7 +155,7 @@ offered to this assistant, and inspect their current parameter schemas rather
 than guessing fields.
 
 Create prerequisites before dependent entities: scopes and types, then items,
-actors, held items, flows, conversions and transformations. When a batch of
+actors, held items, flows and transformations. When a batch of
 actions is offered, make the whole change as one approved batch rather than with
 several action calls in the same answer, and write its steps as its description
 says. Do not bypass approval, run MCL, generate executable scripts, or fall back

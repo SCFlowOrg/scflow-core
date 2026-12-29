@@ -86,10 +86,6 @@ erDiagram
         string id PK
         string name
     }
-    CONVERSION {
-        string id PK
-        localized_markdown description
-    }
     SOURCE {
         string id PK
         localized_markdown description
@@ -143,8 +139,6 @@ erDiagram
     HOLDER ||--o{ TRANSFORMATION : "owns (transformations)"
     TRANSFORMATION ||--|{ TRANSFORMATION_LINE : "owns (lines)"
     HELD_ITEM ||--o{ TRANSFORMATION_LINE : "held_item"
-    HELD_ITEM ||--o{ CONVERSION : "from_held_item"
-    HELD_ITEM ||--o{ CONVERSION : "to_held_item"
     HELD_ITEM ||--o{ SOURCE : "owns (sources)"
     HELD_ITEM ||--o{ DEMAND : "owns (demands)"
     SCOPE |o--o{ ACTOR : "scope (actors)"
@@ -286,9 +280,8 @@ Each schema names the business action that takes the place of a generated CRUD o
 | `item` | `scflow/create_item` | `scflow/update_item` | `scflow/delete_item` |
 | `held_item` | `scflow/hold_item` | generated | `scflow/release_held_item` |
 | `transformation_type` | `scflow/create_transformation_type` | generated | `scflow/delete_transformation_type` |
-| `transformation` | `scflow/create_transformation` | generated | `scflow/delete_transformation` |
-| `transformation_line` | `scflow/connect_transformation_line` | generated | generated |
-| `conversion` | `scflow/create_conversion` | `scflow/update_conversion` | `scflow/delete_conversion` |
+| `transformation` | `scflow/create_transformation` | `scflow/update_transformation` | `scflow/delete_transformation` |
+| `transformation_line` | `scflow/connect_transformation_line` | generated | `scflow/disconnect_transformation_line` |
 | `source` | generated | generated | `scflow/remove_source` |
 | `demand` | generated | generated | `scflow/remove_demand` |
 | `route_type` | `scflow/create_route_type` | generated | `scflow/delete_route_type` |
@@ -298,7 +291,7 @@ Each schema names the business action that takes the place of a generated CRUD o
 | `scope` | `scflow/create_scope` | `scflow/update_scope` | `scflow/delete_scope` |
 | `document_note` | `scflow/add_document_note` | `scflow/update_document_note` | `scflow/remove_document_note` |
 
-The generated create of a `source` or a `demand` takes the id of the `held_item`. `scflow/add_source` and `scflow/add_demand` take a holder and an item by name instead, hold the item when the holder does not hold it yet, and add the source or the demand, so a caller declares a boundary in one call. `scflow/create_flow` takes a source holder, a destination holder and an item, with `source_name` and `destination_name` for named held items, and holds what is missing at each end, as `scflow/add_source` does; it takes as well `from_held_item` and `to_held_item`, two held items that exist, which is how a sheet writes a flow, and the two forms are never mixed. The item of a flow is the item of its held items, so no action sets it. The `transformation_type` of `scflow/define_process` may name a type that does not exist: the action creates it, with that name in the source language, in the same step, and returns it as `created_type`; a type has no other required property. An id that designates no type, and a name that designates several, are refused. `scflow/define_process` takes `consumed_names` and `produced_names`, aligned with `consumed_items` and `produced_items`, for the name of the held item of each line. `scflow/create_conversion` takes a holder, a source item and a target item, with `from_name` and `to_name` for named held items, and holds what is missing at the holder, as `scflow/create_flow` does; it takes as well `from_held_item` and `to_held_item`, two held items that exist, which is how a sheet writes a conversion, and the two forms are never mixed. The item and the holder of a conversion are the item and the holder of its held items, so no action sets them. The `route` of a `flow` is `updated_by` `scflow/set_flow_route`, which checks that the route serves the flow (see [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions)). The actions of `route_stop` number the stops of a route from 1, with no gap. When an end of a new flow is held by a route, `scflow/create_flow` gives the flow that route. Deleting an actor deletes its stops and may leave a gap, which the next action on the stops of the route closes; a gap changes no order. The actions of `document_note` number the document notes from 1, with no gap.
+The generated create of a `source` or a `demand` takes the id of the `held_item`. `scflow/add_source` and `scflow/add_demand` take a holder and an item by name instead, hold the item when the holder does not hold it yet, and add the source or the demand, so a caller declares a boundary in one call. `scflow/create_flow` takes a source holder, a destination holder and an item, with `source_name` and `destination_name` for named held items, and holds what is missing at each end, as `scflow/add_source` does; it takes as well `from_held_item` and `to_held_item`, two held items that exist, which is how a sheet writes a flow, and the two forms are never mixed. The item of a flow is the item of its held items, so no action sets it. The `transformation_type` of `scflow/define_process` may name a type that does not exist: the action creates it, with that name in the source language, in the same step, and returns it as `created_type`; a type has no other required property. An id that designates no type, and a name that designates several, are refused. `scflow/define_process` takes `consumed_names` and `produced_names`, aligned with `consumed_items` and `produced_items`, for the name of the held item of each line. `scflow/move_transformation_line` moves a line to another transformation, and `scflow/disconnect_transformation_line` removes it; both delete the transformation that the removal leaves with no consumed or no produced line, where it had one (see [Transformation Lines](implementation.md#transformation-lines)). The `route` of a `flow` is `updated_by` `scflow/set_flow_route`, which checks that the route serves the flow (see [Route Rules Checked By Actions](implementation.md#route-rules-checked-by-actions)). The actions of `route_stop` number the stops of a route from 1, with no gap. When an end of a new flow is held by a route, `scflow/create_flow` gives the flow that route. Deleting an actor deletes its stops and may leave a gap, which the next action on the stops of the route closes; a gap changes no order. The actions of `document_note` number the document notes from 1, with no gap.
 
 ## Deletion
 
@@ -324,12 +317,11 @@ An instance has a generated id that no interface shows; a person, a script or an
 - **Descriptions** stay `localized_markdown`.
 - **The same name may repeat** where the real world repeats it: two actors each have an `Assembly` transformation. Its qualified name is `Lyon / Assembly`, and a reference is its shortest unambiguous end, `Assembly` or `Lyon / Assembly`. A name cannot contain `/`. Two holders never have the same name, so an actor and a route do not either, nor two scopes.
 - **A flow has no name.** Its two held items and its route identify it, through the `unique` group `flow_unique`. What else there is to say goes in its description. A group with an empty relation does not count, so the rule refuses a second flow between the same two held items on the same route only when the route is set; see [Needs Of The Language](implementation.md#needs-of-the-language).
-- **A conversion has no name.** Its `from_held_item` and `to_held_item` identify it, through the `unique` group `conversion_unique`, and what else there is to say goes in its description.
 - **A transformation has a name that its author writes**, with no default: two transformations of one type would otherwise share a name, and a localized text would flow into a name that is not localized.
 - **A source and a demand have no name and no `unique` group**, because a held item may carry several of each. They are reached by id, and a tool that reads or writes the whole dataset finds one by its id.
 - **`held_item`, `route_stop`, `transformation_line` and `note`** have no `name_scope`. They are reached through their owner and the properties of their `unique` group, or by id. The optional `name` of a `held_item` is one of these properties: it may be empty, and it is not a name in the sense of this section. A note has no `unique` group: its annotated entity and its content are what tell two notes apart.
 - **A document note has a `title`, not a `name`.** Two document notes may share a title, and a document note is reached by its id.
-- **A schema without a name is identified by its `unique` group**: `flow_unique`, `conversion_unique`, `held_item_unique`, `transformation_line_unique`, `route_stop_sequence_unique` and `document_note_position_unique`. A tool that reads or writes the whole dataset, such as a spreadsheet, finds an instance of these schemas by the values of that group.
+- **A schema without a name is identified by its `unique` group**: `flow_unique`, `held_item_unique`, `transformation_line_unique`, `route_stop_sequence_unique` and `document_note_position_unique`. A tool that reads or writes the whole dataset, such as a spreadsheet, finds an instance of these schemas by the values of that group.
 - **`shared_by_name`** is used by no schema of this module: it is reserved to the meta-model.
 
 ## annotable
@@ -509,9 +501,9 @@ checks:
   - name: flow_same_item
     message: the two held items of a flow must carry the same item
     require: { from_held_item.item: { eq: "${this.to_held_item.item}" } }
-  - name: flow_distinct_held_items
-    message: a flow must link two different held items
-    require: { from_held_item: { ne: "${this.to_held_item}" } }
+  - name: flow_distinct_holders
+    message: a flow must link two different holders
+    require: { from_held_item.holder: { ne: "${this.to_held_item.holder}" } }
   - name: flow_route_source
     message: a flow that leaves a route travels on that route and reaches an actor
     when: { from_held_item.holder.route_type: { exists: true } }
@@ -667,7 +659,7 @@ properties:
     description: Tells apart the held items of one item at one holder, such as available stock and quarantine. Empty by default.
 ```
 
-Per [Held Item](flow-model.md#held-item). Shared with an id key. `transformation_lines` is generated from `transformation_line`, `sources` from `source`, `demands` from `demand`, `outgoing_flows` and `incoming_flows` from the two relations of `flow`, and `outgoing_conversions` and `incoming_conversions` from the two relations of `conversion`. `checks` and `unique` state the [network rules](implementation.md#network-rules) `held_item_domain` and `held_item_unique`; a holder is an actor or a route, so one of the two branches of `held_item_domain` reads nothing. `name` is a plain string, empty when unset, so an unnamed held item is the one of its holder and its item that `held_item_unique` allows. It is not a `name_scope`: it may be empty, and the held item is reached through its holder.
+Per [Held Item](flow-model.md#held-item). Shared with an id key. `transformation_lines` is generated from `transformation_line`, `sources` from `source`, `demands` from `demand`, and `outgoing_flows` and `incoming_flows` from the two relations of `flow`. `checks` and `unique` state the [network rules](implementation.md#network-rules) `held_item_domain` and `held_item_unique`; a holder is an actor or a route, so one of the two branches of `held_item_domain` reads nothing. `name` is a plain string, empty when unset, so an unnamed held item is the one of its holder and its item that `held_item_unique` allows. It is not a `name_scope`: it may be empty, and the held item is reached through its holder.
 
 ## transformation_type
 
@@ -756,49 +748,6 @@ properties:
 ```
 
 Per [Transformation](flow-model.md#transformation). Shared with an id key. `held_item` references a held item of the transformation's holder or, for a transformation of a route, of an actor of its stops, per the rule `transformation_line_holder`: a line whose held item another holder holds needs a stop of the transformation's route at that holder, and no stop names an actor as its route. Removing the stop that a line depends on is refused. And `transformation_line_unique` gives a transformation at most one line for a held item and a role.
-
-## conversion
-
-*Schema.*
-
-```yaml
-name: conversion
-extends: annotable
-description: A conversion of one held item into another held item of the same holder
-checks:
-  - name: conversion_same_holder
-    message: the two held items of a conversion must belong to the same holder
-    require: { from_held_item.holder: { eq: "${this.to_held_item.holder}" } }
-  - name: conversion_distinct_held_items
-    message: a conversion must link two different held items
-    require: { from_held_item: { ne: "${this.to_held_item}" } }
-  - name: conversion_item_domain
-    message: the two items of a conversion must be in the same domain
-    require: { from_held_item.item.type.domain: { eq: "${this.to_held_item.item.type.domain}" } }
-unique:
-  - name: conversion_unique
-    message: two held items have at most one conversion between them
-    properties: [from_held_item, to_held_item]
-properties:
-  - name: description
-    type: localized_markdown
-  - name: from_held_item
-    type: held_item
-    on_delete: confirm
-    mandatory:
-    constant:
-    inverse_name: outgoing_conversions
-    inverse_is_array:
-  - name: to_held_item
-    type: held_item
-    on_delete: confirm
-    mandatory:
-    constant:
-    inverse_name: incoming_conversions
-    inverse_is_array:
-```
-
-Per [Conversion](flow-model.md#conversion). A conversion has no name (see [Names](#names)); `conversion_unique` identifies it. The holder of a conversion is the holder of its held items, `from_held_item.holder`, the item it consumes is `from_held_item.item` and the item it produces is `to_held_item.item`; none is stored, and a rule, a filter or a query reads them as a path. `conversion_same_holder` says the two held items are the held items of one holder, `conversion_distinct_held_items` that they are two, and `conversion_item_domain` that the two items have the same domain. A conversion has no owner among the instances: it is deleted with either of its held items.
 
 ## source
 

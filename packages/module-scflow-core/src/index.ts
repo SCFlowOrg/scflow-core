@@ -1,8 +1,6 @@
 import { SCALAR_TYPES, SCHEMA_LIST } from "./schemas.generated.js";
 
 export { createActor } from "./actors.js";
-export { createConversion, createConversionBetween } from "./conversions.js";
-export type { CreateConversionInput, CreateConversionBetweenInput } from "./conversions.js";
 export type { CreateActorInput } from "./actors.js";
 export { createFlow, createFlowBetween, getCommonFlowDomains } from "./flows.js";
 export type { CreateFlowInput, FlowEndsInput } from "./flows.js";
@@ -13,7 +11,6 @@ export { flowsWithoutRoute, planMissingRoutes } from "./missing-routes.js";
 export type { MissingRouteInput, MissingRouteNetwork, MissingRoutePlan } from "./missing-routes.js";
 export type {
   BalanceBoundary,
-  BalanceConversion,
   BalanceFlow,
   BalanceHeldItem,
   BalanceLine,
@@ -56,10 +53,8 @@ export type {
   ActorTypeSummary,
   AddNoteParams,
   ConnectTransformationLineParams,
-  ConversionSummary,
   CreateActorParams,
   CreateActorTypeParams,
-  CreateConversionParams,
   CreateFlowParams,
   CreateFlowTypeParams,
   CreateItemParams,
@@ -72,7 +67,6 @@ export type {
   DefinedProcess,
   DeleteActorParams,
   DeleteActorTypeParams,
-  DeleteConversionParams,
   DeleteFlowParams,
   DeleteFlowTypeParams,
   DeleteImpactResult,
@@ -83,6 +77,10 @@ export type {
   DeleteTargetSchema,
   DeleteTransformationParams,
   DeleteTransformationTypeParams,
+  DisconnectTransformationLineParams,
+  DisconnectedTransformationLine,
+  MoveTransformationLineParams,
+  MovedTransformationLine,
   FindNotesParams,
   FlowSummary,
   FlowTypeSummary,
@@ -100,9 +98,9 @@ export type {
   TransformationLineSummary,
   TransformationSummary,
   TransformationTypeSummary,
+  UpdateTransformationParams,
   UpdateActorParams,
   UpdateScopeParams,
-  UpdateConversionParams,
   UpdateItemParams,
   UpdateNoteParams,
 } from "./actions/index.js";

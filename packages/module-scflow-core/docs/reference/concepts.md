@@ -115,16 +115,6 @@ Extends `annotable`.
 - `role`: consumed | produced
 - `held_item`: → held_item (required, inverse `transformation_lines`)
 
-### conversion
-
-A conversion of one held item into another held item of the same holder.
-
-Extends `annotable`.
-
-- `description`: localized_markdown
-- `from_held_item`: → held_item (required, inverse `outgoing_conversions`)
-- `to_held_item`: → held_item (required, inverse `incoming_conversions`)
-
 ### source
 
 A place where a held item enters the network from outside it.
