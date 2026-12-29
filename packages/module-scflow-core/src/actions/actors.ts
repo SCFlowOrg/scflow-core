@@ -303,7 +303,7 @@ export const createActorAction: ScflowActionDefinition<CreateActorParams, ActorS
   description:
     "Creates an actor of a given type in the network, optionally with a scope and at a location, and returns it. " +
     "The scope classifies the actor, such as sourcing, production or a region; neither the scope nor the location has a default. " +
-    "An actor holds no actor: what happens inside it is its held items, transformations, conversions and the flows between its own held items.",
+    "An actor holds no actor: what happens inside it is its held items and transformations.",
   parameters: {
     type: "object",
     properties: {
@@ -396,18 +396,18 @@ export const updateActorAction: ScflowActionDefinition<UpdateActorParams, ActorS
 /** Deletes an actor; see `scflow/delete_actor` in the topic `scflow/actions`. */
 export const deleteActorAction: ScflowActionDefinition<DeleteActorParams, { id: string }> = {
   id: "scflow/delete_actor",
-  writes: ["actor", "flow", "held_item", "source", "demand", "transformation", "transformation_line", "conversion", "route_stop"],
+  writes: ["actor", "flow", "held_item", "source", "demand", "transformation", "transformation_line", "route_stop"],
   destructive: true,
   title: "Delete an actor",
   description:
-    "Deletes an actor. It is refused while flows, held items, transformations, conversions or stops of routes reference the actor, unless cascade is true, " +
-    "which deletes the flows that leave or reach its held items, the items it holds, its transformations and conversions, the stops of routes at it, " +
+    "Deletes an actor. It is refused while flows, held items, transformations or stops of routes reference the actor, unless cascade is true, " +
+    "which deletes the flows that leave or reach its held items, the items it holds, its transformations, the stops of routes at it, " +
     "and the notes of every deleted entity.",
   parameters: {
     type: "object",
     properties: {
       id: refParam("actor", "Id or name of the actor to delete."),
-      cascade: cascadeParam("When true, also deletes the flows of the held items, the held items, the transformations, the conversions and the notes."),
+      cascade: cascadeParam("When true, also deletes the flows of the held items, the held items, the transformations and the notes."),
     },
     required: ["id"],
     additionalProperties: false,
@@ -421,7 +421,7 @@ export const deleteActorAction: ScflowActionDefinition<DeleteActorParams, { id: 
 /** Deletes an actor type; see `scflow/delete_actor_type` in the topic `scflow/actions`. */
 export const deleteActorTypeAction: ScflowActionDefinition<DeleteActorTypeParams, { id: string }> = {
   id: "scflow/delete_actor_type",
-  writes: ["actor", "flow", "held_item", "source", "demand", "transformation", "transformation_line", "conversion", "route_stop", "actor_type"],
+  writes: ["actor", "flow", "held_item", "source", "demand", "transformation", "transformation_line", "route_stop", "actor_type"],
   destructive: true,
   title: "Delete an actor type",
   description:

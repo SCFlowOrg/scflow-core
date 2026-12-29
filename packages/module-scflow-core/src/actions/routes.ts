@@ -215,7 +215,7 @@ export const createRouteTypeAction: ScflowActionDefinition<CreateRouteTypeParams
 /** Deletes a route type; see `scflow/delete_route_type` in the topic `scflow/actions`. */
 export const deleteRouteTypeAction: ScflowActionDefinition<DeleteRouteTypeParams, { id: string }> = {
   id: "scflow/delete_route_type",
-  writes: ["route_type", "route", "route_stop", "flow", "held_item", "source", "demand", "transformation", "transformation_line", "conversion"],
+  writes: ["route_type", "route", "route_stop", "flow", "held_item", "source", "demand", "transformation", "transformation_line"],
   destructive: true,
   title: "Delete a route type",
   description:
@@ -311,7 +311,7 @@ export const updateRouteAction: ScflowActionDefinition<UpdateRouteParams, RouteS
 /** Deletes a route; see `scflow/delete_route` in the topic `scflow/actions`. */
 export const deleteRouteAction: ScflowActionDefinition<DeleteRouteParams, { id: string }> = {
   id: "scflow/delete_route",
-  writes: ["route", "route_stop", "flow", "held_item", "source", "demand", "transformation", "transformation_line", "conversion"],
+  writes: ["route", "route_stop", "flow", "held_item", "source", "demand", "transformation", "transformation_line"],
   destructive: true,
   title: "Delete a route",
   description:

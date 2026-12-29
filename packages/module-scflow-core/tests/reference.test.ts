@@ -44,7 +44,7 @@ describe("the reference topics of scflow:core", () => {
     for (const name of referred) expect(names?.body).toContain(`| \`${name}\` |`);
     expect(names?.body).toContain("| `actor` | plain text | the dataset | `<actor>` |");
     expect(names?.body).toContain("| `transformation` | plain text | the first of `holder` that is set | `<holder> / <transformation>` |");
-    for (const unnamed of ["flow", "conversion", "held_item", "route_stop"]) expect(names?.body).not.toContain(`| \`${unnamed}\` |`);
+    for (const unnamed of ["flow", "held_item", "route_stop"]) expect(names?.body).not.toContain(`| \`${unnamed}\` |`);
   });
 
   it("cover every action and every non-abstract schema", () => {

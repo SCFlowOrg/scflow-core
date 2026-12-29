@@ -14,9 +14,9 @@ async function withUsages() {
   const drill = await create("item", { name: "Drill", type: toolType });
   const heldBolt = await create("held_item", { holder: a.id, item: bolt });
   const heldNut = await create("held_item", { holder: a.id, item: nut });
-  // a flow links two held items: the second one of each item is named, so that one actor holds the item twice
-  const heldBolt2 = await create("held_item", { holder: a.id, item: bolt, name: "out" });
-  const heldNut2 = await create("held_item", { holder: a.id, item: nut, name: "out" });
+  // a flow links two holders: the second held item of each item is at the other actor
+  const heldBolt2 = await create("held_item", { holder: b.id, item: bolt });
+  const heldNut2 = await create("held_item", { holder: b.id, item: nut });
   const flowBolt = await create("flow", { from_held_item: heldBolt, to_held_item: heldBolt2 });
   const flowNut = await create("flow", { from_held_item: heldNut, to_held_item: heldNut2 });
   const heldDrill = await create("held_item", { holder: a.id, item: drill });

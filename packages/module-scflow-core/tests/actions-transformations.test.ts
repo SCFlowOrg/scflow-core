@@ -37,6 +37,9 @@ describe("transformation actions", () => {
       "scflow/define_process",
       "scflow/delete_transformation",
       "scflow/delete_transformation_type",
+      "scflow/update_transformation",
+      "scflow/move_transformation_line",
+      "scflow/disconnect_transformation_line",
     ]) {
       expect(ids).toContain(id);
     }

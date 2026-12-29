@@ -1,4 +1,4 @@
-import { labelOf, namesOf, resolveRef, type Instance } from "./refs.js";
+import { labelOf, resolveRef, type Instance } from "./refs.js";
 import { type ParamProperty, type ScflowActionDefinition } from "./params.js";
 import {
   allIds,
@@ -23,7 +23,6 @@ export const DELETE_TARGET_SCHEMAS = [
   "flow",
   "transformation",
   "transformation_type",
-  "conversion",
   "held_item",
 ] as const;
 
@@ -55,7 +54,6 @@ export interface DeleteImpactResult {
     heldItems: Array<{ id: string; holderName?: string; itemName?: string; name?: string }>;
     transformations: Array<{ id: string; label: string }>;
     transformationLines: number;
-    conversions: Array<{ id: string; label: string }>;
     /** The number of sources and of demands of the deleted held items. */
     sources: number;
     demands: number;
@@ -73,7 +71,6 @@ export interface DeleteImpactResult {
     heldItems: number;
     transformations: number;
     transformationLines: number;
-    conversions: number;
     sources: number;
     demands: number;
     routeStops: number;
@@ -91,7 +88,7 @@ export const inspectDeleteImpactAction: ScflowActionDefinition<InspectDeleteImpa
   title: "Inspect the impact of a delete",
   description:
     "Lists what deleting the given entities with cascade true would remove besides the entities themselves: actors, routes (those of a deleted route type), scopes (those of a deleted scope type), flows, items, " +
-    "held items, transformations, transformation lines, conversions, sources, demands, stops of routes and notes, with counts. An entity reached from several targets " +
+    "held items, transformations, transformation lines, sources, demands, stops of routes and notes, with counts. An entity reached from several targets " +
     "is counted once. It changes nothing.",
   kind: "read",
   parameters: {
@@ -192,10 +189,6 @@ function addTarget(
     case "transformation_type":
       idsWhere(snapshot.transformations, "type", instance.id).forEach((id) => set.transformations.add(id));
       break;
-    case "conversion":
-      direct.conversions.add(instance.id);
-      set.conversions.add(instance.id);
-      break;
     case "held_item":
       direct.held.add(instance.id);
       set.held.add(instance.id);
@@ -212,8 +205,6 @@ function labelTarget(snapshot: Snapshot, schema: DeleteTargetSchema, instance: I
   switch (schema) {
     case "flow":
       return labelFlow(snapshot, instance);
-    case "conversion":
-      return labelConversion(snapshot, instance);
     case "held_item":
       return `${labelIn(snapshot.items, instance.item)}${instance.name ? ` (${instance.name as string})` : ""} at ${labelIn(holdersOf(snapshot), instance.holder)}`;
     default:
@@ -229,15 +220,6 @@ function labelFlow(snapshot: Snapshot, flow: Instance): string {
   const item = from ? ` (${labelIn(snapshot.items, from.item)})` : "";
   const holders = holdersOf(snapshot);
   return `${from ? labelIn(holders, from.holder) : String(flow.from_held_item)} → ${to ? labelIn(holders, to.holder) : String(flow.to_held_item)}${item}`;
-}
-
-/** The label of a conversion: its name, or its actor and its two items when it has none. */
-function labelConversion(snapshot: Snapshot, conversion: Instance): string {
-  const end = (id: unknown): Instance | undefined => snapshot.held.find((record) => record.id === id);
-  const from = end(conversion.from_held_item);
-  const to = end(conversion.to_held_item);
-  const items = `${from ? labelIn(snapshot.items, from.item) : String(conversion.from_held_item)} → ${to ? labelIn(snapshot.items, to.item) : String(conversion.to_held_item)}`;
-  return namesOf(conversion)[0] ?? (from ? `${labelIn(holdersOf(snapshot), from.holder)}: ${items}` : items);
 }
 
 /** The actors and the routes: what holds items. */
@@ -281,10 +263,6 @@ function describe(
     label: labelOf(find(snapshot.transformations, id)),
   }));
   const transformationLines = set.lines.size;
-  const conversions = cascadedIds(set.conversions, direct.conversions).map((id) => ({
-    id,
-    label: labelConversion(snapshot, find(snapshot.conversions, id)),
-  }));
 
   const counts = {
     actors: actors.length,
@@ -295,7 +273,6 @@ function describe(
     heldItems: heldItems.length,
     transformations: transformations.length,
     transformationLines,
-    conversions: conversions.length,
     sources: set.sources.size,
     demands: set.demands.size,
     routeStops: set.stops.size,
@@ -311,7 +288,6 @@ function describe(
     counts.heldItems +
     counts.transformations +
     counts.transformationLines +
-    counts.conversions +
     counts.sources +
     counts.demands +
     counts.routeStops +
@@ -319,7 +295,7 @@ function describe(
 
   return {
     targets,
-    cascaded: { actors, routes, scopes, flows, items, heldItems, transformations, transformationLines, conversions, sources: set.sources.size, demands: set.demands.size, routeStops: set.stops.size, notes },
+    cascaded: { actors, routes, scopes, flows, items, heldItems, transformations, transformationLines, sources: set.sources.size, demands: set.demands.size, routeStops: set.stops.size, notes },
     counts,
     hasSideEffects: counts.total > 0,
   };

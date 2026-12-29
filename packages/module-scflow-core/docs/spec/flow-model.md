@@ -48,7 +48,7 @@ An **actor** is a place in the network where items are held, consumed, produced 
 - Its `actor_type` is mandatory, can change, and gives its [domains](#flow-domain), one or more.
 - It is a [holder](#holder): it owns its [held items](#held-item) — the items it holds — and its [transformations](#transformation), and its name is unique among the holders.
 - It has at most one [scope](#scope), through its optional `scope` relation, which can change.
-- It holds no actor. Its inside is its held items, its transformations, its [conversions](#conversion) and the [flows](#flow) between its own held items.
+- It holds no actor. Its inside is its held items and its [transformations](#transformation).
 - It can be at one [location](#location), through its optional `location` relation, which can change. Several actors can share a location.
 
 ## Flow
@@ -59,7 +59,7 @@ A **flow** connects two [held items](#held-item), one that it leaves and one tha
 
 - `from_held_item` and `to_held_item` are mandatory; the item moves from the first to the second.
 - Its **source**, its **destination** and its **item** are derived and never stored: the holder and the item of `from_held_item` for the source side, and the holder of `to_held_item` for the destination. They are read through the paths `from_held_item.holder`, `to_held_item.holder` and `from_held_item.item`. Where this specification says the source, the destination or the item of a flow, it means these.
-- The two held items carry **the same item** (`flow_same_item`) and are **two** (`flow_distinct_held_items`): a flow does not loop on one held item. They may belong to the same actor, which models a transfer between two stocks of one item, such as available stock and quarantine, told apart by the [name](#held-item) of the held item.
+- The two held items carry **the same item** (`flow_same_item`) and are held by **two different holders** (`flow_distinct_holders`). Whatever happens inside a holder, such as a move from available stock to quarantine, is a [transformation](#transformation), since it takes time.
 - A flow always has an item, so the structure makes true what rules used to state: the ends of a flow hold its item, and the item's domain is among the domains of both actors, since each held item satisfies `held_item_domain`.
 - Its two held items can change: a flow is **redirected** to other held items of the same item, and stays the same flow, with its notes, description, type and tags. Its item never changes, and the held item it left stays. Per [Flow Redirection](implementation.md#flow-redirection).
 - A flow joins any two held items of one item, whatever their actors and the scopes of these actors, within the rules of the routes below.
@@ -70,7 +70,7 @@ A **flow** connects two [held items](#held-item), one that it leaves and one tha
 - It has no name. Its two held items and its route identify it (`flow_unique`): two flows that share them are refused, and what else there is to say goes in its description; see [Names](schemas.md#names).
 - Its `route` is optional: a flow travels on at most one [route](#route), which says how it travels. A transported flow keeps its two actors on a route: on a round trip they say where the item is loaded and unloaded.
 - It may name its `loading_stop`, the stop of its route where it is loaded, and its `unloading_stop`, the stop where it is unloaded, each optional and independent of the other. A named stop is a stop of the route of the flow, at the actor the flow leaves (`flow_loading_stop`) or reaches (`flow_unloading_stop`). Without them the path of the flow is found from its two actors, per [Route](#route).
-- A flow between two actors needs a route. It is a [diagnostic](#missing-route), not a rule: such a flow is accepted and reported. A flow inside one actor needs none.
+- A flow between two actors needs a route. It is a [diagnostic](#missing-route), not a rule: such a flow is accepted and reported.
 
 ## Route
 
@@ -151,26 +151,13 @@ A **transformation** states that a [holder](#holder) consumes items to produce o
 - A transformation has at most one line for a given held item and role, per the rule `transformation_line_unique`.
 - Consumed and produced items can belong to different domains, as long as each is among the domains of its holder — which is how a service built on products is described, per [All Flow Domains](why-modelling-flows.md#all-flow-domains).
 
-Transformations are what link the flows reaching a holder to the flows leaving it.
-
-## Conversion
-
-*Definition.*
-
-A **conversion** states that a [holder](#holder) turns one [item](#item) it holds into another it holds: a raw material into a part, a part into a finished product, a request into a quote. It is a shortcut for a [transformation](#transformation) of one line consumed and one line produced, which spares its details, and is flow-like: it goes from a held item to a held item as a flow goes from a held item to a held item.
-
-- It links two [held items](#held-item): `from_held_item`, the one it consumes, and `to_held_item`, the one it produces. Both are mandatory and set at creation, and neither changes afterwards. Its holder, its source item and its target item are derived, never stored: `from_held_item.holder`, `from_held_item.item` and `to_held_item.item`.
-- The two held items belong to the same holder, where the conversion takes place (`conversion_same_holder`), and they are two (`conversion_distinct_held_items`): a conversion may turn an item into itself under another name, such as available stock into quarantine.
-- The domain of the source item and the domain of the target item are identical (`conversion_item_domain`).
-- It has no name: its two held items identify it, and there is at most one conversion between two held items (`conversion_unique`). It has an optional description, written in one or more languages; see [Names](schemas.md#names).
-
-A held item referenced by a conversion cannot be released: the relation to the held item is mandatory, so its deletion is restricted, as for a flow.
+Transformations are what link the flows reaching a holder to the flows leaving it. They are the only link between two held items of one holder: the simplest one consumes one line and produces one, such as a raw material turned into a part, or an item moved from one stock to another, told apart by the [name](#held-item) of the held item.
 
 ## Source
 
 *Definition.*
 
-A **source** states that a [held item](#held-item) enters the network at its holder, from outside it, with no flow, transformation or conversion behind it: what a supplier delivers, the empty packaging that a customer ends up with, the raw material that a mine extracts.
+A **source** states that a [held item](#held-item) enters the network at its holder, from outside it, with no flow or transformation behind it: what a supplier delivers, the empty packaging that a customer ends up with, the raw material that a mine extracts.
 
 - It is owned by one held item, through its `held_item` relation, which is mandatory.
 - A held item may carry several sources, none by default. Each is an instance of its own, with an optional description, so that a module adds properties to each one with a [facet](../../../core/docs/spec/meta-model.md#facet).
@@ -181,7 +168,7 @@ A **source** states that a [held item](#held-item) enters the network at its hol
 
 *Definition.*
 
-A **demand** states that a [held item](#held-item) leaves the network at its holder, to outside it, with no flow, transformation or conversion after it: what a customer consumes, scrap that is thrown away, an invoice that is archived.
+A **demand** states that a [held item](#held-item) leaves the network at its holder, to outside it, with no flow or transformation after it: what a customer consumes, scrap that is thrown away, an invoice that is archived.
 
 - It is owned by one held item, through its `held_item` relation, which is mandatory.
 - A held item may carry several demands, none by default, as it may carry several [sources](#source). Each has an optional description and takes the facets of a module.
@@ -200,7 +187,6 @@ A held item needs an **entry** and an **exit**. A network where an item enters o
 | --- | --- | --- |
 | [Flow](#flow) | A flow that reaches the held item, or a bidirectional flow that leaves it | A flow that leaves the held item, or a bidirectional flow that reaches it |
 | [Transformation](#transformation) | A line that produces the held item | A line that consumes it |
-| [Conversion](#conversion) | A conversion whose target is the held item | A conversion whose origin is the held item |
 | Boundary | A [source](#source) | A [demand](#demand) |
 
 A held item without an entry, or without an exit, is **open**. The balance lists the open held items, each with what it lacks.
@@ -216,7 +202,7 @@ See [Balance](implementation.md#balance-of-held-items) for the action that lists
 
 *Rule.*
 
-A [flow](#flow) between two actors needs a [route](#route). A flow between two actors with no route is valid, and it is **reported**, like an open held item: a network is built one flow at a time, so nothing is refused. A flow between two held items of one actor needs no route. A flow with an end held by a route always travels on it.
+A [flow](#flow) between two actors needs a [route](#route). A flow between two actors with no route is valid, and it is **reported**, like an open held item: a network is built one flow at a time, so nothing is refused. A flow with an end held by a route always travels on it.
 
 The missing routes can be created together, never implicitly: one route per pair of actors and [domain](#flow-domain), such as a truck and an EDI link, bidirectional when flows go both ways, with two stops and no times. An existing route that serves a flow is used instead and is not modified. No route with several stops is made this way.
 
@@ -246,12 +232,11 @@ A supplier, `Supplier 1`, delivers the component `Part A` to the plant `Lyon`, w
 | --- | --- | --- |
 | Delivery | `Supplier 1` / `Part A` | `Lyon` / `Part A` |
 | Delivery | `Supplier 2` / `Part A` | `Lyon` / `Part A` named `to inspect` |
-| Release | `Lyon` / `Part A` named `to inspect` | `Lyon` / `Part A` |
 | Delivery | `Lyon` / `Pump` | `Customer 1` / `Pump` |
 
-The three deliveries between actors have no route, so the diagnostic of [missing routes](#missing-route) reports them until a route carries them; `Release`, inside `Lyon`, needs none.
+The three deliveries have no route, so the diagnostic of [missing routes](#missing-route) reports them until a route carries them.
 
-The inside of `Lyon` is what it holds, the flow `Release` between two of its own held items, and a transformation that consumes `Part A` and produces `Pump`. The balance judges each held item of the plant on its own: `Part A` named `to inspect` has an entry, a delivery, and an exit, the release; `Part A` has two entries and an exit, the transformation; `Pump` has an entry, the transformation, and an exit, a delivery.
+The inside of `Lyon` is what it holds and two transformations: `Release` consumes `Part A` named `to inspect` and produces `Part A`, and `Assemble` consumes `Part A` and produces `Pump`. The balance judges each held item of the plant on its own: `Part A` named `to inspect` has an entry, a delivery, and an exit, the release; `Part A` has two entries and an exit, the assembly; `Pump` has an entry, the assembly, and an exit, a delivery.
 
 ## Location
 
@@ -268,7 +253,7 @@ A **location** is a geographic place or site where [actors](#actor) operate: a p
 
 *Definition.*
 
-A **note** is a free-form annotation on one entity of the network: an actor, a route, a flow, an item, a scope, a type, a held item, a transformation, a transformation line, a conversion, a source or a demand.
+A **note** is a free-form annotation on one entity of the network: an actor, a route, a flow, an item, a scope, a type, a held item, a transformation, a transformation line, a source or a demand.
 
 - A note has an id and a `content` in Markdown, in one or more languages.
 - It belongs to exactly one annotated entity, through its `annotated` relation, and is deleted with that entity.
@@ -295,7 +280,6 @@ flowchart TB
     TRANSFORMATION["TRANSFORMATION"]
     HELD_ITEM["HELD_ITEM"]
     TRANSFORMATION_LINE["TRANSFORMATION_LINE"]
-    CONVERSION["CONVERSION"]
     SOURCE["SOURCE"]
     DEMAND["DEMAND"]
     FLOW["FLOW"]
@@ -317,7 +301,6 @@ flowchart TB
     ITEM -->|"1 held as 0..*"| HELD_ITEM
     TRANSFORMATION -->|"1 owns 1..*"| TRANSFORMATION_LINE
     HELD_ITEM -->|"1 consumed / produced as 0..*"| TRANSFORMATION_LINE
-    HELD_ITEM -->|"1 converted from / to 0..*"| CONVERSION
     HELD_ITEM -->|"1 owns 0..*"| SOURCE
     HELD_ITEM -->|"1 owns 0..*"| DEMAND
     HELD_ITEM -->|"1 leaves 0..*"| FLOW

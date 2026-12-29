@@ -89,15 +89,17 @@ describe("flow_same_item", () => {
   });
 });
 
-describe("flow_distinct_held_items", () => {
-  it("refuses a flow that loops on one held item", async () => {
-    const { from, flow } = await bolts();
-    await expect(flow(from, from)).rejects.toMatchObject(refusedBy("flow_distinct_held_items"));
+describe("flow_distinct_holders", () => {
+  it("refuses a flow between two held items of one actor, even told apart by their names", async () => {
+    const { plant, from, held, bolt, flow, query } = await bolts();
+    await expect(flow(from, from)).rejects.toMatchObject(refusedBy("flow_distinct_holders"));
+    await expect(flow(from, await held(plant, bolt, "quarantine"))).rejects.toMatchObject(refusedBy("flow_distinct_holders"));
+    expect(await query("flow")).toHaveLength(0);
   });
 
-  it("accepts a transfer between two held items of one actor, told apart by their names", async () => {
-    const { plant, from, held, bolt, flow, query } = await bolts();
-    await flow(from, await held(plant, bolt, "quarantine"));
+  it("accepts a flow between held items of two actors", async () => {
+    const { from, to, flow, query } = await bolts();
+    await flow(from, to);
     expect(await query("flow")).toHaveLength(1);
   });
 });
@@ -220,7 +222,7 @@ describe("the rules on routes", () => {
   });
 });
 
-describe("the rules on transformations and conversions", () => {
+describe("the rules on transformations", () => {
   it("transformation_line_unique and transformation_line_holder", async () => {
     const { actor, held, bolt, create, query } = await world();
     const plant = await actor("Plant");
@@ -236,22 +238,6 @@ describe("the rules on transformations and conversions", () => {
     expect(await query("transformation_line")).toHaveLength(2);
   });
 
-  it("conversion_unique, conversion_distinct_held_items, conversion_same_holder and conversion_item_domain", async () => {
-    const { actor, held, bolt, nut, euro, create, query } = await world();
-    const plant = await actor("Plant");
-    const depot = await actor("Depot");
-    const boltAtPlant = await held(plant, bolt);
-    const nutAtPlant = await held(plant, nut);
-    await create("conversion", { from_held_item: boltAtPlant, to_held_item: nutAtPlant });
-    await expect(create("conversion", { from_held_item: boltAtPlant, to_held_item: nutAtPlant })).rejects.toMatchObject(refusedBy("conversion_unique"));
-    await create("conversion", { from_held_item: nutAtPlant, to_held_item: boltAtPlant });
-    await expect(create("conversion", { from_held_item: boltAtPlant, to_held_item: boltAtPlant })).rejects.toMatchObject(refusedBy("conversion_distinct_held_items"));
-    await expect(create("conversion", { from_held_item: boltAtPlant, to_held_item: await held(depot, nut) })).rejects.toMatchObject(refusedBy("conversion_same_holder"));
-    const both = await create("actor_type", { name: { en: "Both" }, domains: ["physical", "financial"] });
-    const hub = await actor("Hub", undefined, both);
-    await expect(create("conversion", { from_held_item: await held(hub, bolt), to_held_item: await held(hub, euro) })).rejects.toMatchObject(refusedBy("conversion_item_domain"));
-    expect(await query("conversion")).toHaveLength(2);
-  });
 });
 
 describe("scopes", () => {

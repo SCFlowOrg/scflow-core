@@ -29,9 +29,9 @@ Un item a exactement un domaine. Un flux prend le domaine de l'item qu'il porte 
 
 ## Transformations
 
-Une **transformation** dit ce que fait un acteur : les items qu'il consomme et les items qu'il produit. L'usine consomme des composants et produit des produits finis. Une transformation fonctionne dans tous les domaines, elle décrit donc aussi un service construit sur des produits : des pièces détachées et des heures de technicien consommées, une réparation produite. Une **conversion** est la forme courte, un item transformé en un autre.
+Une **transformation** dit ce que fait un acteur : les items qu'il consomme et les items qu'il produit. L'usine consomme des composants et produit des produits finis. Une transformation fonctionne dans tous les domaines, elle décrit donc aussi un service construit sur des produits : des pièces détachées et des heures de technicien consommées, une réparation produite.
 
-Les transformations relient les flux qui arrivent chez un acteur à ceux qui en partent.
+Les transformations relient les flux qui arrivent chez un acteur à ceux qui en partent. Un flux relie deux acteurs : ce qui se passe à l'intérieur de l'un, même un déplacement du quai à l'entrepôt, est une transformation.
 
 ## Types
 

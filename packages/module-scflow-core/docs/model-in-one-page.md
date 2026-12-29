@@ -29,9 +29,9 @@ An item has exactly one domain. A flow takes the domain of the item it carries, 
 
 ## Transformations
 
-A **transformation** says what an actor makes: the items it consumes and the items it produces. The plant consumes components and produces finished products. A transformation works in any domain, so it also describes a service built on products: spare parts and technician hours consumed, a repair produced. A **conversion** is the short form, one item turned into another.
+A **transformation** says what an actor makes: the items it consumes and the items it produces. The plant consumes components and produces finished products. A transformation works in any domain, so it also describes a service built on products: spare parts and technician hours consumed, a repair produced.
 
-Transformations are what connect the flows that reach an actor to the flows that leave it.
+Transformations are what connect the flows that reach an actor to the flows that leave it. A flow links two actors: whatever happens inside one, even a move from the dock to the warehouse, is a transformation.
 
 ## Types
 

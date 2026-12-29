@@ -186,9 +186,9 @@ schemas:
       - name: flow_same_item
         message: the two held items of a flow must carry the same item
         require: { from_held_item.item: { eq: "${this.to_held_item.item}" } }
-      - name: flow_distinct_held_items
-        message: a flow must link two different held items
-        require: { from_held_item: { ne: "${this.to_held_item}" } }
+      - name: flow_distinct_holders
+        message: a flow must link two different holders
+        require: { from_held_item.holder: { ne: "${this.to_held_item.holder}" } }
       - name: flow_route_source
         message: a flow that leaves a route travels on that route and reaches an actor
         when: { from_held_item.holder.route_type: { exists: true } }
@@ -365,6 +365,7 @@ schemas:
     description: A transformation of consumed items into produced items by an actor or a route
     crud:
       create: scflow/create_transformation
+      update: scflow/update_transformation
       delete: scflow/delete_transformation
     extends: annotable
     name_scope: [holder]
@@ -392,6 +393,7 @@ schemas:
     description: One item consumed or produced by a transformation
     crud:
       create: scflow/connect_transformation_line
+      delete: scflow/disconnect_transformation_line
     extends: annotable
     checks:
       - name: transformation_line_holder
@@ -415,46 +417,6 @@ schemas:
         on_delete: confirm
         mandatory: true
         inverse_name: transformation_lines
-        inverse_is_array: true
-
-  - name: conversion
-    description: A conversion of one held item into another held item of the same holder
-    crud:
-      create: scflow/create_conversion
-      update: scflow/update_conversion
-      delete: scflow/delete_conversion
-    extends: annotable
-    is_root: true
-    checks:
-      - name: conversion_same_holder
-        message: the two held items of a conversion must belong to the same holder
-        require: { from_held_item.holder: { eq: "${this.to_held_item.holder}" } }
-      - name: conversion_distinct_held_items
-        message: a conversion must link two different held items
-        require: { from_held_item: { ne: "${this.to_held_item}" } }
-      - name: conversion_item_domain
-        message: the two items of a conversion must be in the same domain
-        require: { from_held_item.item.type.domain: { eq: "${this.to_held_item.item.type.domain}" } }
-    unique:
-      - name: conversion_unique
-        message: two held items have at most one conversion between them
-        properties: [from_held_item, to_held_item]
-    properties:
-      - name: description
-        type: localized_markdown
-      - name: from_held_item
-        type: held_item
-        on_delete: confirm
-        mandatory: true
-        constant: true
-        inverse_name: outgoing_conversions
-        inverse_is_array: true
-      - name: to_held_item
-        type: held_item
-        on_delete: confirm
-        mandatory: true
-        constant: true
-        inverse_name: incoming_conversions
         inverse_is_array: true
 
   - name: source
@@ -652,13 +614,13 @@ actions:
       Creates an actor of a given type in the network, optionally with a scope and at a location, and
       returns it. The scope classifies the actor, such as sourcing, production or a region; neither the
       scope nor the location has a default. An actor holds no actor: what happens inside it is its held
-      items, transformations, conversions and the flows between its own held items.
+      items and transformations.
     kind: action
     writes:
       - actor
     parameters:
       type: object
-      properties: {name: {type: string, pattern: \S, description: 'Name of the actor, unique among the actors.'}, type: {type: string, ref: actor_type, description: 'Id or name of the actor type. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, scope: {type: string, ref: scope, description: 'Id or name of the scope that classifies the actor; none when omitted. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, location: {type: string, ref: location, description: 'Id or name of the location of the actor; none when omitted. Give its name; never give an id you were not given.'}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the actor.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the actor.}}
+      properties: {name: {type: string, pattern: \S, description: 'Name of the actor, unique among the actors.'}, type: {type: string, ref: actor_type, description: 'Id or name of the actor type. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, scope: {type: string, ref: scope, description: 'Id or name of the scope that classifies the actor; none when omitted. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, location: {type: string, ref: location, description: Id or name of the location of the actor; none when omitted. Give its name; never give an id you were not given.}, description: {anyOf: [&ref_0 {type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: *ref_0}], description: Markdown description of the actor.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the actor.}}
       required: [name, type]
       additionalProperties: false
   - id: scflow/update_actor
@@ -679,10 +641,10 @@ actions:
   - id: scflow/delete_actor
     title: Delete an actor
     description: >-
-      Deletes an actor. It is refused while flows, held items, transformations, conversions or stops of
-      routes reference the actor, unless cascade is true, which deletes the flows that leave or reach its
-      held items, the items it holds, its transformations and conversions, the stops of routes at it, and
-      the notes of every deleted entity.
+      Deletes an actor. It is refused while flows, held items, transformations or stops of routes
+      reference the actor, unless cascade is true, which deletes the flows that leave or reach its held
+      items, the items it holds, its transformations, the stops of routes at it, and the notes of every
+      deleted entity.
     kind: action
     destructive: true
     writes:
@@ -693,11 +655,10 @@ actions:
       - demand
       - transformation
       - transformation_line
-      - conversion
       - route_stop
     parameters:
       type: object
-      properties: {id: {type: string, ref: actor, description: Id or name of the actor to delete. Give its name; never give an id you were not given.}, cascade: {type: boolean, default: false, description: 'When true, also deletes the flows of the held items, the held items, the transformations, the conversions and the notes.'}}
+      properties: {id: {type: string, ref: actor, description: Id or name of the actor to delete. Give its name; never give an id you were not given.}, cascade: {type: boolean, default: false, description: 'When true, also deletes the flows of the held items, the held items, the transformations and the notes.'}}
       required: [id]
       additionalProperties: false
   - id: scflow/delete_actor_type
@@ -715,7 +676,6 @@ actions:
       - demand
       - transformation
       - transformation_line
-      - conversion
       - route_stop
       - actor_type
     parameters:
@@ -867,49 +827,49 @@ actions:
       that exist, as a sheet does; the two forms are not mixed. A flow links two held items: the held item
       of the item at the source, found by source_name (empty by default), and the one at the destination,
       found by destination_name; the holder that does not hold the item under that name yet holds it
-      afterwards, and the domain of the item must be among the domains of both. The same held item twice
-      is refused: to transfer an item between two stocks of one holder, such as available stock and
-      quarantine, give a source_name or a destination_name that differs. Set bidirectional to true so that
-      the flow carries items in both directions; it is one-way otherwise. A flow has no name: its two held
-      items and its route identify it, and the description holds what else there is to say. Give type to
-      say what the flow means: its domain must be the domain of the item. Give route to make the flow
+      afterwards, and the domain of the item must be among the domains of both. The source and the
+      destination are two different holders: what happens inside a holder, such as a move from available
+      stock to quarantine, is a transformation, per scflow/define_process. Set bidirectional to true so
+      that the flow carries items in both directions; it is one-way otherwise. A flow has no name: its two
+      held items and its route identify it, and the description holds what else there is to say. Give type
+      to say what the flow means: its domain must be the domain of the item. Give route to make the flow
       travel on an existing route, as scflow/set_flow_route does; creating a flow never creates a route. A
       flow from or to a route, which loads or unloads the item, travels on that route without giving it,
       and its other end is an actor of one of its stops. loading_stop and unloading_stop name the stops of
-      the route where the flow is loaded and unloaded, when its actors alone do not say which. A flow between two actors needs a route: without
-      one it is accepted and reported by scflow/inspect_missing_routes.
+      the route where the flow is loaded and unloaded, when its actors alone do not say which. A flow
+      between two actors needs a route: without one it is accepted and reported by
+      scflow/inspect_missing_routes.
     kind: action
     writes:
       - flow
       - held_item
     parameters:
       type: object
-      properties: {source: {type: string, ref: holder, description: 'Id or name of the actor or route the flow starts from; required with destination and item, unless the held items are given. Give its name; never give an id you were not given.'}, destination: {type: string, ref: holder, description: 'Id or name of the actor or route the flow arrives at; required with source and item, unless the held items are given. Give its name; never give an id you were not given.'}, item: {type: string, ref: item, description: 'Id or name of the item the flow carries; required with source and destination, unless the held items are given. Give its name; never give an id you were not given.'}, from_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow leaves, in place of source, item and source_name.'}, to_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow reaches, in place of destination, item and destination_name.'}, source_name: {type: string, description: 'Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted.'}, destination_name: {type: string, description: 'Name of the held item the flow reaches at the destination, such as `quarantine`; empty when omitted.'}, type: {type: string, ref: flow_type, description: 'Id or name of the flow type; none when omitted. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, bidirectional: {type: boolean, description: Whether the flow carries items in both directions; false when omitted.}, route: {type: string, ref: route, description: Id or name of the route the flow travels on; none when omitted. Give its name; never give an id you were not given.}, loading_stop: {type: string, ref: route_stop, description: 'Id of the stop of the route where the flow is loaded, a stop at its source; optional.'}, unloading_stop: {type: string, ref: route_stop, description: 'Id of the stop of the route where the flow is unloaded, a stop at its destination; optional.'}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the flow.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the flow.}}
+      properties: {source: {type: string, ref: holder, description: 'Id or name of the actor or route the flow starts from; required with destination and item, unless the held items are given. Give its name; never give an id you were not given.'}, destination: {type: string, ref: holder, description: 'Id or name of the actor or route the flow arrives at; required with source and item, unless the held items are given. Give its name; never give an id you were not given.'}, item: {type: string, ref: item, description: 'Id or name of the item the flow carries; required with source and destination, unless the held items are given. Give its name; never give an id you were not given.'}, from_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow leaves, in place of source, item and source_name.'}, to_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow reaches, in place of destination, item and destination_name.'}, source_name: {type: string, description: 'Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted.'}, destination_name: {type: string, description: 'Name of the held item the flow reaches at the destination, such as `quarantine`; empty when omitted.'}, type: {type: string, ref: flow_type, description: 'Id or name of the flow type; none when omitted. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, bidirectional: {type: boolean, description: Whether the flow carries items in both directions; false when omitted.}, route: {type: string, ref: route, description: Id or name of the route the flow travels on; none when omitted. Give its name; never give an id you were not given.}, loading_stop: {type: string, ref: route_stop, description: 'Id of the stop of the route where the flow is loaded, a stop at its source; optional.'}, unloading_stop: {type: string, ref: route_stop, description: 'Id of the stop of the route where the flow is unloaded, a stop at its destination; optional.'}, description: {anyOf: [&ref_0 {type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: *ref_0}], description: Markdown description of the flow.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the flow.}}
       additionalProperties: false
   - id: scflow/update_flow
     title: Update a flow
     description: >-
-      Changes the ends, type, bidirectional flag, description or tags of a flow and returns it. Only
-      the given properties change; type accepts null to remove it. A type whose domain differs from
-      the item or the route of the flow is refused. To redirect a flow, keeping its id and its
-      notes, change its ends: give from_held_item or to_held_item, held items that exist, or source,
-      source_name, destination or destination_name; the two forms are not mixed. An end is then held
-      by the given holder, or its current one, under the given name, empty by default, so
-      destination_name alone changes the stock at the same holder; a holder that does not hold the
-      item under that name yet holds it afterwards, and the old held item stays. The item of a flow
-      never changes: a held item of another item, a holder outside its domain and the same held item
-      twice are refused. A redirected flow keeps its route when the route still serves it and
-      otherwise leaves it, given in left_route; no route is created, an end on a route puts the flow
-      on that route, and the loading and unloading stops that no longer fit are cleared. Making a
-      flow bidirectional is refused when its route does not serve the other direction. Its route
-      changes with scflow/set_flow_route.
+      Changes the ends, type, bidirectional flag, description or tags of a flow and returns it. Only the
+      given properties change; type accepts null to remove it. A type whose domain differs from the item
+      or the route of the flow is refused. To redirect a flow, keeping its id and its notes, change its
+      ends: give from_held_item or to_held_item, held items that exist, or source, source_name,
+      destination or destination_name; the two forms are not mixed. An end is then held by the given
+      holder, or its current one, under the given name, empty by default, so destination_name alone
+      changes the stock at the destination; a holder that does not hold the item under that name yet holds
+      it afterwards, and the old held item stays. The item of a flow never changes: a held item of another
+      item, a holder outside its domain and the same holder at both ends are refused. A redirected flow
+      keeps its route when the route still serves it and otherwise leaves it, given in left_route; no
+      route is created, an end on a route puts the flow on that route, and the loading and unloading stops
+      that no longer fit are cleared. Making a flow bidirectional is refused when its route does not serve
+      the other direction. Its route changes with scflow/set_flow_route.
     kind: action
     writes:
       - flow
       - held_item
     parameters:
       type: object
-      properties: {id: {type: string, ref: flow, description: Id of the flow to update.}, from_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow leaves from now on, in place of source and source_name.'}, to_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow reaches from now on, in place of destination and destination_name.'}, source: {type: string, ref: holder, description: 'Id or name of the actor or route the flow starts from now on. Give its name; never give an id you were not given.'}, destination: {type: string, ref: holder, description: 'Id or name of the actor or route the flow arrives at from now on. Give its name; never give an id you were not given.'}, source_name: {type: string, description: 'Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted with source.'}, destination_name: {type: string, description: 'Name of the held item the flow reaches at the destination, such as `quarantine`; empty when omitted with destination.'}, type: {type: [string, 'null'], ref: flow_type, description: 'Id or name of the new flow type, or null to remove the type of the flow. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, bidirectional: {type: boolean, description: Whether the flow carries items in both directions.}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: 'New Markdown description; each given language replaces the same language, the others are kept.'}, tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}}
+      properties: {id: {type: string, ref: flow, description: Id of the flow to update.}, from_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow leaves from now on, in place of source and source_name.'}, to_held_item: {type: string, ref: held_item, description: 'Id of the held item the flow reaches from now on, in place of destination and destination_name.'}, source: {type: string, ref: holder, description: Id or name of the actor or route the flow starts from now on. Give its name; never give an id you were not given.}, destination: {type: string, ref: holder, description: Id or name of the actor or route the flow arrives at from now on. Give its name; never give an id you were not given.}, source_name: {type: string, description: 'Name of the held item the flow leaves at the source, such as `quarantine`; empty when omitted with source.'}, destination_name: {type: string, description: 'Name of the held item the flow reaches at the destination, such as `quarantine`; empty when omitted with destination.'}, type: {type: [string, 'null'], ref: flow_type, description: 'Id or name of the new flow type, or null to remove the type of the flow. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, bidirectional: {type: boolean, description: Whether the flow carries items in both directions.}, description: {anyOf: [&ref_0 {type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: *ref_0}], description: 'New Markdown description; each given language replaces the same language, the others are kept.'}, tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}}
       required: [id]
       minProperties: 2
       additionalProperties: false
@@ -961,7 +921,6 @@ actions:
       - demand
       - transformation
       - transformation_line
-      - conversion
     parameters:
       type: object
       properties: {id: {type: string, ref: route_type, description: 'Id or name of the route type to delete. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, cascade: {type: boolean, default: false, description: 'When true, also deletes the routes of this route type, each with the cascade of scflow/delete_route.'}}
@@ -1016,7 +975,6 @@ actions:
       - demand
       - transformation
       - transformation_line
-      - conversion
     parameters:
       type: object
       properties: {id: {type: string, ref: route, description: Id or name of the route to delete. Give its name; never give an id you were not given.}, cascade: {type: boolean, default: false, description: 'When true, also deletes what the route holds and clears the route of the flows it only transports.'}}
@@ -1221,10 +1179,9 @@ actions:
   - id: scflow/delete_item
     title: Delete an item
     description: >-
-      Deletes an item. It is refused while actors or routes hold it, flows carry it or conversions link
-      them, unless cascade is true, which deletes the held records, the flows that carry it and the
-      conversions first, with the transformation lines that use the held records and the notes of every
-      deleted entity.
+      Deletes an item. It is refused while actors or routes hold it, flows carry it, unless cascade is
+      true, which deletes the held records, the flows that carry it first, with the transformation lines
+      that use the held records and the notes of every deleted entity.
     kind: action
     destructive: true
     writes:
@@ -1234,10 +1191,9 @@ actions:
       - source
       - demand
       - transformation_line
-      - conversion
     parameters:
       type: object
-      properties: {id: {type: string, ref: item, description: Id or name of the item to delete. Give its name; never give an id you were not given.}, cascade: {type: boolean, default: false, description: 'When true, also deletes the held records, the flows that carry the item, the conversions, the transformation lines and the notes.'}}
+      properties: {id: {type: string, ref: item, description: Id or name of the item to delete. Give its name; never give an id you were not given.}, cascade: {type: boolean, default: false, description: 'When true, also deletes the held records, the flows that carry the item, the transformation lines and the notes.'}}
       required: [id]
       additionalProperties: false
   - id: scflow/delete_item_type
@@ -1255,7 +1211,6 @@ actions:
       - source
       - demand
       - transformation_line
-      - conversion
     parameters:
       type: object
       properties: {id: {type: string, ref: item_type, description: 'Id or name of the item type to delete. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, cascade: {type: boolean, default: false, description: 'When true, also deletes the items of this type with their held records, flows, lines and notes.'}}
@@ -1314,9 +1269,11 @@ actions:
       Creates a named transformation of a given type at an actor or a route, makes it hold the consumed
       and produced items that it does not hold yet, and attaches a line for each of them, in one step.
       Every item must be in a domain of the holder. For a route that transforms the item of a stop,
-      connect that held item with scflow/connect_transformation_line. A transformation type that does not
-      exist is created from its name and returned as created_type. Returns the transformation and its
-      lines.
+      connect that held item with scflow/connect_transformation_line. It is also how one held item of an
+      actor or a route becomes or is moved to another, such as available stock put in quarantine: one
+      consumed and one produced item, told apart by consumed_names and produced_names. A transformation
+      type that does not exist is created from its name and returned as created_type. Returns the
+      transformation and its lines.
     kind: action
     writes:
       - transformation_type
@@ -1363,74 +1320,73 @@ actions:
       required:
         - id
       additionalProperties: false
-  - id: scflow/create_conversion
-    title: Create a conversion
+  - id: scflow/update_transformation
+    title: Update a transformation
     description: >-
-      Creates a conversion, a shortcut for a transformation of one line consumed and one produced, which
-      turns one held item of an actor or a route into another held item of the same one, and returns it.
-      Give holder, from_item and to_item, or from_held_item and to_held_item, the held items that exist,
-      as a sheet does; the two forms are not mixed. A conversion links two held items: the one of
-      from_item at the holder, found by from_name (empty by default), and the one of to_item, found by
-      to_name; the holder holds afterwards what it did not hold under that name, and the domain of each
-      item must be among the domains of the holder. The two items must be in the same flow domain, and the
-      two held items cannot change afterwards. The same held item twice is refused: to turn an item into
-      itself, such as available stock into quarantine, give a from_name or a to_name that differs. A
-      conversion has no name: its two held items identify it, and the description holds what else there is
-      to say. The description and the tags are optional.
+      Changes the name, the description or the tags of a transformation and returns it. Only the given
+      properties change; null clears the description, and tags replaces the whole list. The name stays
+      unique among the transformations of the actor or route. The type and the holder of a transformation
+      never change.
     kind: action
     writes:
-      - conversion
-      - held_item
+      - transformation
     parameters:
       type: object
-      properties: {holder: {type: string, ref: holder, description: 'Id or name of the actor or route where the conversion takes place; required with from_item and to_item, unless the held items are given. Give its name; never give an id you were not given.'}, from_item: {type: string, ref: item, description: 'Id or name of the item that is converted; required with holder and to_item, unless the held items are given. Give its name; never give an id you were not given.'}, to_item: {type: string, ref: item, description: 'Id or name of the item that results; it has the domain of from_item; required with holder and from_item, unless the held items are given. Give its name; never give an id you were not given.'}, from_name: {type: string, description: 'Name of the held item that is consumed, such as `available`; empty when omitted.'}, to_name: {type: string, description: 'Name of the held item that is produced, such as `quarantine`; empty when omitted.'}, from_held_item: {type: string, ref: held_item, description: 'Id of the held item that is consumed, in place of holder, from_item and from_name.'}, to_held_item: {type: string, ref: held_item, description: 'Id of the held item that is produced, in place of holder, to_item and to_name.'}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the conversion.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the conversion.}}
-      additionalProperties: false
-  - id: scflow/update_conversion
-    title: Update a conversion
-    description: >-
-      Changes the description or the tags of a conversion and returns it. Only the given properties
-      change; null clears the description, and tags replaces the whole list. The two held items of a
-      conversion, so its holder and its two items, never change: to change them, delete the conversion and
-      create another.
-    kind: action
-    writes:
-      - conversion
-    parameters:
-      type: object
-      properties: {id: {type: string, ref: conversion, description: Id of the conversion to update.}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}, {type: 'null'}], description: 'New Markdown description; each given language replaces the same language, the others are kept. null removes the description.'}, tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}}
+      properties: {id: {type: string, ref: transformation, description: 'Id or name of the transformation to update. Give a name as short as it stays unambiguous, for example `Assembly`, or `Lyon / Assembly` when two actors or routes have a transformation of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}, name: {type: string, pattern: \S, description: New name of the transformation.}, description: {anyOf: [&ref_0 {type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: *ref_0}, {type: 'null'}], description: 'New Markdown description; each given language replaces the same language, the others are kept. null removes the description.'}, tags: {type: array, items: {type: string, minLength: 1}, description: New tags; they replace the current ones.}}
       required: [id]
       minProperties: 2
       additionalProperties: false
-  - id: scflow/delete_conversion
-    title: Delete a conversion
+  - id: scflow/move_transformation_line
+    title: Move a transformation line
     description: >-
-      Deletes a conversion with its notes, and returns its id. The holder, the items and the held items
-      are kept. The cascade parameter is accepted for consistency with the other delete actions and
-      changes nothing.
+      Moves an input or an output to another transformation, with its notes and tags, and returns the
+      line. The new transformation must be one that may reference the held item of the line. When it
+      already has a line for that held item and role, the moved line is deleted with its notes and the
+      existing one is returned. The transformation the line leaves is deleted, with its other lines, when
+      no line of the same role remains in it, so it has no input or no output left; its id is then
+      returned as deleted_transformation.
     kind: action
     destructive: true
     writes:
-      - conversion
+      - transformation
+      - transformation_line
     parameters:
       type: object
-      properties: {id: {type: string, ref: conversion, description: Id of the conversion to delete.}, cascade: {type: boolean, default: false, description: 'Has no effect: the notes of a conversion are always deleted with it.'}}
+      properties: {id: {type: string, ref: transformation_line, description: Id of the line to move.}, transformation: {type: string, ref: transformation, description: 'Id or name of the transformation that takes the line. Give a name as short as it stays unambiguous, for example `Assembly`, or `Lyon / Assembly` when two actors or routes have a transformation of that name; never give an id you were not given. An ambiguity error lists the candidates to choose from.'}}
+      required: [id, transformation]
+      additionalProperties: false
+  - id: scflow/disconnect_transformation_line
+    title: Disconnect a transformation line
+    description: >-
+      Deletes an input or an output of a transformation, with its notes, and returns its id. The held item
+      is kept. The transformation is deleted, with its other lines, when no line of the same role remains
+      in it, so it has no input or no output left; its id is then returned as deleted_transformation. The
+      cascade parameter is accepted for consistency with the other delete actions and changes nothing.
+    kind: action
+    destructive: true
+    writes:
+      - transformation
+      - transformation_line
+    parameters:
+      type: object
+      properties: {id: {type: string, ref: transformation_line, description: Id of the line to delete.}, cascade: {type: boolean, default: false, description: 'Has no effect: the notes of a line are always deleted with it.'}}
       required: [id]
       additionalProperties: false
   - id: scflow/add_source
     title: Add a source to a held item
     description: >-
-      Declares that an item enters the network at an actor or a route from outside it, with no flow,
-      transformation or conversion behind it, such as what a supplier delivers or the empty packaging a
-      customer ends up with. It returns the source. The holder holds the item afterwards: the action holds
-      it first when it does not, and the domain of the item must be among the domains of the holder. A
-      held item may carry several sources, each added by its own call.
+      Declares that an item enters the network at an actor or a route from outside it, with no flow or
+      transformation behind it, such as what a supplier delivers or the empty packaging a customer ends up
+      with. It returns the source. The holder holds the item afterwards: the action holds it first when it
+      does not, and the domain of the item must be among the domains of the holder. A held item may carry
+      several sources, each added by its own call.
     kind: action
     writes:
       - held_item
       - source
     parameters:
       type: object
-      properties: {holder: {type: string, ref: holder, description: Id or name of the actor or route where the item enters the network. Give its name; never give an id you were not given.}, item: {type: string, ref: item, description: Id or name of the item that enters. Give its name; never give an id you were not given.}, name: {type: string, description: Name of the held item among those of the same item at the holder; empty when omitted.}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the source.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the source.}}
+      properties: {holder: {type: string, ref: holder, description: Id or name of the actor or route where the item enters the network. Give its name; never give an id you were not given.}, item: {type: string, ref: item, description: Id or name of the item that enters. Give its name; never give an id you were not given.}, name: {type: string, description: Name of the held item among those of the same item at the holder; empty when omitted.}, description: {anyOf: [&ref_0 {type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: *ref_0}], description: Markdown description of the source.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the source.}}
       required: [holder, item]
       additionalProperties: false
   - id: scflow/remove_source
@@ -1453,18 +1409,17 @@ actions:
   - id: scflow/add_demand
     title: Add a demand to a held item
     description: >-
-      Declares that an item leaves the network at an actor or a route, to outside it, with no flow,
-      transformation or conversion after it, such as what a customer consumes. It returns the demand. The
-      holder holds the item afterwards: the action holds it first when it does not, and the domain of the
-      item must be among the domains of the holder. A held item may carry several demands, each added by
-      its own call.
+      Declares that an item leaves the network at an actor or a route, to outside it, with no flow or
+      transformation after it, such as what a customer consumes. It returns the demand. The holder holds
+      the item afterwards: the action holds it first when it does not, and the domain of the item must be
+      among the domains of the holder. A held item may carry several demands, each added by its own call.
     kind: action
     writes:
       - held_item
       - demand
     parameters:
       type: object
-      properties: {holder: {type: string, ref: holder, description: Id or name of the actor or route where the item leaves the network. Give its name; never give an id you were not given.}, item: {type: string, ref: item, description: Id or name of the item that leaves. Give its name; never give an id you were not given.}, name: {type: string, description: Name of the held item among those of the same item at the holder; empty when omitted.}, description: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown description of the demand.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the demand.}}
+      properties: {holder: {type: string, ref: holder, description: Id or name of the actor or route where the item leaves the network. Give its name; never give an id you were not given.}, item: {type: string, ref: item, description: Id or name of the item that leaves. Give its name; never give an id you were not given.}, name: {type: string, description: Name of the held item among those of the same item at the holder; empty when omitted.}, description: {anyOf: [&ref_0 {type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: *ref_0}], description: Markdown description of the demand.}, tags: {type: array, items: {type: string, minLength: 1}, description: Tags of the demand.}}
       required: [holder, item]
       additionalProperties: false
   - id: scflow/remove_demand
@@ -1625,52 +1580,43 @@ actions:
   - id: scflow/add_tags
     title: Add tags
     description: >-
-      Appends tags to an entity of the model (actor, flow, item, scope, type, transformation,
-      conversion...) without removing its existing tags, and returns { id, tags }. Tags that the
-      entity already carries are skipped. The entity is given by its id.
+      Appends tags to an entity of the model (actor, flow, item, scope, type, transformation...) without
+      removing its existing tags, and returns { id, tags }. Tags that the entity already carries are
+      skipped. The entity is given by its id.
     kind: action
     writes:
       - annotable
     parameters:
       type: object
-      properties:
-        entity: {type: string, ref: annotable, description: 'Id of the entity to tag, whatever its kind.'}
-        tags: {type: array, items: {type: string, minLength: 1}, description: 'Tags to add, at least one.', minItems: 1}
-      required:
-        - entity
-        - tags
+      properties: {entity: {type: string, ref: annotable, description: 'Id of the entity to tag, whatever its kind.'}, tags: {type: array, items: {type: string, minLength: 1}, description: 'Tags to add, at least one.', minItems: 1}}
+      required: [entity, tags]
       additionalProperties: false
   - id: scflow/remove_tags
     title: Remove tags
     description: >-
       Removes the given tags from an entity of the model (actor, flow, item, scope, type,
-      transformation, conversion...) and returns { id, tags }. Tags that the entity does not carry
-      are ignored. The entity is given by its id.
+      transformation...) and returns { id, tags }. Tags that the entity does not carry are ignored. The
+      entity is given by its id.
     kind: action
     writes:
       - annotable
     parameters:
       type: object
-      properties:
-        entity: {type: string, ref: annotable, description: 'Id of the entity to untag, whatever its kind.'}
-        tags: {type: array, items: {type: string, minLength: 1}, description: 'Tags to remove, at least one.', minItems: 1}
-      required:
-        - entity
-        - tags
+      properties: {entity: {type: string, ref: annotable, description: 'Id of the entity to untag, whatever its kind.'}, tags: {type: array, items: {type: string, minLength: 1}, description: 'Tags to remove, at least one.', minItems: 1}}
+      required: [entity, tags]
       additionalProperties: false
   - id: scflow/inspect_delete_impact
     title: Inspect the impact of a delete
     description: >-
       Lists what deleting the given entities with cascade true would remove besides the entities
       themselves: actors, routes (those of a deleted route type), scopes (those of a deleted scope type),
-      flows, items, held items, transformations, transformation lines, conversions, sources, demands,
-      stops of routes and notes, with counts. An entity reached from several targets is counted once. It
-      changes nothing.
+      flows, items, held items, transformations, transformation lines, sources, demands, stops of routes
+      and notes, with counts. An entity reached from several targets is counted once. It changes nothing.
     kind: read
     writes: []
     parameters:
       type: object
-      properties: {targets: {type: array, minItems: 1, description: The entities to delete., items: {type: object, properties: {schema: {type: string, enum: [actor, actor_type, route, route_type, scope, scope_type, item, item_type, flow, transformation, transformation_type, conversion, held_item], description: The kind of the entity.}, ref: {type: string, minLength: 1, description: Id or name of the entity; the id only for a flow and an held_item.}}, required: [schema, ref], additionalProperties: false}}}
+      properties: {targets: {type: array, minItems: 1, description: The entities to delete., items: {type: object, properties: {schema: {type: string, enum: [actor, actor_type, route, route_type, scope, scope_type, item, item_type, flow, transformation, transformation_type, held_item], description: The kind of the entity.}, ref: {type: string, minLength: 1, description: Id or name of the entity; the id only for a flow and an held_item.}}, required: [schema, ref], additionalProperties: false}}}
       required: [targets]
       additionalProperties: false
   - id: scflow/inspect_balance
@@ -1678,12 +1624,11 @@ actions:
     description: >-
       Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint
       that names how to close it. Each held item is judged on its own. A held item has an entry when a
-      flow reaches it (a bidirectional flow counts both ways), a transformation line produces it, a
-      conversion results in it, or a source is declared on it; it has an exit in the mirror cases, with a
-      demand in place of a source. It is a diagnostic: a network that is not balanced is valid, and
-      nothing is refused or written. Call it after a batch of changes, fix what it reports and quote it in
-      the summary. Give a scope or a holder to judge only its held items; the flows of the whole network
-      are still read.
+      flow reaches it (a bidirectional flow counts both ways), a transformation line produces it, or a
+      source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. It
+      is a diagnostic: a network that is not balanced is valid, and nothing is refused or written. Call it
+      after a batch of changes, fix what it reports and quote it in the summary. Give a scope or a holder
+      to judge only its held items; the flows of the whole network are still read.
     kind: read
     writes: []
     parameters:
@@ -1748,7 +1693,6 @@ skills:
       - scflow/hold_item
       - scflow/create_flow_type
       - scflow/create_flow
-      - scflow/create_conversion
       - scflow/add_source
       - scflow/add_demand
       - scflow/inspect_balance
@@ -1778,7 +1722,6 @@ skills:
       - scflow/create_item
       - scflow/hold_item
       - scflow/create_flow
-      - scflow/create_conversion
       - scflow/create_transformation_type
       - scflow/define_process
       - scflow/add_tags
@@ -1846,9 +1789,9 @@ docs:
       - scflow/define_process
       - scflow/delete_transformation
       - scflow/delete_transformation_type
-      - scflow/create_conversion
-      - scflow/update_conversion
-      - scflow/delete_conversion
+      - scflow/update_transformation
+      - scflow/move_transformation_line
+      - scflow/disconnect_transformation_line
       - scflow/add_source
       - scflow/remove_source
       - scflow/add_demand

@@ -90,7 +90,7 @@ describe("scflow/inspect_balance", () => {
     expect(result.balanced).toBe(true);
   });
 
-  it("takes a transformation and a conversion as an entry and an exit", async () => {
+  it("takes a transformation as an entry and an exit", async () => {
     const { run } = await world();
     await run("scflow/create_transformation_type", { name: "Eating" });
     await run("scflow/create_transformation", { holder: "Shop", type: "Eating", name: "Unpack" });

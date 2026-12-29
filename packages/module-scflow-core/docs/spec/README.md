@@ -24,19 +24,18 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [Flow Domain](flow-model.md#flow-domain): The four domains: physical, information, financial, service
 - [Holder](flow-model.md#holder): An actor or a route: what holds items and transforms them, under a name unique among holders
 - [Actor](flow-model.md#actor): Where items are consumed, created, transformed, stored or queued; belongs to one or more domains, has at most one scope, and holds no actor
-- [Flow](flow-model.md#flow): Links two held items that carry the same item; its ends and its item are derived; travels on the route that holds one of its ends; has an optional flow type
+- [Flow](flow-model.md#flow): Links two held items of two holders that carry the same item; its ends and its item are derived; travels on the route that holds one of its ends; has an optional flow type
 - [Route](flow-model.md#route): How flows travel: the instance, a holder with a route type, ordered stops at scheduled times
 - [Item](flow-model.md#item): What moves on a flow and is held by a holder; exactly one domain; a family at scoping granularity
 - [Typing](flow-model.md#typing): Every actor, item and transformation has a mandatory type and a flow an optional one, which can change and carries its description and, except for a transformation, its domains
 - [Held Item](flow-model.md#held-item): An item held by a holder, under an optional name: inventory, waiting queue, cash, work in progress; the end of a flow
 - [Transformation](flow-model.md#transformation): By an actor or a route, the items consumed and produced: a bill of materials generalized to every domain
-- [Conversion](flow-model.md#conversion): A holder turns one held item into another held item of the same domain; a shortcut for a transformation of one line consumed and one produced
 - [Source](flow-model.md#source): Where a held item enters the network from outside it; several per held item, each open to the facets of a module
 - [Demand](flow-model.md#demand): Where a held item leaves the network to outside it; the mirror of a source
-- [Balance](flow-model.md#balance): A held item needs an entry and an exit, by flow, transformation, conversion or boundary; the held items without are listed, never refused
+- [Balance](flow-model.md#balance): A held item needs an entry and an exit, by flow, transformation or boundary; the held items without are listed, never refused
 - [Missing Route](flow-model.md#missing-route): A flow between two actors without a route is reported, never refused
 - [Scope](flow-model.md#scope): A classification of actors, with a name and a type
-- [Worked Example](flow-model.md#worked-example): A plant drawn with its held items, its transformation and the flow between its own held items
+- [Worked Example](flow-model.md#worked-example): A plant drawn with its held items, and its transformations
 - [Location](flow-model.md#location): A geographic place or site where actors operate; shared by any number of actors
 - [Note](flow-model.md#note): A free-form annotation on any entity of the network, owned by it and written in one or more languages
 - [Flow Model Overview](flow-model.md#flow-model-overview): ER diagram of the flow model concepts
@@ -67,7 +66,6 @@ This specification is normative: the code and `module.yaml` follow it. The langu
 - [transformation_type](schemas.md#transformation_type): A type of transformation, with no flow domain
 - [transformation](schemas.md#transformation): A transformation of consumed items into produced items by a holder
 - [transformation_line](schemas.md#transformation_line): One item consumed or produced by a transformation
-- [conversion](schemas.md#conversion): A conversion of one held item into another held item of the same holder
 - [source](schemas.md#source): A place where a held item enters the network from outside it
 - [demand](schemas.md#demand): A place where a held item leaves the network to outside it
 - [route_type](schemas.md#route_type): A category of transport or exchange, such as road, sea or EDI, with the flow domains it belongs to

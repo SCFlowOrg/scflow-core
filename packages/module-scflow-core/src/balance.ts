@@ -1,7 +1,7 @@
 /**
  * The balance of held items, `docs/spec/implementation.md`, Balance Of Held Items.
  *
- * A held item needs an entry and an exit: a flow, a transformation line, a conversion, or a
+ * A held item needs an entry and an exit: a flow, a transformation line, or a
  * source or a demand at the boundary of the network, judged on each held item on its own. The functions here are pure: they read plain
  * records and write nothing.
  */
@@ -26,12 +26,6 @@ export interface BalanceLine {
   role: string;
 }
 
-/** A conversion between two held items: it consumes the first and produces the second. */
-export interface BalanceConversion {
-  from_held_item: string;
-  to_held_item: string;
-}
-
 /** A source or a demand, which stands on one held item. */
 export interface BalanceBoundary {
   held_item: string;
@@ -42,7 +36,6 @@ export interface BalanceNetwork {
   heldItems: readonly BalanceHeldItem[];
   flows: readonly BalanceFlow[];
   lines: readonly BalanceLine[];
-  conversions: readonly BalanceConversion[];
   sources: readonly BalanceBoundary[];
   demands: readonly BalanceBoundary[];
 }
@@ -80,11 +73,6 @@ export function balanceOf(network: BalanceNetwork, options: { holders?: Readonly
       exits.add(flow.to_held_item);
     }
   }
-  // A conversion links two held items: it is an exit of the one it consumes and an entry of the one it produces.
-  for (const conversion of network.conversions) {
-    exits.add(conversion.from_held_item);
-    entries.add(conversion.to_held_item);
-  }
   for (const line of network.lines) (line.role === "produced" ? entries : exits).add(line.held_item);
   for (const source of network.sources) entries.add(source.held_item);
   for (const demand of network.demands) exits.add(demand.held_item);
@@ -106,10 +94,10 @@ export function balanceOf(network: BalanceNetwork, options: { holders?: Readonly
  */
 export function hintFor(missing: readonly Lack[]): string {
   const entry =
-    "nothing brings it in: add a flow that carries it to the holder, a transformation line that produces it or a conversion that results in it, " +
+    "nothing brings it in: add a flow that carries it to the holder, a transformation line that produces it, " +
     "or declare a source with scflow/add_source";
   const exit =
-    "nothing takes it out: add a flow that carries it from the holder, a transformation line that consumes it or a conversion that starts from it, " +
+    "nothing takes it out: add a flow that carries it from the holder, a transformation line that consumes it, " +
     "or declare a demand with scflow/add_demand";
   return missing.length === 2 ? `${entry}; ${exit}` : missing[0] === "entry" ? entry : exit;
 }

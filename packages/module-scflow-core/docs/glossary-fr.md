@@ -15,7 +15,6 @@ The code, the specification and the commits are in English. In French, in chat o
 | actor type, item type, flow type | type d'acteur, d'item, de flux | The category that gives an entity its business meaning and its flow domains. |
 | flow domain | domaine de flux | What a network moves: physical, information, financial or service. |
 | transformation | transformation | At an actor, the items consumed and the items produced. |
-| conversion | conversion | At a holder, one held item turned into another held item of the same domain; a shortcut for a transformation. |
 | source | source | Where a held item enters the network from outside it. |
 | demand | demande | Where a held item leaves the network to outside it. |
 | balance | bilan | The diagnostic that lists the held items without an entry or without an exit. |

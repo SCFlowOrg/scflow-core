@@ -3,7 +3,7 @@ import { balanceOf, type BalanceNetwork } from "../src/index.js";
 
 /** The balance of held items, `docs/spec/implementation.md`, Balance Of Held Items. */
 
-const empty: BalanceNetwork = { heldItems: [], flows: [], lines: [], conversions: [], sources: [], demands: [] };
+const empty: BalanceNetwork = { heldItems: [], flows: [], lines: [], sources: [], demands: [] };
 
 /** Actors A and B hold the item X as the records `ax` and `bx`. */
 const held = (holder: string, item: string) => ({ id: `${holder}${item}`.toLowerCase(), holder, item });
@@ -68,20 +68,6 @@ describe("balanceOf", () => {
     expect(balanceOf(network)).toEqual([
       { id: "ax", holder: "A", item: "X", missing: ["entry"] },
       { id: "ay", holder: "A", item: "Y", missing: ["exit"] },
-    ]);
-  });
-
-  it("counts the target of a conversion as an entry and its origin as an exit, for these two held items only", () => {
-    const network: BalanceNetwork = {
-      ...empty,
-      heldItems: [held("A", "X"), held("A", "Y"), held("B", "X")],
-      conversions: [{ from_held_item: "ax", to_held_item: "ay" }],
-    };
-
-    expect(balanceOf(network)).toEqual([
-      { id: "ax", holder: "A", item: "X", missing: ["entry"] },
-      { id: "ay", holder: "A", item: "Y", missing: ["exit"] },
-      { id: "bx", holder: "B", item: "X", missing: ["entry", "exit"] },
     ]);
   });
 
@@ -166,21 +152,7 @@ describe("balanceOf", () => {
     ]);
   });
 
-  it("counts a conversion for the held item it links and not for the other held items of the same item", () => {
-    const stock = (name: string) => ({ id: `plant${name}`, holder: "Plant", item: "X", name });
-    const network: BalanceNetwork = {
-      ...empty,
-      heldItems: [stock("available"), stock("quarantine"), held("Supplier", "X")],
-      flows: [{ from_held_item: "supplierx", to_held_item: "plantavailable" }],
-      conversions: [{ from_held_item: "plantavailable", to_held_item: "plantquarantine" }],
-      sources: [{ held_item: "supplierx" }],
-    };
-
-    // the available stock is left by the conversion and reached by the flow; the quarantine is reached, and never left
-    expect(balanceOf(network)).toEqual([{ id: "plantquarantine", holder: "Plant", item: "X", missing: ["exit"] }]);
-  });
-
-  it("closes the two held items of a plant once a conversion turns the one into the other", () => {
+  it("closes the two held items of a plant once a transformation turns the one into the other", () => {
     const at = (item: string) => ({ id: `plant${item}`.toLowerCase(), holder: "Plant", item });
     const network: BalanceNetwork = {
       ...empty,
@@ -189,7 +161,7 @@ describe("balanceOf", () => {
         { from_held_item: "supplierx", to_held_item: "plantx" },
         { from_held_item: "planty", to_held_item: "clienty" },
       ],
-      conversions: [{ from_held_item: "plantx", to_held_item: "planty" }],
+      lines: [{ held_item: "plantx", role: "consumed" }, { held_item: "planty", role: "produced" }],
       sources: [{ held_item: "supplierx" }],
       demands: [{ held_item: "clienty" }],
     };

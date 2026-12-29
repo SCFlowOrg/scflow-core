@@ -191,7 +191,7 @@ export const createFlowAction: ScflowActionDefinition<CreateFlowParams, FlowSumm
     "or from_held_item and to_held_item, the held items that exist, as a sheet does; the two forms are not mixed. A flow links two held items: " +
     "the held item of the item at the source, found by source_name (empty by default), and the one at the destination, found by destination_name; " +
     "the holder that does not hold the item under that name yet holds it afterwards, and the domain of the item must be among the domains of both. " +
-    "The same held item twice is refused: to transfer an item between two stocks of one holder, such as available stock and quarantine, give a source_name or a destination_name that differs. " +
+    "The source and the destination are two different holders: what happens inside a holder, such as a move from available stock to quarantine, is a transformation, per scflow/define_process. " +
     "Set bidirectional to true so that the flow carries items in both directions; it is one-way otherwise. " +
     "A flow has no name: its two held items and its route identify it, and the description holds what else there is to say. " +
     "Give type to say what the flow means: its domain must be the domain of the item. " +
@@ -274,9 +274,9 @@ export const updateFlowAction: ScflowActionDefinition<UpdateFlowParams, UpdatedF
     "type accepts null to remove it. A type whose domain differs from the item or the route of the flow is refused. " +
     "To redirect a flow, keeping its id and its notes, change its ends: give from_held_item or to_held_item, held items that exist, " +
     "or source, source_name, destination or destination_name; the two forms are not mixed. An end is then held by the given holder, " +
-    "or its current one, under the given name, empty by default, so destination_name alone changes the stock at the same holder; " +
+    "or its current one, under the given name, empty by default, so destination_name alone changes the stock at the destination; " +
     "a holder that does not hold the item under that name yet holds it afterwards, and the old held item stays. " +
-    "The item of a flow never changes: a held item of another item, a holder outside its domain and the same held item twice are refused. " +
+    "The item of a flow never changes: a held item of another item, a holder outside its domain and the same holder at both ends are refused. " +
     "A redirected flow keeps its route when the route still serves it and otherwise leaves it, given in left_route; no route is created, " +
     "an end on a route puts the flow on that route, and the loading and unloading stops that no longer fit are cleared. " +
     "Making a flow bidirectional is refused when its route does not serve the other direction. Its route changes with scflow/set_flow_route.",
@@ -363,8 +363,8 @@ async function redirect(
   if (from.item !== current.item || to.item !== current.item) {
     throw new Error("scflow/update_flow: the item of a flow never changes: give held items of the item it carries");
   }
-  if (from.id === to.id) {
-    throw new Error("a flow links two different held items: give a source_name or a destination_name that tells them apart");
+  if (from.holder === to.holder) {
+    throw new Error("a flow links two different holders: what happens inside a holder is a transformation");
   }
 
   const route = await routeAfter(context, flow, from.holder as string, to.holder as string);

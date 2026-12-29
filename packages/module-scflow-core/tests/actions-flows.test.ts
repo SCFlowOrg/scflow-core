@@ -106,20 +106,18 @@ describe("scflow/create_flow", () => {
     expect(flow).toMatchObject({ source: source.id, destination: target.id });
   });
 
-  it("links two held items of one actor when a name tells them apart, and refuses one held item to itself", async () => {
-    const { run, query, source } = await withActors(["physical"], ["physical"]);
+  it("refuses a flow inside one actor, even between two held items told apart by their names", async () => {
+    const { run, query } = await withActors(["physical"], ["physical"]);
 
-    await expect(run("scflow/create_flow", { source: "Source", destination: "Source", item: "Bolt" })).rejects.toThrow(/different held items/);
+    await expect(run("scflow/create_flow", { source: "Source", destination: "Source", item: "Bolt" })).rejects.toThrow(/different holders/);
+    await expect(
+      run("scflow/create_flow", { source: "Source", destination: "Source", item: "Bolt", source_name: "raw", destination_name: "finished" }),
+    ).rejects.toThrow(/different holders/);
+    const raw = await run("scflow/hold_item", { holder: "Source", item: "Bolt", name: "raw" });
+    const finished = await run("scflow/hold_item", { holder: "Source", item: "Bolt", name: "finished" });
+    await expect(run("scflow/create_flow", { from_held_item: raw.id, to_held_item: finished.id })).rejects.toThrow(/different holders/);
+
     expect(await query("flow")).toHaveLength(0);
-
-    const flow = await run<Record<string, unknown>>("scflow/create_flow", {
-      source: "Source",
-      destination: "Source",
-      item: "Bolt",
-      source_name: "raw",
-      destination_name: "finished",
-    });
-    expect(flow).toMatchObject({ source: source.id, destination: source.id });
     expect(await query("held_item")).toHaveLength(2);
   });
 
@@ -370,7 +368,7 @@ describe("scflow/update_flow, redirecting a flow", () => {
     await run("scflow/create_actor", { name: "D", type: "Bank" });
 
     await expect(redirect({ destination: "D" })).rejects.toMatchObject({ code: "rule_violation" });
-    await expect(redirect({ destination: "A" })).rejects.toThrow(/different held items/);
+    await expect(redirect({ destination: "A" })).rejects.toThrow(/different holders/);
     expect(await query("held_item")).toHaveLength(2);
     expect(await stored()).toMatchObject({ from_held_item: flow.from_held_item, to_held_item: flow.to_held_item });
   });

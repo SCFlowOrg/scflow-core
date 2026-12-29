@@ -138,25 +138,26 @@ describe("createFlow", () => {
     expect(await heldPairs(mcl, locator)).toEqual([`${destination}/${item}/picking`, `${source}/${item}/bulk`].sort());
   });
 
-  it("refuses a flow from a held item to itself, and creates nothing", async () => {
+  it("refuses a flow from a holder to itself, and creates nothing", async () => {
     const { mcl, locator } = await setup();
     const actor = await createActor(mcl, locator, ["physical"]);
     const item = await createItem(mcl, locator, "physical");
 
-    await expect(createFlow(mcl, locator, { source: actor, destination: actor, item })).rejects.toThrow(/different held items/);
+    await expect(createFlow(mcl, locator, { source: actor, destination: actor, item })).rejects.toThrow(/different holders/);
 
     expect(await queryFlows(mcl, locator)).toHaveLength(0);
   });
 
-  it("links two held items of one actor when their names tell them apart", async () => {
+  it("refuses a flow between two held items of one actor, told apart by their names, and creates nothing", async () => {
     const { mcl, locator } = await setup();
     const actor = await createActor(mcl, locator, ["physical"]);
     const item = await createItem(mcl, locator, "physical");
 
-    await createFlow(mcl, locator, { source: actor, destination: actor, item, source_name: "raw", destination_name: "finished" });
+    await expect(
+      createFlow(mcl, locator, { source: actor, destination: actor, item, source_name: "raw", destination_name: "finished" }),
+    ).rejects.toThrow(/different holders/);
 
-    expect(await queryFlows(mcl, locator)).toHaveLength(1);
-    expect(await heldPairs(mcl, locator)).toEqual([`${actor}/${item}/finished`, `${actor}/${item}/raw`].sort());
+    expect(await heldPairs(mcl, locator)).toEqual([]);
   });
 
   it("refuses an item whose domain is not among the domains of an end, and creates nothing", async () => {

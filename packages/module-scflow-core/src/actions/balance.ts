@@ -48,7 +48,7 @@ export const inspectBalanceAction: ScflowActionDefinition<InspectBalanceParams, 
     "Lists the held items that have no entry, no exit, or neither, each with what it lacks and a hint that names how to close it. " +
     "Each held item is judged on its own. " +
     "A held item has an entry when a flow reaches it (a bidirectional flow counts both ways), a transformation line produces it, " +
-    "a conversion results in it, or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. " +
+    "or a source is declared on it; it has an exit in the mirror cases, with a demand in place of a source. " +
     "It is a diagnostic: a network that is not balanced is valid, and nothing is refused or written. " +
     "Call it after a batch of changes, fix what it reports and quote it in the summary. " +
     "Give a scope or a holder to judge only its held items; the flows of the whole network are still read.",
@@ -83,10 +83,6 @@ export const inspectBalanceAction: ScflowActionDefinition<InspectBalanceParams, 
           bidirectional: flow.bidirectional === true,
         })),
         lines: (await all("scflow.transformation_line")).map((line) => ({ held_item: line.held_item as string, role: line.role as string })),
-        conversions: (await all("scflow.conversion")).map((conversion) => ({
-          from_held_item: conversion.from_held_item as string,
-          to_held_item: conversion.to_held_item as string,
-        })),
         sources: (await all("scflow.source")).map((source) => ({ held_item: source.held_item as string })),
         demands: (await all("scflow.demand")).map((demand) => ({ held_item: demand.held_item as string })),
       },

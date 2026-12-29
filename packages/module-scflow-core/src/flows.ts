@@ -76,9 +76,8 @@ export async function getCommonFlowDomains(
  * `flow_unique` and `flow_item_type_domain`.
  *
  * @returns The created flow.
- * @throws When an actor, the item or a route does not exist, when the two held
- *   items are the same one (a transfer of an item at one actor under one name),
- *   or when a rule is broken.
+ * @throws When an actor, the item or a route does not exist, when the source is
+ *   the destination, or when a rule is broken.
  */
 export async function createFlow(
   mcl: MclAccess,
@@ -86,6 +85,10 @@ export async function createFlow(
   input: CreateFlowInput,
 ): Promise<Record<string, unknown>> {
   const { source, destination, item, type, bidirectional = false, route, loading_stop, unloading_stop, description, tags } = input;
+  if (source === destination) {
+    // refused before any held item is created
+    throw new Error("a flow links two different holders: what happens inside a holder is a transformation");
+  }
 
   const from = await holdItem(onDataset(mcl, locator), source, item, { name: input.source_name });
   const to = await holdItem(onDataset(mcl, locator), destination, item, { name: input.destination_name });
@@ -111,7 +114,7 @@ export interface CreateFlowBetweenInput
 
 /**
  * Creates one flow between two held items that exist, given by id: the form of a sheet, which names the held items
- * and not the actors and the item. The engine refuses a breach of the rules of a flow, and the same held item twice.
+ * and not the actors and the item. The engine refuses a breach of the rules of a flow, such as two held items of one holder.
  */
 export async function createFlowBetween(
   mcl: MclAccess,
@@ -119,10 +122,6 @@ export async function createFlowBetween(
   input: CreateFlowBetweenInput,
 ): Promise<Record<string, unknown>> {
   const { from_held_item, to_held_item, type, bidirectional = false, loading_stop, unloading_stop, description, tags } = input;
-  if (from_held_item === to_held_item) {
-    throw new Error("a flow links two different held items: give a source_name or a destination_name that tells them apart");
-  }
-
   const route = input.route ?? (await routeHolding(mcl, locator, [from_held_item, to_held_item]));
   const { after } = await mcl.runCommand(locator, {
     kind: "create",

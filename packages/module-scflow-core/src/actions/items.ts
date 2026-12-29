@@ -265,18 +265,18 @@ export const releaseHeldItemAction: ScflowActionDefinition<ReleaseHeldItemParams
 /** Deletes an item; see `scflow/delete_item` in the topic `scflow/actions`. */
 export const deleteItemAction: ScflowActionDefinition<DeleteItemParams, { id: string }> = {
   id: "scflow/delete_item",
-  writes: ["item", "flow", "held_item", "source", "demand", "transformation_line", "conversion"],
+  writes: ["item", "flow", "held_item", "source", "demand", "transformation_line"],
   destructive: true,
   title: "Delete an item",
   description:
-    "Deletes an item. It is refused while actors or routes hold it, flows carry it or conversions link them, unless cascade is true, which " +
-    "deletes the held records, the flows that carry it and the conversions first, with the transformation lines that use the held " +
+    "Deletes an item. It is refused while actors or routes hold it, flows carry it, unless cascade is true, which " +
+    "deletes the held records, the flows that carry it first, with the transformation lines that use the held " +
     "records and the notes of every deleted entity.",
   parameters: {
     type: "object",
     properties: {
       id: refParam("item", "Id or name of the item to delete."),
-      cascade: cascadeParam("When true, also deletes the held records, the flows that carry the item, the conversions, the transformation lines and the notes."),
+      cascade: cascadeParam("When true, also deletes the held records, the flows that carry the item, the transformation lines and the notes."),
     },
     required: ["id"],
     additionalProperties: false,
@@ -290,7 +290,7 @@ export const deleteItemAction: ScflowActionDefinition<DeleteItemParams, { id: st
 /** Deletes an item type; see `scflow/delete_item_type` in the topic `scflow/actions`. */
 export const deleteItemTypeAction: ScflowActionDefinition<DeleteItemTypeParams, { id: string }> = {
   id: "scflow/delete_item_type",
-  writes: ["item", "item_type", "flow", "held_item", "source", "demand", "transformation_line", "conversion"],
+  writes: ["item", "item_type", "flow", "held_item", "source", "demand", "transformation_line"],
   destructive: true,
   title: "Delete an item type",
   description:
