@@ -1,4 +1,6 @@
 import { isOwnProperty } from "./facets.js";
+import { searchText as searchTextEngine } from "./search.js";
+import type { TextSearch, TextSearchResult } from "./search.js";
 import * as YAML from "js-yaml";
 import { assertDistinct, computePropertyValue, requiresDistinct, resolveCommandForm, runCommand as runCommandEngine, validateMapValue, validateScalarValue, deleteImpact as deleteImpactEngine } from "./command.js";
 import type { DeleteImpact } from "./command.js";
@@ -1622,6 +1624,8 @@ export interface ApiSession {
    * and what refuses it, without writing anything. Throws what a `query` throws.
    */
   deleteImpact(locator: string, schema: string, filters?: CommandFilter): Promise<DeleteImpact>;
+  /** Searches the text of every instance, without writing anything. See Text search in `docs/spec/typescript-reference-implementation.md`. */
+  searchText(locator: string, query: TextSearch): Promise<TextSearchResult>;
   beginTransaction(locator: string, label?: string): Promise<TransactionId>;
   /**
    * The failable phase of the outermost commit, per the spec's "Two-phase
@@ -2339,6 +2343,15 @@ function createApiSessionIn(scope: EngineScope, mayWrite: boolean): ApiSession {
       return serialize(locator, async () => {
         const { impl, rest } = resolveImpl(scope, locator);
         return deleteImpactEngine(impl, rest, await getResolvers(impl, rest, locator), schema, filters);
+      });
+    },
+
+    searchText(locator: string, query: TextSearch): Promise<TextSearchResult> {
+      return serialize(locator, async () => {
+        const { impl, rest } = resolveImpl(scope, locator);
+        await requireDataset(impl, rest, locator);
+        await revalidateModel(impl, rest, locator);
+        return searchTextEngine(impl, rest, await getResolvers(impl, rest, locator), query);
       });
     },
 

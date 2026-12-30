@@ -174,6 +174,10 @@ export const ErrorCode = {
   /** A filter operand has the wrong type: a bare array, or an array operand of `eq` or `ne`, on a property that is not an array; or an `in` operand that is not an array. */
   type_mismatch: "type_mismatch",
 
+  // Text search
+  /** `searchText` is given a pattern that is empty, too long or not a regular expression. */
+  invalid_pattern: "invalid_pattern",
+
   // Script
   /** A placeholder does not resolve: its root, function, `as` name or path is unknown. */
   unknown_reference: "unknown_reference",
