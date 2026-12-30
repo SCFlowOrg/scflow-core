@@ -1443,7 +1443,7 @@ actions:
     title: Add a note
     description: >-
       Adds a Markdown note to an entity of the model (actor, flow, item, scope, type,
-      transformation...) and returns it. The entity is given by its id. A plain string is stored as
+      transformation...) and returns it. The entity is given by its id or name. A plain string is stored as
       English text; give a map of language to string for other languages.
     kind: action
     writes:
@@ -1451,7 +1451,7 @@ actions:
     parameters:
       type: object
       properties:
-        annotated: {type: string, ref: annotable, description: 'Id of the entity to annotate, whatever its kind.'}
+        annotated: {type: string, ref: annotable, description: 'Id or name of the entity to annotate, whatever its kind.'}
         content: {anyOf: [{type: string, pattern: \S}, {type: object, minProperties: 1, additionalProperties: {type: string, pattern: \S}}], description: Markdown text of the note.}
       required:
         - annotated
@@ -1494,14 +1494,14 @@ actions:
   - id: scflow/find_notes
     title: Find the notes of an entity
     description: >-
-      Lists the notes of an entity, given by its id: [{ id, entity, content }]. An entity without a
+      Lists the notes of an entity, given by its id or name: [{ id, entity, content }]. An entity without a
       note gives an empty list. It changes nothing.
     kind: read
     writes: []
     parameters:
       type: object
       properties:
-        entity: {type: string, ref: annotable, description: 'Id of the entity, whatever its kind.'}
+        entity: {type: string, ref: annotable, description: 'Id or name of the entity, whatever its kind.'}
       required:
         - entity
       additionalProperties: false
@@ -1582,13 +1582,13 @@ actions:
     description: >-
       Appends tags to an entity of the model (actor, flow, item, scope, type, transformation...) without
       removing its existing tags, and returns { id, tags }. Tags that the entity already carries are
-      skipped. The entity is given by its id.
+      skipped. The entity is given by its id or name.
     kind: action
     writes:
       - annotable
     parameters:
       type: object
-      properties: {entity: {type: string, ref: annotable, description: 'Id of the entity to tag, whatever its kind.'}, tags: {type: array, items: {type: string, minLength: 1}, description: 'Tags to add, at least one.', minItems: 1}}
+      properties: {entity: {type: string, ref: annotable, description: 'Id or name of the entity to tag, whatever its kind.'}, tags: {type: array, items: {type: string, minLength: 1}, description: 'Tags to add, at least one.', minItems: 1}}
       required: [entity, tags]
       additionalProperties: false
   - id: scflow/remove_tags
@@ -1596,13 +1596,13 @@ actions:
     description: >-
       Removes the given tags from an entity of the model (actor, flow, item, scope, type,
       transformation...) and returns { id, tags }. Tags that the entity does not carry are ignored. The
-      entity is given by its id.
+      entity is given by its id or name.
     kind: action
     writes:
       - annotable
     parameters:
       type: object
-      properties: {entity: {type: string, ref: annotable, description: 'Id of the entity to untag, whatever its kind.'}, tags: {type: array, items: {type: string, minLength: 1}, description: 'Tags to remove, at least one.', minItems: 1}}
+      properties: {entity: {type: string, ref: annotable, description: 'Id or name of the entity to untag, whatever its kind.'}, tags: {type: array, items: {type: string, minLength: 1}, description: 'Tags to remove, at least one.', minItems: 1}}
       required: [entity, tags]
       additionalProperties: false
   - id: scflow/inspect_delete_impact

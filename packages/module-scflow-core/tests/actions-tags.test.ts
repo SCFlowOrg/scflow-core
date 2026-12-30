@@ -141,3 +141,12 @@ describe("scflow/remove_tags", () => {
     expect((await query("actor", { id: actor.id }))[0].tags).toEqual(["north", "key"]);
   });
 });
+
+describe("tag actions, entity by name", () => {
+  it("add and remove the tags of an actor given by its name", async () => {
+    const { run, actor } = await withEntities();
+
+    expect(await run("scflow/add_tags", { entity: "Plant", tags: ["dock"] })).toEqual({ id: actor.id, tags: ["north", "key", "dock"] });
+    expect(await run("scflow/remove_tags", { entity: "Plant", tags: ["north"] })).toEqual({ id: actor.id, tags: ["key", "dock"] });
+  });
+});

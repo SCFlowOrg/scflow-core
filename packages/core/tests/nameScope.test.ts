@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ModelError } from "../src/errors.js";
+import type { DatasetModel } from "../src/datasetModules.js";
+import { createRefResolver } from "../src/moduleActions.js";
 import { loadNamedInstances, nameBreaches, qualifiedName, referenceOfIn, resolveReference } from "../src/names.js";
 import { loadResolvers } from "../src/resolvers.js";
 import { processSchemaDescription } from "../src/schemaProcessing.js";
@@ -267,5 +269,35 @@ describe("name_scope — two plants each with a Line 1", () => {
     const resolvers = await loadResolvers(impl, rest);
     expect(await code(resolveReference(impl, rest, resolvers, "Line 1"))).toBe("ambiguous_reference");
     expect(await resolveReference(impl, rest, resolvers, "Paris / Line 1")).toMatchObject({ schema: "line" });
+  });
+});
+
+describe("name_scope — a ref to an abstract schema without name_scope", () => {
+  async function world() {
+    const { locator, impl, rest } = await dataset([
+      { name: "tagged", abstract: true, properties: [] },
+      { name: "plant", extends: "tagged", name_scope: [], properties: [NAME] },
+      { name: "depot", extends: "tagged", name_scope: [], properties: [NAME] },
+      { name: "link", extends: "tagged", properties: [] },
+    ]);
+    const [lyon, north] = await create(locator, "plant", { name: "Lyon" }, { name: "North" });
+    await create(locator, "depot", { name: "North" });
+    const [link] = await create(locator, "link", {});
+    const resolvers = await loadResolvers(impl, rest);
+    const resolve = createRefResolver(resolvers as unknown as DatasetModel, (command) => runCommand(locator, command));
+    return { resolve: (value: string) => resolve("tagged", value), lyon: idOf(lyon), north: idOf(north), link: idOf(link) };
+  }
+
+  it("resolves the id of any descendant, and the name of a descendant that has one", async () => {
+    const { resolve, lyon, north, link } = await world();
+    expect((await resolve(north)).id).toBe(north);
+    expect((await resolve(link)).id).toBe(link);
+    expect((await resolve("Lyon")).id).toBe(lyon);
+  });
+
+  it("refuses a name that two descendants share, and one that none has", async () => {
+    const { resolve } = await world();
+    expect(await code(resolve("North"))).toBe("ambiguous_reference");
+    expect(await code(resolve("Paris"))).toBe("unresolved_reference");
   });
 });

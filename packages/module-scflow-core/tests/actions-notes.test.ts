@@ -184,3 +184,14 @@ describe("notes and deletion", () => {
     expect((await query("note")).map((note) => note.id)).toEqual([kept.id]);
   });
 });
+
+describe("note actions, entity by name", () => {
+  it("annotate an actor given by its name and find its notes", async () => {
+    const { run, actor } = await withEntities();
+
+    const note = await run("scflow/add_note", { annotated: "Plant", content: "Check capacity" });
+
+    expect(note.entity).toBe(actor.id);
+    expect(await run("scflow/find_notes", { entity: "Plant" })).toEqual([note]);
+  });
+});

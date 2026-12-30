@@ -44,11 +44,11 @@ export const addTagsAction: ScflowActionDefinition<AddTagsParams, TaggedSummary>
   title: "Add tags",
   description:
     "Appends tags to an entity of the model (actor, flow, item, scope, type, transformation...) without removing its existing tags, " +
-    "and returns { id, tags }. Tags that the entity already carries are skipped. The entity is given by its id.",
+    "and returns { id, tags }. Tags that the entity already carries are skipped. The entity is given by its id or name.",
   parameters: {
     type: "object",
     properties: {
-      entity: refParam("annotable", "Id of the entity to tag, whatever its kind."),
+      entity: refParam("annotable", "Id or name of the entity to tag, whatever its kind."),
       tags: { ...tagsParam("Tags to add, at least one."), minItems: 1 },
     },
     required: ["entity", "tags"],
@@ -70,11 +70,11 @@ export const removeTagsAction: ScflowActionDefinition<RemoveTagsParams, TaggedSu
   title: "Remove tags",
   description:
     "Removes the given tags from an entity of the model (actor, flow, item, scope, type, transformation...) and returns { id, tags }. " +
-    "Tags that the entity does not carry are ignored. The entity is given by its id.",
+    "Tags that the entity does not carry are ignored. The entity is given by its id or name.",
   parameters: {
     type: "object",
     properties: {
-      entity: refParam("annotable", "Id of the entity to untag, whatever its kind."),
+      entity: refParam("annotable", "Id or name of the entity to untag, whatever its kind."),
       tags: { ...tagsParam("Tags to remove, at least one."), minItems: 1 },
     },
     required: ["entity", "tags"],

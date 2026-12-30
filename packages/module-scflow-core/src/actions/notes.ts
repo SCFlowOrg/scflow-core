@@ -44,11 +44,11 @@ export const addNoteAction: ScflowActionDefinition<AddNoteParams, NoteSummary> =
   title: "Add a note",
   description:
     "Adds a Markdown note to an entity of the model (actor, flow, item, scope, type, transformation...) and returns it. " +
-    "The entity is given by its id. A plain string is stored as English text; give a map of language to string for other languages.",
+    "The entity is given by its id or name. A plain string is stored as English text; give a map of language to string for other languages.",
   parameters: {
     type: "object",
     properties: {
-      annotated: refParam("annotable", "Id of the entity to annotate, whatever its kind."),
+      annotated: refParam("annotable", "Id or name of the entity to annotate, whatever its kind."),
       content: localizedTextParam("Markdown text of the note."),
     },
     required: ["annotated", "content"],
@@ -124,12 +124,12 @@ export const findNotesAction: ScflowActionDefinition<FindNotesParams, NoteSummar
   writes: [],
   title: "Find the notes of an entity",
   description:
-    "Lists the notes of an entity, given by its id: [{ id, entity, content }]. An entity without a note gives an empty list. It changes nothing.",
+    "Lists the notes of an entity, given by its id or name: [{ id, entity, content }]. An entity without a note gives an empty list. It changes nothing.",
   kind: "read",
   parameters: {
     type: "object",
     properties: {
-      entity: refParam("annotable", "Id of the entity, whatever its kind."),
+      entity: refParam("annotable", "Id or name of the entity, whatever its kind."),
     },
     required: ["entity"],
     additionalProperties: false,
