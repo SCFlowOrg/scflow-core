@@ -574,6 +574,15 @@ describe("opening against the catalogue", () => {
 });
 
 describe("running an action", () => {
+  it("searches the text of the instances", async () => {
+    const env = environment();
+    const dataset = await env.datasets.create({ locator: "js:plant", modules: ["acme:tasks"] });
+    await dataset.run("tasks/add_task", { title: "Vérifier le délai" });
+    const found = await dataset.searchText({ pattern: "delai" });
+    expect(found.total).toBe(1);
+    expect(found.hits).toMatchObject([{ schema: "tasks.task", property: "title", excerpt: "Vérifier le délai" }]);
+  });
+
   it("refuses a write through query, and writes nothing", async () => {
     const dataset = await environment().datasets.create({ locator: "js:refuse-write", modules: ["acme:tasks"] });
     await expect(dataset.query({ create: "tasks.task", input: [{ title: "x" }] } as never)).rejects.toMatchObject({
