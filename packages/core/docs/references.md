@@ -84,6 +84,10 @@ await resolveReference(impl, rest, resolvers, "Line 1", { schema: "line" });
 
 `schema` keeps only the candidates of that schema and its descendants.
 
+An action parameter may target an `abstract` schema without `name_scope`, such as
+a base `annotable` schema: its value is the id of any descendant, or the name of a
+descendant that has a `name_scope`. A name that two of them share is ambiguous.
+
 ## An ambiguous reference
 
 ```text

@@ -879,12 +879,12 @@ scflow/remove_demand {"id":"<demand>","cascade":true}
 
 ### `scflow/add_note`
 
-Add a note. Adds a Markdown note to an entity of the model (actor, flow, item, scope, type, transformation...) and returns it. The entity is given by its id. A plain string is stored as English text; give a map of language to string for other languages.
+Add a note. Adds a Markdown note to an entity of the model (actor, flow, item, scope, type, transformation...) and returns it. The entity is given by its id or name. A plain string is stored as English text; give a map of language to string for other languages.
 
 Flags: writes `note`.
 
 Parameters:
-- `annotated` (id of annotable, required): Id of the entity to annotate, whatever its kind.
+- `annotated` (id of annotable, required): Id or name of the entity to annotate, whatever its kind.
 - `content` (text or map language → text, required): Markdown text of the note.
 
 Examples:
@@ -928,12 +928,12 @@ scflow/remove_note {"id":"<note>","cascade":true}
 
 ### `scflow/find_notes`
 
-Find the notes of an entity. Lists the notes of an entity, given by its id: [{ id, entity, content }]. An entity without a note gives an empty list. It changes nothing.
+Find the notes of an entity. Lists the notes of an entity, given by its id or name: [{ id, entity, content }]. An entity without a note gives an empty list. It changes nothing.
 
 Flags: read-only.
 
 Parameters:
-- `entity` (id of annotable, required): Id of the entity, whatever its kind.
+- `entity` (id of annotable, required): Id or name of the entity, whatever its kind.
 
 Examples:
 
@@ -1009,12 +1009,12 @@ scflow/find_document_notes {}
 
 ### `scflow/add_tags`
 
-Add tags. Appends tags to an entity of the model (actor, flow, item, scope, type, transformation...) without removing its existing tags, and returns { id, tags }. Tags that the entity already carries are skipped. The entity is given by its id.
+Add tags. Appends tags to an entity of the model (actor, flow, item, scope, type, transformation...) without removing its existing tags, and returns { id, tags }. Tags that the entity already carries are skipped. The entity is given by its id or name.
 
 Flags: writes `annotable`.
 
 Parameters:
-- `entity` (id of annotable, required): Id of the entity to tag, whatever its kind.
+- `entity` (id of annotable, required): Id or name of the entity to tag, whatever its kind.
 - `tags` (list of string, required): Tags to add, at least one.
 
 Examples:
@@ -1025,12 +1025,12 @@ scflow/add_tags {"entity":"<annotable>","tags":["text"]}
 
 ### `scflow/remove_tags`
 
-Remove tags. Removes the given tags from an entity of the model (actor, flow, item, scope, type, transformation...) and returns { id, tags }. Tags that the entity does not carry are ignored. The entity is given by its id.
+Remove tags. Removes the given tags from an entity of the model (actor, flow, item, scope, type, transformation...) and returns { id, tags }. Tags that the entity does not carry are ignored. The entity is given by its id or name.
 
 Flags: writes `annotable`.
 
 Parameters:
-- `entity` (id of annotable, required): Id of the entity to untag, whatever its kind.
+- `entity` (id of annotable, required): Id or name of the entity to untag, whatever its kind.
 - `tags` (list of string, required): Tags to remove, at least one.
 
 Examples:

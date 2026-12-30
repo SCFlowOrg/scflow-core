@@ -375,6 +375,8 @@ export type EngineRefResolver = (schema: string, value: string) => Promise<{ id:
  * the value is an id or a name as short as it stays unambiguous, resolved by
  * `resolveReferenceIn`: no instance or several throw `unresolved_reference` or
  * `ambiguous_reference`, which lists the qualified names of the candidates.
+ * For an `abstract` schema without `name_scope` the value is the id of any
+ * descendant, tried first, or such a name of a descendant with `name_scope`.
  * For any other schema the value is an id. `query` runs a command on the
  * dataset. A schema that does not resolve has no instance.
  */
@@ -394,6 +396,10 @@ export function createRefResolver(
     let id: string | null = null;
     for (const instance of (await query({ query: name } as AuthoredCommand)).after as TransientObject[]) {
       if (instance[key] === value) id = value;
+    }
+    if (id === null && schema.constraints.abstract === true) {
+      const all = await loadNamedInstances(impl, "", resolvers);
+      id = resolveReferenceIn(all, resolvers, value, { schema: name }).key;
     }
     return { id, names: [] };
   };
