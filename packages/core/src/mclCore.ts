@@ -181,6 +181,7 @@ const SCHEMAS: NormalizedSchema[] = [
       prop("scalar_types", "scalar_type", { ...array, owns: true }),
       prop("actions", "action", { ...array, owns: true }),
       prop("skills", "skill", { ...array, owns: true }),
+      prop("guidelines", "guidelines"),
       prop("docs", "topic", { ...array, owns: true }),
       prop("migrations", "migration", array),
     ],
@@ -211,6 +212,12 @@ const SCHEMAS: NormalizedSchema[] = [
     prop("exposure", "string", { enum: ["visible", "hidden"] }, "visible"),
     prop("file", "string"),
   ]),
+  schema(
+    "guidelines",
+    "the rules of the model of a module, in Markdown, that an AI host puts in its system prompt",
+    [prop("file", "string"), prop("uses", "string", array)],
+    { embedded: true },
+  ),
   schema("topic", "a documentation page of a module, in Markdown", [
     prop("id", "string"),
     prop("title", "string"),
@@ -249,6 +256,8 @@ export interface ModuleManifest {
    * depend on this section.
    */
   skills?: ModuleSkill[];
+  /** The guidelines of the module; absent when it declares none, as `skills` (see Guidelines in `docs/spec/meta-model.md`). */
+  guidelines?: ModuleGuidelines;
   /**
    * The documentation topics the module declares, checked as instances of
    * `topic`; absent when it declares none, so the digest of a module without
@@ -271,6 +280,14 @@ export interface ModuleSkill {
   exposure: "visible" | "hidden";
   /** The path of the body, a Markdown file of the module package. */
   file: string;
+}
+
+/** The guidelines of a module: rules of its model that an AI host puts in its system prompt. */
+export interface ModuleGuidelines {
+  /** The path of the body, a Markdown file of the module package. */
+  file: string;
+  /** The ids of the actions the text cites. */
+  uses: string[];
 }
 
 /** A documentation topic of a module: Markdown for readers (see Topic in `docs/spec/meta-model.md`). */

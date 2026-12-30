@@ -25,6 +25,8 @@ export interface InstalledModule {
   readonly migrations: ReadonlyMap<string, ModuleBody>;
   /** The loader of the Markdown body of each skill, by skill id (see `docs/environment.md`, Skills). */
   readonly skills: ReadonlyMap<string, SkillLoader>;
+  /** The loader of the guidelines, or `null` for a module with none (see `docs/environment.md`, Guidelines). */
+  readonly guidelines: SkillLoader | null;
   /** The loader of the Markdown body of each documentation topic, by the `file` of its entry in `docs` (see `docs/environment.md`, Documentation). */
   readonly docs: ReadonlyMap<string, DocLoader>;
 }
@@ -61,6 +63,7 @@ export interface CheckedModule {
   readonly actions: ReadonlyMap<string, ModuleBody>;
   readonly migrations: ReadonlyMap<string, ModuleBody>;
   readonly skills: ReadonlyMap<string, SkillLoader>;
+  readonly guidelines: SkillLoader | null;
   readonly docs: ReadonlyMap<string, DocLoader>;
 }
 
@@ -107,6 +110,7 @@ export function createCatalogue(load: ModuleLoader): ModuleCatalogue {
       actions: module.actions,
       migrations: module.migrations,
       skills: module.skills,
+      guidelines: module.guidelines,
       docs: module.docs,
     });
     installed.set(key, entry);
@@ -116,10 +120,11 @@ export function createCatalogue(load: ModuleLoader): ModuleCatalogue {
   return {
     install(module: ModuleDefinition): InstalledModule {
       const manifest = validateModuleManifest(module.manifest);
-      const { actions, migrations, skills, docs } = checkModuleCode(manifest, { default: module });
+      const { actions, migrations, skills, guidelines, docs } = checkModuleCode(manifest, { default: module });
       const loaders = new Map([...skills].map(([id, body]) => [id, async () => body] as const));
       const docLoaders = new Map([...docs].map(([file, body]) => [file, async () => body] as const));
-      return add({ manifest, actions, migrations, skills: loaders, docs: docLoaders });
+      const guidelinesLoader = guidelines === null ? null : async () => guidelines;
+      return add({ manifest, actions, migrations, skills: loaders, guidelines: guidelinesLoader, docs: docLoaders });
     },
     load: async (path) => add(await load(path)),
     get: (key) => installed.get(key),

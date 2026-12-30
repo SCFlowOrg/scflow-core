@@ -318,7 +318,13 @@ export async function createMcpServer(options: McpServerOptions): Promise<Server
     return run;
   };
 
-  const server = new Server({ name: "scflow", version: "0.1.0" }, { capabilities: { tools: {}, prompts: {}, resources: {} } });
+  // The guidelines of the modules of the project, which a client may put in its system prompt.
+  const guidelines = await host.environment.guidelines.load(doc.dataset.modules.map((used) => used.module));
+  const instructions = guidelines.map((entry) => entry.instructions).join("\n\n");
+  const server = new Server(
+    { name: "scflow", version: "0.1.0" },
+    { capabilities: { tools: {}, prompts: {}, resources: {} }, ...(instructions ? { instructions } : {}) },
+  );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const handler = handlers[request.params.name];

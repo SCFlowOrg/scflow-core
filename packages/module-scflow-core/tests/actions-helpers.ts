@@ -8,7 +8,7 @@ import { createEnvironment } from "@scfloworg/environment";
 import { createJsPersistenceInterface } from "@scfloworg/format-js";
 import { defineModule } from "@scfloworg/module";
 import { ACTION_BODIES } from "../src/actions/index.js";
-import { docTexts, SKILL_TEXTS } from "./moduleTexts.js";
+import { docTexts, GUIDELINES_TEXT, SKILL_TEXTS } from "./moduleTexts.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -16,6 +16,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const definition = defineModule(load(readFileSync(join(root, "module.yaml"), "utf8")) as never, {
   actions: ACTION_BODIES,
   skills: SKILL_TEXTS,
+  guidelines: GUIDELINES_TEXT,
   docs: docTexts(),
 });
 

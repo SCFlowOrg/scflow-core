@@ -47,6 +47,7 @@ import {
 import { createCatalogue, type InstalledModule, type ModuleCatalogue, type ModuleLoader } from "./catalogue.js";
 import type { DocsSource } from "@scfloworg/docs";
 import { createModuleDocsSource } from "./docs.js";
+import { createGuidelinesCatalogue, type GuidelinesCatalogue } from "./guidelines.js";
 import { createSkillCatalogue, type SkillCatalogue } from "./skills.js";
 
 /** What `createEnvironment` takes. */
@@ -63,6 +64,8 @@ export interface Environment {
   readonly modules: ModuleCatalogue;
   /** The skills of the installed modules, never those of a module that comes only with a dataset. */
   readonly skills: SkillCatalogue;
+  /** The guidelines of the installed modules, never those of a module that comes only with a dataset. */
+  readonly guidelines: GuidelinesCatalogue;
   /** The documentation topics of the installed modules, a source for `createCatalogue` of `@scfloworg/docs`; never those of a module that comes only with a dataset. */
   readonly docs: DocsSource;
   /** The datasets the environment creates, opens and restores. */
@@ -672,7 +675,7 @@ export function createEnvironmentWith(options: EnvironmentOptions, load: ModuleL
     return dataset;
   }
 
-  return Object.freeze({ formats: engine.formats, modules, skills: createSkillCatalogue(modules), docs: createModuleDocsSource(modules), datasets });
+  return Object.freeze({ formats: engine.formats, modules, skills: createSkillCatalogue(modules), guidelines: createGuidelinesCatalogue(modules), docs: createModuleDocsSource(modules), datasets });
 }
 
 /** The `body` of a declaration when it is a procedure: a mapping with a list of commands. */

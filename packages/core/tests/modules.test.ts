@@ -156,3 +156,19 @@ schemas:
     );
   });
 });
+
+describe("the guidelines of a manifest", () => {
+  const manifest = (guidelines: string) =>
+    `name: acme:rules\nnamespace: rules\nversion: 1.0.0\nmcl: ^1.0\ntitle: Rules\n${guidelines}`;
+
+  it("is kept when given, and absent otherwise", () => {
+    expect(readModuleManifest(manifest("guidelines:\n  file: docs/guidelines.md\n")).guidelines).toEqual({ file: "docs/guidelines.md", uses: [] });
+    expect(readModuleManifest(manifest(""))).not.toHaveProperty("guidelines");
+  });
+
+  it("refuses a file outside the package, and an unknown action", () => {
+    expect(() => readModuleManifest(manifest("guidelines:\n  file: ../x.md\n"))).toThrow(/relative path/);
+    const unknown = readModuleManifest(manifest("guidelines:\n  file: g.md\n  uses: [rules/publish]\n"));
+    expect(() => createModuleSet([unknown])).toThrow(/rules\/publish/);
+  });
+});

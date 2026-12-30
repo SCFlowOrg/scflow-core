@@ -291,6 +291,12 @@ describe("prompts", { timeout: 30000 }, () => {
     expect(client.getServerCapabilities()?.prompts).toBeDefined();
   });
 
+  it("gives the guidelines of the modules of the project as its instructions", async () => {
+    const { path, tasks, modules } = await scflowProject();
+    expect((await connectBoth(path, modules)).getInstructions()).toContain("# Modeling with SCFLOW");
+    expect((await connectBoth(tasks, modules)).getInstructions()).toBeUndefined();
+  });
+
   it("lists and gets the skill scflow/image_to_model, its body as the message", async () => {
     const { path, modules } = await scflowProject();
     const client = await connectBoth(path, modules);

@@ -336,6 +336,7 @@ async function dispatch(args: string[], io: ScflowIo): Promise<number> {
       await ask(await workspace.open(project), settings, {
         prompt: first,
         skills: environment.skills,
+        guidelines: environment.guidelines,
         yes: parsed.options.has("yes"),
         maxTurns,
         fetch: io.fetch,

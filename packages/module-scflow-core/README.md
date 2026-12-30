@@ -12,7 +12,7 @@ its identity, its scalar types, its schemas and the declarations of its actions,
 
 Its code is one bundle, `dist/module.js`, built from `src/module.ts` by `buildModule` of
 `@scfloworg/module` (see its [docs](../module/docs/module-packages.md)): the default export
-`defineModule(manifest, { actions, skills })` gives each action of `ACTIONS` as a body that calls its `run(params, context)`,
+`defineModule(manifest, { actions, skills, guidelines })` gives each action of `ACTIONS` as a body that calls its `run(params, context)`,
 and the text of each skill file.
 The package imports only types from `@scfloworg/core`, so the bundle holds no copy of the
 engine. The package exports the bundle and its declaration as `@scfloworg/module-scflow-core/module`, for a host that bundles its modules, such as a browser. A host that reads modules from disk loads the module with `modules.load(folder)` of `@scfloworg/module/host`;
@@ -28,6 +28,13 @@ MTS or MTO situation of each product family and the actors and information flows
 forecast-to-stock, order-to-cash and S&OP processes, one scope per process.
 `tests/skills.test.ts` checks that every action id a body cites is in the `uses` of
 its skill, and that the skill is offered by `use_skill` only with those actions.
+
+## Guidelines
+
+`docs/guidelines.md` holds the rules for modeling with SCFLOW, which every AI
+host puts in its system prompt; `module.yaml` declares it under `guidelines:`,
+with the actions it cites. It holds no rule about graphs or about an
+application.
 
 ## Exports
 

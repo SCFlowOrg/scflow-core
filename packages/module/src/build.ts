@@ -111,6 +111,16 @@ export async function buildModule(folder: string): Promise<BuildResult> {
       );
     skillFiles.set(skill.id, readFileSync(file, "utf8"));
   }
+  let guidelinesFile: string | null = null;
+  if (manifest.guidelines) {
+    const file = join(root, manifest.guidelines.file);
+    if (!existsSync(file))
+      throw modelError(
+        "constraint_violation",
+        `the guidelines of "${manifest.name}" name the file "${manifest.guidelines.file}", which the package does not hold`,
+      );
+    guidelinesFile = readFileSync(file, "utf8");
+  }
   const docFiles = new Map<string, string>();
   for (const topic of manifest.docs ?? []) {
     const file = join(root, topic.file);
@@ -157,7 +167,7 @@ export async function buildModule(folder: string): Promise<BuildResult> {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, code);
   try {
-    const { skills, docs } = checkModuleCode(manifest, await importBundle(manifest.name, target, code));
+    const { skills, guidelines, docs } = checkModuleCode(manifest, await importBundle(manifest.name, target, code));
     for (const [id, body] of skills) {
       if (body !== skillFiles.get(id))
         throw modelError(
@@ -165,6 +175,11 @@ export async function buildModule(folder: string): Promise<BuildResult> {
           `the bundle of "${manifest.name}" gives skill "${id}" a body that is not the text of its file`,
         );
     }
+    if (guidelines !== guidelinesFile)
+      throw modelError(
+        "constraint_violation",
+        `the bundle of "${manifest.name}" gives guidelines that are not the text of their file`,
+      );
     for (const [file, body] of docs) {
       if (body !== docFiles.get(file))
         throw modelError(

@@ -43,6 +43,7 @@ export {
   serializeManifest as serializeDocsManifest,
 } from "@scfloworg/docs";
 export type { Audience as DocsAudience, DocsCatalogue, DocsProblem, DocsSource, DocsTool } from "@scfloworg/docs";
+export type { GuidelinesCatalogue, ModuleGuidelines } from "./guidelines.js";
 export { SKILL_TOOL, checkSkillCitations, citedActionIds, createSkillTool } from "./skills.js";
 export type {
   SkillCatalogue,

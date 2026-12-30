@@ -128,6 +128,21 @@ tests, so a name that drifts fails there. `citedActionIds(body)` gives the cited
 ids alone: a code span whose text is a namespace, a slash and a name, such as
 `` `scflow/create_flow` ``.
 
+## Guidelines
+
+`env.guidelines` gives the guidelines of the installed modules (see
+[Guidelines](../../core/docs/spec/meta-model.md#guidelines)), which a host puts
+in the system prompt of its model.
+
+```ts
+env.guidelines.load(modules?: Iterable<string>): Promise<readonly ModuleGuidelines[]> // { module, instructions }
+```
+
+`modules` keeps the guidelines of those module keys, such as the modules of an
+open dataset (`dataset.modules`); all the installed modules when left out. Those
+of a module come after those of its dependencies, else in the order of
+installation. Only installed modules give guidelines, as for skills.
+
 ## Documentation
 
 `env.docs` is a documentation source, a `DocsSource` of

@@ -928,7 +928,7 @@ Storage stays free: a host can keep a loaded module wherever it wants, and this 
 
 *Feature.*
 
-A module is the unit that contributes schemas, scalar types and actions to a model, with the skills that use its actions. Every schema, scalar type, action and skill belongs to exactly one module, which owns it.
+A module is the unit that contributes schemas, scalar types and actions to a model, with the skills that use its actions and the guidelines of its model. Every schema, scalar type, action and skill belongs to exactly one module, which owns it.
 
 A module is declared in a **manifest**, a `module.yaml` file that holds its identity and its whole content in one file. A manifest is an instance of the `module` schema, so it is validated like any instance and needs no format of its own. It is read without running code, so a tool can list a module without trusting it.
 
@@ -987,6 +987,9 @@ properties:
     type: "[skill]"
     owns:
     description: the skills this module declares, see Skill
+  - name: guidelines
+    type: guidelines
+    description: the rules of the model of this module, see Guidelines
   - name: docs
     type: "[topic]"
     owns:
@@ -1219,6 +1222,40 @@ A manifest that declares no skill has no `skills` entry once validated, so the d
 
 The body of a skill travels with the code of its module (see `@scfloworg/module`, `docs/module-packages.md`), and a host gets it only when the model asks for it: the catalogue of an environment holds the id, title, description and `uses` of each skill, and loads a body on demand (see `@scfloworg/environment`, `docs/environment.md`, Skills).
 
+## Guidelines
+
+*Feature.*
+
+The guidelines of a module say how to model with it: the rules that span several actions and hold for every request, such as which level of detail to take. Actions say what can be done, guidelines how to model with them, skills how to carry out one kind of request. A host puts them in the system prompt of its model, so they are short, and they are never loaded on demand.
+
+```yaml
+# module.yaml of scflow:core
+guidelines:
+  file: docs/guidelines.md
+  uses: [scflow/create_actor, scflow/create_flow, scflow/define_process]
+```
+
+```yaml
+name: guidelines
+embedded:
+description: the rules of the model of a module, in Markdown, that an AI host puts in its system prompt
+properties:
+  - name: file
+    type: string
+    description: the path of the body, a Markdown file of the module package
+  - name: uses
+    type: "[string]"
+    description: the ids of the actions the text cites
+```
+
+- A module has **at most one** guidelines file.
+- **`file`** has the rules of the `file` of a skill, and **`uses`** is checked as the `uses` of a skill: actions of the module or of its dependencies, declared or generated. Unlike a skill, guidelines are given whatever actions the assistant offers.
+- **Version.** The version of the module covers its guidelines.
+- A manifest that declares none has no `guidelines` entry once validated, so the digest of a module without guidelines does not depend on this section.
+- **Trust.** Only the modules installed in an environment give guidelines, never a module that comes only embedded in a dataset, for the reason given for skills. A host gives its model the guidelines of the modules of the dataset it works on, those of a module after those of its dependencies.
+
+The body travels with the code of its module, as the body of a skill does (see `@scfloworg/module`, `docs/module-packages.md`, and `@scfloworg/environment`, `docs/environment.md`, Guidelines).
+
 ## Topic
 
 *Feature.*
@@ -1306,7 +1343,7 @@ The `name` of a schema or a scalar type is always the short name, and it stays a
 
 *Feature.*
 
-`mcl:core` holds the central concepts of MCL, in the same manifest format as any module: the meta-model (`schema`, `property`, `constraint`, `scalar_type`, `dataset`, `import`, `module`, `action`, `skill`) and the standard types of [Scalar Types](#scalar-types). The two cannot be separated, since `schema.name` is an `identifier` and `dataset.created_at` a `date_time`. `string`, `number`, `integer` and `boolean` stay primitives of the engine, which `mcl:core` exposes and cannot define.
+`mcl:core` holds the central concepts of MCL, in the same manifest format as any module: the meta-model (`schema`, `property`, `constraint`, `scalar_type`, `dataset`, `import`, `module`, `action`, `skill`, `guidelines`) and the standard types of [Scalar Types](#scalar-types). The two cannot be separated, since `schema.name` is an `identifier` and `dataset.created_at` a `date_time`. `string`, `number`, `integer` and `boolean` stay primitives of the engine, which `mcl:core` exposes and cannot define.
 
 | | Ordinary module | `mcl:core` |
 | --- | --- | --- |

@@ -1679,6 +1679,26 @@ actions:
       type: object
       properties: {scope: {type: string, ref: scope, description: 'Id or name of a scope: only the flows that leave or reach an actor it classifies. Give its name; never give an id you were not given. A localized name may be given in any language, but it is written in the source language of the project.'}, actor: {type: string, ref: actor, description: 'Id or name of an actor: only the flows that leave or reach it. Not with scope. Give its name; never give an id you were not given.'}, route_types: {type: object, properties: {physical: {type: string, minLength: 1}, information: {type: string, minLength: 1}, financial: {type: string, minLength: 1}, service: {type: string, minLength: 1}}, additionalProperties: false, description: 'Route type of the new routes of each domain, by id or name; a domain that is not given takes the only route type with that domain.'}}
       additionalProperties: false
+guidelines:
+  file: docs/guidelines.md
+  uses:
+    - scflow/add_route_stop
+    - scflow/connect_transformation_line
+    - scflow/create_actor
+    - scflow/create_flow
+    - scflow/create_flow_type
+    - scflow/create_route
+    - scflow/create_route_from_flows
+    - scflow/create_route_type
+    - scflow/create_transformation
+    - scflow/define_process
+    - scflow/disconnect_transformation_line
+    - scflow/hold_item
+    - scflow/inspect_missing_routes
+    - scflow/move_transformation_line
+    - scflow/set_flow_route
+    - scflow/update_actor_type
+
 skills:
   - id: scflow/image_to_model
     title: Image to model

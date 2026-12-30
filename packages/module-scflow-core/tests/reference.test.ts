@@ -10,7 +10,7 @@ import { createJsPersistenceInterface } from "@scfloworg/format-js";
 import { defineModule, type ModuleBody } from "@scfloworg/module";
 import { generateReference } from "@scfloworg/module/reference";
 import { ACTION_BODIES } from "../src/actions/index.js";
-import { docTexts, SKILL_TEXTS } from "./moduleTexts.js";
+import { docTexts, GUIDELINES_TEXT, SKILL_TEXTS } from "./moduleTexts.js";
 
 /**
  * The reference topics of scflow:core are generated from module.yaml by
@@ -62,6 +62,7 @@ describe("the reference topics of scflow:core", () => {
       defineModule(load(text("module.yaml")) as Record<string, unknown>, {
         actions: ACTION_BODIES as Record<string, ModuleBody>,
         skills: SKILL_TEXTS,
+        guidelines: GUIDELINES_TEXT,
   docs: docTexts(),
         docs: files,
       }),

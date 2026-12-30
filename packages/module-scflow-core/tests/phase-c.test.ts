@@ -9,7 +9,7 @@ import { createJsPersistenceInterface } from "@scfloworg/format-js";
 import { defineModule } from "@scfloworg/module";
 import { buildModule } from "@scfloworg/module/build";
 import { ACTION_BODIES } from "../src/actions/index.js";
-import { docTexts, SKILL_TEXTS } from "./moduleTexts.js";
+import { docTexts, GUIDELINES_TEXT, SKILL_TEXTS } from "./moduleTexts.js";
 
 /**
  * The acceptance of phase C of `SCFlowOrg/scflow-core#3`, with no application:
@@ -30,6 +30,7 @@ function environmentWith(manifest: Manifest) {
     defineModule(manifest as never, {
       actions: ACTION_BODIES,
       skills: SKILL_TEXTS,
+      guidelines: GUIDELINES_TEXT,
   docs: docTexts(),
     }),
   );
