@@ -33,7 +33,7 @@
     },
     "packages/cli": {
       "name": "@scfloworg/cli",
-      "version": "0.2.0-next.4",
+      "version": "0.2.0-next.5",
       "bin": {
         "model-repl": "dist/cli.js",
         "scflow": "dist/scflowCli.js",
@@ -41,8 +41,8 @@
       "dependencies": {
         "@scfloworg/actions": "^0.2.0-next.4",
         "@scfloworg/ai": "^0.1.0",
-        "@scfloworg/core": "^0.2.0-next.3",
-        "@scfloworg/environment": "^0.2.0-next.4",
+        "@scfloworg/core": "^0.2.0-next.6",
+        "@scfloworg/environment": "^0.2.0-next.5",
         "@scfloworg/format-js": "^0.2.0-next.3",
         "@scfloworg/spreadsheet": "^0.2.0-next.5",
         "@scfloworg/workspace": "^0.2.0-next.4",
@@ -68,7 +68,7 @@
     },
     "packages/core": {
       "name": "@scfloworg/core",
-      "version": "0.2.0-next.5",
+      "version": "0.2.0-next.6",
       "dependencies": {
         "js-yaml": "^4.1.0",
       },
@@ -88,12 +88,12 @@
     },
     "packages/environment": {
       "name": "@scfloworg/environment",
-      "version": "0.2.0-next.4",
+      "version": "0.2.0-next.5",
       "dependencies": {
         "@scfloworg/actions": "^0.2.0-next.4",
-        "@scfloworg/core": "^0.2.0-next.3",
+        "@scfloworg/core": "^0.2.0-next.6",
         "@scfloworg/docs": "^0.1.0",
-        "@scfloworg/module": "^0.2.0-next.3",
+        "@scfloworg/module": "^0.2.0-next.4",
       },
       "devDependencies": {
         "@scfloworg/conformance": "^0.2.0-next.3",
@@ -135,19 +135,19 @@
     },
     "packages/mcp": {
       "name": "@scfloworg/mcp",
-      "version": "0.2.0-next.4",
+      "version": "0.2.0-next.5",
       "bin": {
         "scflow-mcp": "dist/cli.js",
       },
       "dependencies": {
         "@modelcontextprotocol/sdk": "1.32.2",
         "@scfloworg/actions": "^0.2.0-next.4",
-        "@scfloworg/core": "^0.2.0-next.3",
-        "@scfloworg/environment": "^0.2.0-next.4",
+        "@scfloworg/core": "^0.2.0-next.6",
+        "@scfloworg/environment": "^0.2.0-next.5",
         "@scfloworg/workspace": "^0.2.0-next.4",
       },
       "devDependencies": {
-        "@scfloworg/cli": "^0.2.0-next.4",
+        "@scfloworg/cli": "^0.2.0-next.5",
         "@types/node": "^22.10.0",
         "typescript": "^5.6.3",
         "vitest": "^4.1.10",
@@ -155,9 +155,9 @@
     },
     "packages/module": {
       "name": "@scfloworg/module",
-      "version": "0.2.0-next.3",
+      "version": "0.2.0-next.4",
       "dependencies": {
-        "@scfloworg/core": "^0.2.0-next.3",
+        "@scfloworg/core": "^0.2.0-next.6",
         "acorn": "^8.18.0",
         "eslint-scope": "^8.4.0",
         "js-yaml": "^4.1.0",
@@ -173,15 +173,15 @@
     },
     "packages/module-scflow-core": {
       "name": "@scfloworg/module-scflow-core",
-      "version": "5.0.0-next.4",
+      "version": "5.0.0-next.5",
       "dependencies": {
-        "@scfloworg/core": "^0.2.0-next.5",
+        "@scfloworg/core": "^0.2.0-next.6",
       },
       "devDependencies": {
         "@scfloworg/docs": "^0.1.0",
-        "@scfloworg/environment": "^0.2.0-next.4",
+        "@scfloworg/environment": "^0.2.0-next.5",
         "@scfloworg/format-js": "^0.2.0-next.3",
-        "@scfloworg/module": "^0.2.0-next.3",
+        "@scfloworg/module": "^0.2.0-next.4",
         "@scfloworg/spreadsheet": "^0.2.0-next.5",
         "@types/node": "^22.10.0",
         "js-yaml": "^5.4.2",
