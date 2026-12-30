@@ -356,11 +356,14 @@ interface ActionContext extends MclAccess {
 
 ```ts
 dataset.query(command): Promise<CommandResult>
+dataset.searchText(search): Promise<TextSearchResult>
 dataset.info(): Promise<TransientValue>       // the dataset, as queryDataset gives it
 dataset.dump(format: "json" | "yaml"): Promise<string>
 dataset.close(): Promise<void>
 ```
 
+- `searchText` searches the text of every instance, outside any action (see Text
+  search in `@scfloworg/core`, `docs/search.md`).
 - `query` runs a query outside any action. Any other command fails with
   `write_outside_action`.
 - `dump` writes the dataset with its modules embedded, as `dumpDataset` does,

@@ -18,6 +18,8 @@ import {
   resolveCommandForm,
   runProcedure,
   type ApiSession,
+  type TextSearch,
+  type TextSearchResult,
   type AuthoredCommand,
   type AuthoredScript,
   type CommandResult,
@@ -223,6 +225,8 @@ export interface OpenDataset {
    * and what refuses it, without writing anything.
    */
   deleteImpact(schema: string, filters?: unknown): Promise<DeleteImpact>;
+  /** Searches the text of every instance, as `searchText` of the engine does. */
+  searchText(query: TextSearch): Promise<TextSearchResult>;
   /** Runs a command outside any action, for a read. A write is not refused yet (see `docs/environment.md`). */
   query(command: AuthoredCommand): Promise<CommandResult>;
   /** The dataset, as `queryDataset` gives it. */
@@ -659,6 +663,7 @@ export function createEnvironmentWith(options: EnvironmentOptions, load: ModuleL
       actions: () => registry.list(),
       deleteImpact: (schema: string, filters?: unknown) =>
         inTurn(() => session.deleteImpact(locator, schema, filters as Filter | undefined)),
+      searchText: (query: TextSearch) => inTurn(() => session.searchText(locator, query)),
       query: (command: AuthoredCommand) =>
         inTurn(() => {
           refuseWrite(command);

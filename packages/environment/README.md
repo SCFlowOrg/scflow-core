@@ -34,7 +34,7 @@ const copy = await createEnvironment({ formats: [createJsPersistenceInterface()]
 | `env.datasets` | `create`, `open`, `restore`, `get`, `list`; `open` upgrades a dataset to the installed modules, with their migrations, unless it is opened read only |
 | `dataset.run(id, params)` | One action, in one transaction the environment opens; its body receives an `ActionContext` |
 | `dataset.actions()`, `deleteImpact(schema, filters)` | The declared and generated actions of the dataset, and what a delete would remove |
-| `dataset.query`, `info`, `dump`, `close` | Reads and saving, outside any action |
+| `dataset.query`, `searchText`, `info`, `dump`, `close` | Reads and saving, outside any action |
 
 An action body is a function `(context, params) => result`. Its
 `ActionContext` is an `MclAccess` limited to the dataset of the action, with
