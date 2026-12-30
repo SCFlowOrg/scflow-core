@@ -185,6 +185,32 @@ An engine is made by `createEngine` with its formats, and nothing is shared betw
 
 The entry `@scfloworg/core/testing` holds an engine whose functions and sessions may write, so a test can set up data and check a command by itself. It is for tests only.
 
+## Text search
+
+*Definition.*
+
+```ts
+ApiSession.searchText(locator: string, query: TextSearch): Promise<TextSearchResult>
+```
+
+A session searches the text of the instances of a dataset. It is a read: it writes nothing and adds nothing to the command language.
+
+**What is searched.** Every property whose type is a string type, a map of string values such as `localized_string` or `localized_markdown`, or an array of these, on every instance of every schema of the model, its modules and its imports. The text of an embedded object is searched as part of the instance that holds it, under a dotted property path. The values of facets are searched on their target. Not searched: the key `id`, the types `date`, `date_time`, `time`, `uuid` and `language_code` and those extending them, a property with an `enum`, and the schemas of the meta-model (`schema`, `scalar_type`, `dataset`, `import`).
+
+**Matching.** `pattern` is a regular expression, or a plain text when `literal` is true. It holds 1 to 200 characters. Case and diacritics are ignored, in the pattern and in the text.
+
+**Restriction.** `schemas` keeps the instances of these schemas and of the schemas extending them. `within` keeps the instances whose key is listed and everything they own, directly or not.
+
+**Result.** One hit for each instance, property and language that matches, in a stable order. A hit gives `schema`, `id`, `property`, `language` for a map, an `excerpt` of the original text around the first match and, for an owned instance, its `owner`. `limit` (50 by default) and `offset` select a page; `total` counts every hit and `remaining` those after the page.
+
+*Exceptions.*
+
+| exception         | thrown when                                                                       |
+| ----------------- | --------------------------------------------------------------------------------- |
+| `invalid_pattern` | `pattern` is empty, longer than 200 characters or not a valid regular expression |
+| `unknown_schema`  | `schemas` names no schema of the model                                             |
+| `dataset_not_found` | no dataset exists at the locator                                                 |
+
 ## Persistence Interface
 
 *Definition.*

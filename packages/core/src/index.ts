@@ -39,6 +39,7 @@ export {
   SCHEMA_ROLES,
 } from "./schemaProcessing.js";
 export { substitutePlaceholders } from "./placeholders.js";
+export type { TextSearch, TextHit, TextSearchResult } from "./search.js";
 export { checkFilter, matchFilter, matchValueFilter } from "./filter.js";
 export { isModelSchema } from "./modelUpgrade.js";
 export type { UpgradeMarker, ModelDiff, ModelDiffEntry } from "./modelUpgrade.js";
