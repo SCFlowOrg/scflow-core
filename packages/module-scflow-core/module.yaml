@@ -1682,6 +1682,8 @@ actions:
 guidelines:
   file: docs/guidelines.md
   uses:
+    - scflow/add_document_note
+    - scflow/add_note
     - scflow/add_route_stop
     - scflow/connect_transformation_line
     - scflow/create_actor
@@ -1698,6 +1700,7 @@ guidelines:
     - scflow/move_transformation_line
     - scflow/set_flow_route
     - scflow/update_actor_type
+    - scflow/update_note
 
 skills:
   - id: scflow/image_to_model
