@@ -11,6 +11,7 @@ import modelInOnePage from "../docs/model-in-one-page.md";
 import modelInOnePageFr from "../docs/fr/model-in-one-page.md";
 import conceptsReference from "../docs/reference/concepts.md";
 import namesReference from "../docs/reference/names.md";
+import guidelines from "../docs/guidelines.md";
 import imageToModel from "../skills/image-to-model.md";
 import physicalToInformationFlows from "../skills/physical-to-information-flows.md";
 import { ACTION_BODIES } from "./actions/index.js";
@@ -21,6 +22,7 @@ import { ACTION_BODIES } from "./actions/index.js";
 export default defineModule(manifest, {
   actions: ACTION_BODIES as Record<string, ModuleBody>,
   skills: { image_to_model: imageToModel, physical_to_information_flows: physicalToInformationFlows },
+  guidelines,
   docs: {
     "docs/reference/concepts.md": conceptsReference,
     "docs/reference/names.md": namesReference,

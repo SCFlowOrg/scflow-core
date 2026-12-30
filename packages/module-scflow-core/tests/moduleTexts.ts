@@ -12,6 +12,9 @@ export const SKILL_TEXTS = {
   physical_to_information_flows: read("skills/physical-to-information-flows.md"),
 };
 
+/** The guidelines of scflow:core, as `src/module.ts` gives them. */
+export const GUIDELINES_TEXT = read("docs/guidelines.md");
+
 /** The bodies of the documentation topics of scflow:core, by file, as `src/module.ts` gives them. */
 export function docTexts(): Record<string, string> {
   const manifest = load(read("module.yaml")) as { docs?: { file: string }[] };

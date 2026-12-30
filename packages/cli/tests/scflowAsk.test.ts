@@ -273,6 +273,7 @@ describe("scflow ask with skills", { timeout: 30000 }, () => {
     const first = fetch.requests[0]?.messages as { role: string; content: string }[];
     const system = first.find((m) => m.role === "system")?.content ?? "";
     expect(system).toContain("- scflow/image_to_model: Image to model. Use when creating");
+    expect(system).toContain("# Modeling with SCFLOW");
     expect(system).not.toContain("# Create or refine a SCFLOW model");
     const tools = fetch.requests[0]?.tools as {
       function: { name: string; parameters: { properties: { skillId: { enum: string[] } } } };

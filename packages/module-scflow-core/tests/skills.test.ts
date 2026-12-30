@@ -8,7 +8,7 @@ import { checkSkillCitations, createEnvironment, createSkillTool, SKILL_TOOL } f
 import { createJsPersistenceInterface } from "@scfloworg/format-js";
 import { defineModule, type ModuleBody } from "@scfloworg/module";
 import { ACTION_BODIES } from "../src/actions/index.js";
-import { docTexts, SKILL_TEXTS } from "./moduleTexts.js";
+import { docTexts, GUIDELINES_TEXT, SKILL_TEXTS } from "./moduleTexts.js";
 
 /**
  * The skills of scflow:core (Skill in packages/core/docs/spec/meta-model.md):
@@ -27,6 +27,7 @@ function environment() {
     defineModule(load(text("module.yaml")) as Record<string, unknown>, {
       actions: ACTION_BODIES as Record<string, ModuleBody>,
       skills: SKILL_TEXTS,
+      guidelines: GUIDELINES_TEXT,
   docs: docTexts(),
     }),
   );

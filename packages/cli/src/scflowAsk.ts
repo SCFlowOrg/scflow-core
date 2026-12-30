@@ -10,6 +10,7 @@ import { AiError, createAiClient, runAgent, type AiFetch, type AiToolCall } from
 import {
   createSkillTool,
   SKILL_TOOL,
+  type GuidelinesCatalogue,
   type SkillCatalogue,
   type SkillTool,
 } from "@scfloworg/environment";
@@ -27,6 +28,11 @@ export interface AskOptions {
    * `use_skill`; none when left out.
    */
   skills?: SkillCatalogue | undefined;
+  /**
+   * The guidelines of the environment. Those of the modules of the project are
+   * put in the system prompt; none when left out.
+   */
+  guidelines?: GuidelinesCatalogue | undefined;
   out(line: string): void;
   err(line: string): void;
   /** The next line of the standard input, `undefined` at its end. */
@@ -67,12 +73,13 @@ export function askSettings(
   return { baseUrl: env.SCFLOW_AI_BASE_URL || DEFAULT_BASE_URL, apiKey, model };
 }
 
-/** The system prompt, with the catalogue of the offered skills: their ids and when to use them, never their bodies. */
-function systemPrompt(skillTool: SkillTool | null, languages: readonly string[]): string {
-  const base =
+/** The system prompt, with the guidelines of the modules and the catalogue of the offered skills: their ids and when to use them, never their bodies. */
+function systemPrompt(skillTool: SkillTool | null, languages: readonly string[], guidelines: readonly string[]): string {
+  const rules =
     languages.length === 0
       ? SYSTEM
       : `${SYSTEM} The languages of the project are ${languages.join(", ")}, the source language being ${languages[0]}: write every localized text only in them.`;
+  const base = [rules, ...guidelines].join("\n\n");
   if (!skillTool) return base;
   return [
     base,
@@ -129,6 +136,7 @@ export async function ask(
   const skillTool = options.skills
     ? createSkillTool(options.skills, { actions: actions.map((action) => action.id) })
     : null;
+  const guidelines = (await options.guidelines?.load(doc.dataset.modules.map((used) => used.module))) ?? [];
   const client = createAiClient({
     connection: { kind: "byok", ...settings },
     fetch: options.fetch,
@@ -151,7 +159,7 @@ export async function ask(
     outcome = await runAgent({
       client,
       messages: [
-        { role: "system", content: systemPrompt(skillTool, languages) },
+        { role: "system", content: systemPrompt(skillTool, languages, guidelines.map((entry) => entry.instructions)) },
         { role: "user", content: options.prompt },
       ],
       tools: [...toAiTools(actions, { languages }), ...(skillTool ? [skillTool.spec] : [])],

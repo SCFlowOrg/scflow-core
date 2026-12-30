@@ -42,7 +42,7 @@ package of its module.
 ## Declare the code
 
 The entry of the bundle, `src/module.ts`, has one default export: the result of
-`defineModule(manifest, { actions, migrations, skills, docs })`.
+`defineModule(manifest, { actions, migrations, skills, guidelines, docs })`.
 
 ```ts
 /// <reference types="@scfloworg/module/yaml" />
@@ -70,6 +70,10 @@ export default defineModule(manifest, {
   body: the Markdown text of the `file` the manifest names, imported from it.
   The body travels in the bundle, like the manifest, so a host with no file
   system has it too.
+- `guidelines` is the Markdown text of the `file` of `guidelines:`, imported from
+  it, for a module that declares some (see
+  [Guidelines](../../core/docs/spec/meta-model.md#guidelines)). It travels in the
+  bundle, as a skill body does.
 - `docs` maps the `file` of a documentation topic, as its entry in `docs:` of
   the manifest names it, to the Markdown text of that file. It is keyed by file,
   not by name, because a topic and its translations share an id. The file holds

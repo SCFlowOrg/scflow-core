@@ -32,6 +32,8 @@ export interface ModulePackage {
   readonly migrations: ReadonlyMap<string, ModuleBody>;
   /** The loader of the Markdown body of each skill, by skill id. */
   readonly skills: ReadonlyMap<string, SkillLoader>;
+  /** The loader of the guidelines, or `null` for a module with none. */
+  readonly guidelines: SkillLoader | null;
   /** The loader of the Markdown body of each documentation topic, by the `file` of its entry in `docs`. */
   readonly docs: ReadonlyMap<string, DocLoader>;
 }
@@ -62,6 +64,20 @@ export function skillLoaders(
     loaders.set(skill.id, () => readFile(path, "utf8"));
   }
   return loaders;
+}
+
+/** The loader of the guidelines of a module, from its code or its file, as `skillLoaders` does; `null` with none. */
+export function guidelinesLoader(manifest: ModuleManifest, folder: string | null, fromCode: string | null): SkillLoader | null {
+  if (manifest.guidelines === undefined) return null;
+  if (fromCode !== null) return async () => fromCode;
+  const { file } = manifest.guidelines;
+  const path = folder === null ? null : join(folder, file);
+  if (path === null || !existsSync(path))
+    throw modelError(
+      "constraint_violation",
+      `the guidelines of "${manifest.name}" name the file "${file}", which the package does not hold`,
+    );
+  return () => readFile(path, "utf8");
 }
 
 /**
@@ -112,7 +128,7 @@ async function load(path: string): Promise<ModulePackage> {
     bundle = bundlePath;
     exported = await importBundle(manifest.name, bundlePath, await readFile(bundlePath, "utf8"));
   }
-  const { actions, migrations, skills, docs } = checkModuleCode(manifest, exported);
+  const { actions, migrations, skills, guidelines, docs } = checkModuleCode(manifest, exported);
   return {
     path: folder,
     manifest,
@@ -120,6 +136,7 @@ async function load(path: string): Promise<ModulePackage> {
     actions,
     migrations,
     skills: skillLoaders(manifest, folder, skills),
+    guidelines: guidelinesLoader(manifest, folder, guidelines),
     docs: docLoaders(manifest, folder, docs),
   };
 }

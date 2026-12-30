@@ -116,3 +116,32 @@ describe("the skills of an environment", () => {
     expect(await checkSkillCitations(env.skills)).toEqual([{ skill: "tips/clean_tips", action: "tips/update_tip" }]);
   });
 });
+
+describe("the guidelines of an environment", () => {
+  const rules = (name: string, namespace: string, dependencies: { module: string; version: string }[] = []) =>
+    defineModule(
+      { name, namespace, version: "1.0.0", mcl: "^1.0", title: name, dependencies, guidelines: { file: "guidelines.md", uses: [] } },
+      { guidelines: `# ${namespace}\n` },
+    );
+
+  it("gives those of a module after those of its dependencies, and keeps the modules asked for", async () => {
+    const env = createEnvironment({ formats: [createJsPersistenceInterface()] });
+    env.modules.install(rules("acme:extension", "extension", [{ module: "acme:base", version: "^1.0" }]));
+    env.modules.install(rules("acme:base", "base"));
+    env.modules.install(tips());
+
+    expect(await env.guidelines.load()).toEqual([
+      { module: "acme:base", instructions: "# base\n" },
+      { module: "acme:extension", instructions: "# extension\n" },
+    ]);
+    expect(await env.guidelines.load(["acme:extension"])).toEqual([{ module: "acme:extension", instructions: "# extension\n" }]);
+  });
+
+  it("refuses a module whose code and manifest disagree on guidelines", () => {
+    const env = createEnvironment({ formats: [createJsPersistenceInterface()] });
+    const { manifest } = rules("acme:base", "base");
+    for (const module of [defineModule(manifest), defineModule(load(tipsYaml) as Record<string, unknown>, { skills: bodies, guidelines: "x" })]) {
+      expect(() => env.modules.install(module)).toThrow(expect.objectContaining({ code: "constraint_violation" }));
+    }
+  });
+});

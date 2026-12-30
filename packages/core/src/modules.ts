@@ -5,7 +5,7 @@ import { modelError } from "./errors.js";
 import { parseMapType, LOCALIZED_MAP_TYPES } from "./mapTypes.js";
 import { refuseSharedByNameOutsideMetaModel } from "./nameScope.js";
 import { MCL_CORE, MCL_CORE_KEY, MCL_NAMESPACE } from "./mclCore.js";
-import type { ModuleDependency, ModuleManifest, ModuleSkill, ModuleTopic } from "./mclCore.js";
+import type { ModuleDependency, ModuleGuidelines, ModuleManifest, ModuleSkill, ModuleTopic } from "./mclCore.js";
 import { generatedActionIds } from "./moduleActions.js";
 import {
   processScalarTypeDescription,
@@ -187,6 +187,9 @@ function listOfMappings(
  *   actions of `uses` exist is checked in a module set (`createModuleSet`), and
  *   whether the file exists where the package is read. A manifest with no skill
  *   has no `skills` entry.
+ * - `guidelines`, when given, is a `guidelines`: `file` is a relative `.md`
+ *   path and each name of `uses` an action id. A manifest with none has no
+ *   `guidelines` entry.
  * - Each topic of `docs` is a `topic`: its `id` is the namespace of the module,
  *   a slash and a name, and an id with its locale is unique in the module
  *   (`duplicate_name`); `title` and `summary` are given; `kind`, `audience` and
@@ -199,7 +202,7 @@ function listOfMappings(
  * Every other breach throws `constraint_violation`.
  */
 export function validateModuleManifest(raw: unknown): ModuleManifest {
-  const owned = new Set(["schemas", "scalar_types", "actions", "skills", "docs", "migrations"]);
+  const owned = new Set(["schemas", "scalar_types", "actions", "skills", "guidelines", "docs", "migrations"]);
   const module = validateCoreInstance("module", raw, "the module", owned);
   const key = module.name as string;
   const namespace = module.namespace as string;
@@ -295,6 +298,19 @@ export function validateModuleManifest(raw: unknown): ModuleManifest {
     };
   });
 
+  let guidelines: ModuleGuidelines | undefined;
+  if (module.guidelines !== null) {
+    const entry = validateCoreInstance("guidelines", module.guidelines, `the guidelines of "${key}"`);
+    const file = entry.file as string;
+    const uses = entry.uses as string[];
+    const fail = (message: string): never => {
+      throw modelError("constraint_violation", `the guidelines of module "${key}" ${message}`);
+    };
+    if (!isSkillFile(file)) fail(`name the file ${JSON.stringify(file)}, which is not a relative path to a .md file of the package`);
+    for (const name of uses) if (!anyActionId.test(name)) fail(`use ${JSON.stringify(name)}, which is not an action id`);
+    guidelines = { file, uses: [...uses] };
+  }
+
   const topicKeys = new Set<string>();
   const topicName = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
   const language = /^[a-z]{2,3}(-[A-Za-z0-9]+)*$/;
@@ -346,6 +362,7 @@ export function validateModuleManifest(raw: unknown): ModuleManifest {
     scalar_types: scalarTypes,
     actions,
     ...(skills.length > 0 ? { skills } : {}),
+    ...(guidelines ? { guidelines } : {}),
     ...(docs.length > 0 ? { docs } : {}),
     migrations,
   };
@@ -693,6 +710,7 @@ export function createModuleSet(manifests: readonly ModuleManifest[]): ModuleSet
   for (const entry of byKey.values()) checkActionDeclarations(entry);
   for (const entry of byKey.values()) checkSkillUses(entry);
   for (const entry of byKey.values()) checkTopicUses(entry);
+  for (const entry of byKey.values()) checkGuidelinesUses(entry);
 
   /**
    * The check of Schema Processing, *Skills*, that needs the module set: each
@@ -706,6 +724,12 @@ export function createModuleSet(manifests: readonly ModuleManifest[]): ModuleSet
   /** The same check for the `uses` of the documentation topics of a module (Schema Processing, *Topics*). */
   function checkTopicUses(entry: Entry): void {
     checkUses(entry, "topic", (entry.manifest as ModuleManifest).docs ?? []);
+  }
+
+  /** The same check for the `uses` of the guidelines of a module (Schema Processing, *Guidelines*). */
+  function checkGuidelinesUses(entry: Entry): void {
+    const { guidelines } = entry.manifest as ModuleManifest;
+    checkUses(entry, "the guidelines", guidelines ? [{ id: guidelines.file, uses: guidelines.uses }] : []);
   }
 
   function checkUses(entry: Entry, what: string, skills: ReadonlyArray<{ id: string; uses: string[] }>): void {

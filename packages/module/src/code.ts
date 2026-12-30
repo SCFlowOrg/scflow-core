@@ -22,6 +22,8 @@ export interface CheckedCode {
   migrations: Map<string, ModuleBody>;
   /** The Markdown body of each skill the code gives, by skill id; empty for a module with no code. */
   skills: Map<string, string>;
+  /** The guidelines the code gives, or `null`. */
+  guidelines: string | null;
   /** The Markdown body of each documentation topic the code gives, by the `file` of its entry in `docs`; empty for a module with no code. */
   docs: Map<string, string>;
 }
@@ -48,6 +50,7 @@ export function checkModuleCode(
   const migrations = new Map<string, ModuleBody>();
   const skills = new Map<string, string>();
   const docs = new Map<string, string>();
+  let guidelines: string | null = null;
 
   if (bundle !== null) {
     const code = bundle.default;
@@ -57,6 +60,7 @@ export function checkModuleCode(
       !isBodies(code.actions) ||
       !isBodies(code.migrations) ||
       (code.skills !== undefined && !isTexts(code.skills)) ||
+      (code.guidelines !== undefined && typeof code.guidelines !== "string") ||
       (code.docs !== undefined && !isTexts(code.docs))
     ) {
       throw modelError(
@@ -112,6 +116,15 @@ export function checkModuleCode(
           `skill "${id}" of "${key}" has no body in the code: give its file under skills in defineModule`,
         );
     }
+    guidelines = definition.guidelines ?? null;
+    if ((guidelines === null) !== (manifest.guidelines === undefined)) {
+      throw modelError(
+        "constraint_violation",
+        guidelines === null
+          ? `the guidelines of "${key}" have no body in the code: give their file under guidelines in defineModule`
+          : `the bundle of "${key}" has guidelines, which it does not declare`,
+      );
+    }
     const declaredDocs = new Set((manifest.docs ?? []).map((topic) => topic.file));
     for (const [file, body] of Object.entries(definition.docs ?? {})) {
       if (!declaredDocs.has(file))
@@ -139,5 +152,5 @@ export function checkModuleCode(
         `action "${id}" of "${key}" has no procedure and no code`,
       );
   }
-  return { actions, migrations, skills, docs };
+  return { actions, migrations, skills, guidelines, docs };
 }

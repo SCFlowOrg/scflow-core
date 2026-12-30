@@ -38,6 +38,8 @@ export interface ModuleCode {
    * the file.
    */
   readonly skills?: Readonly<Record<string, string>>;
+  /** The guidelines of the module: the Markdown text of the `file` of `guidelines:`. */
+  readonly guidelines?: string;
   /**
    * The body of each documentation topic, by the `file` its entry in `docs`
    * names (a topic and its translations have different files). A body is the
@@ -53,6 +55,7 @@ export interface ModuleDefinition {
   readonly actions: Readonly<Record<string, ModuleBody>>;
   readonly migrations: Readonly<Record<string, ModuleBody>>;
   readonly skills: Readonly<Record<string, string>>;
+  readonly guidelines?: string;
   readonly docs: Readonly<Record<string, string>>;
 }
 
@@ -67,6 +70,7 @@ export function defineModule(manifest: ModuleManifestSource, code: ModuleCode = 
     actions: Object.freeze({ ...(code.actions ?? {}) }),
     migrations: Object.freeze({ ...(code.migrations ?? {}) }),
     skills: Object.freeze({ ...(code.skills ?? {}) }),
+    ...(code.guidelines === undefined ? {} : { guidelines: code.guidelines }),
     docs: Object.freeze({ ...(code.docs ?? {}) }),
   });
 }

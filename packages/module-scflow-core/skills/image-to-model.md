@@ -69,15 +69,9 @@ Map the diagram to the simplest supported model:
   the route itself, its other end being an actor of one of its stops, and a
   transformation of the route consumes and produces items of the route or of its
   stop actors. A route and an actor never share a name.
-- A flow joins two held items of one item at two different actors,
-  whatever their scopes. The item's domain must be supported by both actor types.
-- Whatever happens within one actor is a transformation, never a flow: an item
-  turned into another, or moved from one stock to another, such as available
-  stock put in quarantine. Create it with `scflow/define_process`, with one
-  consumed and one produced item, `consumed_names` and `produced_names` telling
-  the held items apart when the actor holds an item several times. A process
-  with several inputs or outputs is one transformation with a line for each; do
-  not infer quantities, rates or process lines that the image does not establish.
+- A process with several inputs or outputs is one transformation with a line
+  for each; do not infer quantities, rates or process lines that the image does
+  not establish.
 - Where an item enters the network at an actor with nothing behind it, or leaves
   it with nothing after it, declare the boundary: a **source** on what a supplier
   delivers, a **demand** on what a customer consumes. One actor may hold both for
